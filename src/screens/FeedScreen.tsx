@@ -568,7 +568,10 @@ export const PersonReel: React.FC<{
   // «🍩 Кормлю ГУЛЯЙ-Печку» — плашкой на фото, чтобы не занимать место под ним
   // На своей вкладке «На связи» и «Хочет пообщаться» не повторяем; «Эмпат» — в анкете
   const statuses = [
-    user.mutualSerious && { text: '❤️ Оба ищете серьёзные отношения', cls: 'bg-[#C77D86] text-white' },
+    user.mutualSerious && {
+      text: '❤️ Оба ищете серьёзные отношения',
+      cls: 'bg-[#C77D86]/55 backdrop-blur-sm border border-white/25 text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.35)]'
+    },
     user.isMatch && tab !== 'matches' && { text: '🤝 На связи', cls: 'bg-zine-sage text-white' },
     user.likedMe && !user.isMatch && tab !== 'likes' && { text: '👋 Хочет пообщаться', cls: 'bg-zine-ink text-zine-paper' },
     isAvailableNow(user) && { text: `⚡ Могу сейчас · до ${formatTime(user.availableUntil)}`, cls: 'bg-[#2FA36B] text-white' },

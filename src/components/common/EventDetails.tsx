@@ -200,19 +200,23 @@ export const EventDetails: React.FC<{
     if (openBuddy && canBringBuddy) setIsBuddyOpen(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openBuddy]);
-  const buddyButton = canBringBuddy && (
-    <button
-      onClick={() => {
-        telegramService.haptic('selection');
-        setIsBuddyOpen(true);
-      }}
-      className="flex-1 min-w-0 h-14 rounded-zine-sm border-2 border-zine-terracotta text-zine-terracotta text-body font-bold whitespace-nowrap px-2 flex items-center justify-center active:scale-[0.98] transition-transform cursor-pointer"
-    >
-      {/* На узких экранах 👯 прячем, чтобы надпись влезла целиком */}
-      <span aria-hidden className="mr-1.5 max-[379px]:hidden">👯</span>
-      {BUDDY_TEXTS.bringBuddy.replace('👯', '').trim()}
-    </button>
-  );
+  const renderBuddyButton = (fullWidth = false) =>
+    canBringBuddy && (
+      <button
+        onClick={() => {
+          telegramService.haptic('selection');
+          setIsBuddyOpen(true);
+        }}
+        className={`${
+          fullWidth ? 'w-full h-12 px-3' : 'flex-1 min-w-0 h-14 px-2'
+        } rounded-zine-sm border-2 border-zine-terracotta text-zine-terracotta text-body font-bold whitespace-nowrap flex items-center justify-center active:scale-[0.98] transition-transform cursor-pointer`}
+      >
+        {/* В узкой паре кнопок на экранах <380px прячем 👯, чтобы надпись влезла целиком */}
+        <span aria-hidden className={fullWidth ? 'mr-1.5' : 'mr-1.5 max-[379px]:hidden'}>👯</span>
+        <span className="truncate">{BUDDY_TEXTS.bringBuddy.replace('👯', '').trim()}</span>
+      </button>
+    );
+  const buddyButton = renderBuddyButton(false);
   const moreGroups = Math.max(0, (event.groupsCount ?? event.participantsCount) - 1 - others.length);
 
   return (
@@ -707,53 +711,55 @@ export const EventDetails: React.FC<{
       >
         {/* Главное действие — закреплено внизу шторки. Своя сходка — вместо «Пойду» управление */}
         {isCreator ? (
-          <div className="flex gap-2">
-            {/* Сходка прошла — менять нечего, зато можно собрать такую же ещё раз */}
-            {isStarted ? (
+          <div className="flex flex-col gap-2">
+            {renderBuddyButton(true)}
+            <div className="flex gap-2">
+              {/* Сходка прошла — менять нечего, зато можно собрать такую же ещё раз */}
+              {isStarted ? (
+                <button
+                  onClick={() => {
+                    telegramService.haptic('selection');
+                    repeatEvent(event);
+                  }}
+                  className={`flex-1 min-w-0 ${canBringBuddy ? 'h-12 text-body' : 'h-14 text-lead'} rounded-zine-sm bg-zine-ink text-zine-paper font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer`}
+                >
+                  <Repeat2 size={20} className="shrink-0" />
+                  <span className="truncate">{MEETUP_TEXTS.repeat}</span>
+                </button>
+              ) : (
+                <button
+                  onClick={() => {
+                    telegramService.haptic('selection');
+                    window.dispatchEvent(new CustomEvent<AppEvent>(EVENT_EDIT, { detail: event }));
+                  }}
+                  className={`flex-1 min-w-0 ${canBringBuddy ? 'h-12 text-body' : 'h-14 text-lead'} rounded-zine-sm bg-zine-ink text-zine-paper font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer`}
+                >
+                  <Edit2 size={18} className="shrink-0" />
+                  <span className="truncate">Изменить</span>
+                </button>
+              )}
+              {/* Будущую тоже можно повторить: «каждую субботу» собирают заранее */}
+              {!isStarted && (
+                <button
+                  onClick={() => {
+                    telegramService.haptic('selection');
+                    repeatEvent(event);
+                  }}
+                  aria-label={MEETUP_TEXTS.repeatMeetup}
+                  className={`${canBringBuddy ? 'w-12 h-12' : 'w-14 h-14'} shrink-0 rounded-zine-sm border border-zine-border text-zine-ink flex items-center justify-center active:scale-95 transition-transform cursor-pointer`}
+                >
+                  <Repeat2 size={20} />
+                </button>
+              )}
               <button
-                onClick={() => {
-                  telegramService.haptic('selection');
-                  repeatEvent(event);
-                }}
-                className="flex-1 h-14 rounded-zine-sm bg-zine-ink text-zine-paper text-lead font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer"
+                onClick={deleteOwn}
+                disabled={isDeleting}
+                aria-label="Удалить сходку"
+                className={`${canBringBuddy ? 'w-12 h-12' : 'w-14 h-14'} shrink-0 rounded-zine-sm border border-zine-border text-zine-ink flex items-center justify-center active:scale-95 transition-transform cursor-pointer`}
               >
-                <Repeat2 size={20} />
-                <span>{MEETUP_TEXTS.repeat}</span>
+                {isDeleting ? <Loader2 size={20} className="animate-spin" /> : <Trash2 size={20} />}
               </button>
-            ) : (
-              <button
-                onClick={() => {
-                  telegramService.haptic('selection');
-                  window.dispatchEvent(new CustomEvent<AppEvent>(EVENT_EDIT, { detail: event }));
-                }}
-                className="flex-1 h-14 rounded-zine-sm bg-zine-ink text-zine-paper text-lead font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer"
-              >
-                <Edit2 size={20} />
-                <span>Изменить</span>
-              </button>
-            )}
-            {buddyButton}
-            {/* Будущую тоже можно повторить: «каждую субботу» собирают заранее */}
-            {!isStarted && (
-              <button
-                onClick={() => {
-                  telegramService.haptic('selection');
-                  repeatEvent(event);
-                }}
-                aria-label={MEETUP_TEXTS.repeatMeetup}
-                className="w-14 h-14 shrink-0 rounded-zine-sm border border-zine-border text-zine-ink flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
-              >
-                <Repeat2 size={20} />
-              </button>
-            )}
-            <button
-              onClick={deleteOwn}
-              disabled={isDeleting}
-              aria-label="Удалить сходку"
-              className="w-14 h-14 shrink-0 rounded-zine-sm border border-zine-border text-zine-ink flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
-            >
-              {isDeleting ? <Loader2 size={20} className="animate-spin" /> : <Trash2 size={20} />}
-            </button>
+            </div>
           </div>
         ) : unclaimedExt && event.external?.url ? (
           <div className="flex gap-2">
