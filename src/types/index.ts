@@ -378,6 +378,9 @@ export interface AppEvent {
   recruiting?: boolean;  // «Помощь в наборе»: до начала меньше 48 часов, а идут меньше трёх
   attendanceAnswer?: 'all' | 'marked'; // организатору: ответил ли «Все, кто записался, пришли?»
   host?: HostInfo;       // организатор: сколько сходок провёл и его значки
+  weekly?: boolean;      // «🔁 Каждую субботу»: регулярная еженедельная встреча
+  weeklyLabel?: string;  // готовая подпись дня недели («Каждую субботу»)
+  weeklySeriesId?: string;
   repeat?: boolean;      // только в приложении: «Повторить» — открыть форму новой сходки с этими же данными
 }
 
@@ -423,6 +426,8 @@ export interface EventPayload {
   payFor?: string;
   smartGatherMode?: 'smart' | 'basic';
   smartGatherScope?: 'city' | 'area';
+  weekly?: boolean;
+  weeklySeriesId?: string;
   wishGroupId?: string;
   byRequest?: boolean;
   inviteIds?: number[]; // «Позвать в компанию»: бот пришлёт им приглашение от меня

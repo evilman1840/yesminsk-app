@@ -263,6 +263,8 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [isRepeat, setIsRepeat] = useState(false); // форма открыта по «Повторить»
+  const [isWeekly, setIsWeekly] = useState(false); // «🔁 Проводить каждую неделю»
+  const [weeklySeriesId, setWeeklySeriesId] = useState<string | undefined>(undefined);
   const [joiningId, setJoiningId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [detailsEventId, setDetailsEventId] = useState<string | null>(null);
@@ -634,6 +636,8 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     telegramService.haptic('selection');
     setEditingEventId(null);
     setIsRepeat(false);
+    setIsWeekly(false);
+    setWeeklySeriesId(undefined);
     setTitle('');
     setDescription('');
     const startCategory = presetCategory || 'cafe';
@@ -707,6 +711,8 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     setDonation(Boolean(ev.donation));
     setPayFor(ev.payFor || '');
     setByRequest(Boolean(ev.byRequest));
+    setIsWeekly(Boolean(ev.weekly));
+    setWeeklySeriesId(ev.weeklySeriesId);
     setPrice(ev.price ? String(ev.price).replace('.', ',') : '');
     setIsPhotoUploading(false);
     autoText.current = { title: ev.title || '', description: ev.description || '' };
@@ -968,6 +974,8 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
         photos: photos.map((p) => p.id).filter(Boolean),
         isPaid,
         byRequest,
+        weekly: isWeekly,
+        ...(isWeekly && weeklySeriesId && !editingEventId ? { weeklySeriesId } : {}),
         price: isPaid && price ? Number(price.replace(',', '.')) || undefined : undefined,
         payTo: isPaid ? payTo : undefined,
         donation: isPaid && payTo === 'host' ? donation : undefined,
@@ -1535,6 +1543,48 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                 className="field"
                 required
               />
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isWeekly}
+                onClick={() => {
+                  telegramService.haptic('selection');
+                  setIsWeekly((v) => !v);
+                }}
+                className={`mt-2.5 w-full min-h-[52px] p-3 rounded-zine-sm border flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+                  isWeekly ? 'bg-zine-sage/12 border-zine-sage/50' : 'bg-zine-card border-zine-border'
+                }`}
+              >
+                <span className="min-w-0">
+                  <span className="block text-sm2 font-bold text-zine-ink leading-snug">🔁 Проводить каждую неделю</span>
+                  <span className="block mt-0.5 text-xs text-zine-inkMuted leading-snug">
+                    {(() => {
+                      const d = dateTime ? new Date(dateTime) : null;
+                      const days: Record<number, string> = {
+                        0: 'Каждое воскресенье',
+                        1: 'Каждый понедельник',
+                        2: 'Каждый вторник',
+                        3: 'Каждую среду',
+                        4: 'Каждый четверг',
+                        5: 'Каждую пятницу',
+                        6: 'Каждую субботу'
+                      };
+                      const slot =
+                        d && !Number.isNaN(d.getTime())
+                          ? `${days[d.getDay()] || 'Каждую неделю'} в ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+                          : 'Каждую неделю в это же время';
+                      return isWeekly ? `${slot} · следующую дату подтвердишь в 1 тап в боте` : slot;
+                    })()}
+                  </span>
+                </span>
+                <span
+                  className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-extrabold ${
+                    isWeekly ? 'bg-zine-sage text-white' : 'bg-zine-cardElevated border border-zine-border text-zine-inkMuted'
+                  }`}
+                >
+                  {isWeekly ? 'Вкл' : 'Выкл'}
+                </span>
+              </button>
             </Field>
 
             <Field label="Где встречаемся?">
@@ -2358,6 +2408,12 @@ export const EventReel: React.FC<{
           {(ev.isFollowingHost || ev.smartReason) && (
             <span className="h-7 px-2.5 shrink-0 rounded-full bg-zine-mustard/20 border border-zine-mustard/45 text-cap font-bold text-zine-mustardInk flex items-center">
               {ev.isFollowingHost ? M.hostAuthorBadge : ev.smartReason}
+            </span>
+          )}
+          {ev.weekly && (
+            <span className="h-7 px-2.5 shrink-0 rounded-full bg-zine-sage/15 border border-zine-sage/40 text-cap font-bold text-zine-sage flex items-center gap-1">
+              <span aria-hidden>🔁</span>
+              <span>{ev.weeklyLabel || 'Каждую неделю'}</span>
             </span>
           )}
           {[ev.byRequest ? M.byRequestBadge : '', audienceLabel(ev), priceLabel(ev), ...(ev.badges || [])].filter(Boolean).map((b) => (

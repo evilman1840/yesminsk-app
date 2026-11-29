@@ -437,11 +437,12 @@ export const telegramService = {
   /**
    * Что открыть при запуске: сходку по ссылке (?event=<id>) или вкладку (?tab=events)
    */
-  getLaunchTarget(): { eventId?: string; claim?: boolean; forYou?: boolean; meetupQuestion?: { askerId?: number }; nearPing?: string; settings?: string; rsvp?: 'yes' | 'no'; buddy?: boolean; attendance?: boolean; tab?: string; placeId?: string; create?: CreateMeetupLink; want?: { placeId?: string }; userId?: string; together?: boolean; chat?: boolean; hello?: boolean; duel?: boolean; wishGroupId?: string; serial?: number; game?: { id?: string; code?: string; tractor?: boolean; sea?: { id?: string; code?: string } } } {
+  getLaunchTarget(): { eventId?: string; repeatEventId?: string; claim?: boolean; forYou?: boolean; meetupQuestion?: { askerId?: number }; nearPing?: string; settings?: string; rsvp?: 'yes' | 'no'; buddy?: boolean; attendance?: boolean; tab?: string; placeId?: string; create?: CreateMeetupLink; want?: { placeId?: string }; userId?: string; together?: boolean; chat?: boolean; hello?: boolean; duel?: boolean; wishGroupId?: string; serial?: number; game?: { id?: string; code?: string; tractor?: boolean; sea?: { id?: string; code?: string } } } {
     const params = new URLSearchParams(window.location.search);
     const startParam = tg()?.initDataUnsafe?.start_param || '';
     const claimFromStart = startParam.startsWith('claim_') ? startParam.slice(6) : '';
     const eventId = params.get('event') || claimFromStart || (startParam.startsWith('event_') ? startParam.slice(6) : '') || undefined;
+    const repeatEventId = params.get('repeat') || (startParam.startsWith('repeat_') ? startParam.slice(7) : '') || undefined;
     const claim = Boolean(claimFromStart || params.get('claim') === '1');
     const forYou = Boolean(params.get('forYou') === '1' || startParam === 'foryou');
     // Собрать сходку: ?create=coffee&when=weekend&place=<id> (кнопки бота) или startapp=create_coffee_weekend_<id> (ссылки в постах)
@@ -461,6 +462,7 @@ export const telegramService = {
     const asker = Number(params.get('asker'));
     return {
       eventId,
+      repeatEventId,
       claim,
       forYou,
       meetupQuestion: params.get('meetupChat') === 'question' ? { askerId: Number.isSafeInteger(asker) && asker > 0 ? asker : undefined } : undefined,

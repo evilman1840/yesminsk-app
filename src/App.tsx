@@ -954,6 +954,23 @@ export const App: React.FC = () => {
       if (target.forYou) {
         setIsForYouOpen(true);
       }
+      if (target.repeatEventId) {
+        const openRepeat = (ev: AppEvent) => {
+          setCurrentScreen('events');
+          setPendingEdit({ ...ev, repeat: true, weekly: true });
+        };
+        const fromLoaded = loadedEvents.find((e) => String(e.id) === target.repeatEventId);
+        if (fromLoaded) openRepeat(fromLoaded);
+        else {
+          api
+            .getPastMine()
+            .then((past) => {
+              const hit = past.find((e) => String(e.id) === target.repeatEventId);
+              if (hit) openRepeat(hit);
+            })
+            .catch(() => {});
+        }
+      }
       if (target.eventId && target.meetupQuestion) {
         setLinkedMeetupQuestion({ eventId: target.eventId, askerId: target.meetupQuestion.askerId });
       } else if (target.eventId) {

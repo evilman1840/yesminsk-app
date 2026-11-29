@@ -260,6 +260,12 @@ export const EventDetails: React.FC<{
           </span>
         ))}
         <span className="inline-flex items-center px-3 py-1 rounded-full text-sm2 font-semibold bg-zine-card text-zine-ink">{priceLabel(event, true)}</span>
+        {event.weekly && (
+          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm2 font-semibold bg-zine-sage/15 text-zine-sage">
+            <span aria-hidden>🔁</span>
+            <span>{event.weeklyLabel || 'Каждую неделю'}</span>
+          </span>
+        )}
         {event.byRequest && (
           <span className="inline-flex items-center px-3 py-1 rounded-full text-sm2 font-semibold bg-zine-terracotta/10 text-zine-terracotta">{MEETUP_TEXTS.byRequestBadge}</span>
         )}
@@ -278,6 +284,12 @@ export const EventDetails: React.FC<{
             <b>{formatEventDate(event.dateTime)}</b>
             <span className="text-zine-inkMuted"> · {relativeDay(event.dateTime)}</span>
             {event.durationMinutes ? <span className="text-zine-inkMuted"> · {MEETUP_TEXTS.duration(event.durationMinutes)}</span> : null}
+            {event.weekly && (
+              <span className="block mt-0.5 text-sm2 font-semibold text-zine-sage">
+                🔁 Регулярная встреча: {(event.weeklyLabel || 'каждую неделю').toLowerCase()}
+                {isCreator ? ' · следующую дату бот предложит в 1 тап' : ''}
+              </span>
+            )}
           </span>
         </div>
         <button onClick={() => lat && telegramService.openLink(routeUrl)} className="w-full px-4 py-3 flex items-center gap-3 text-left cursor-pointer">
