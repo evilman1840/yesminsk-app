@@ -13,6 +13,7 @@ import { api } from '../../services/api';
 import { isOwnPhoto, thumb, NO_PHOTO } from '../../utils/thumb';
 import { useBackButton } from '../../hooks/useTelegram';
 import { useOpenUser } from '../../context/openUser';
+import type { NavigationElement } from '../../analytics/contract';
 import type { AppEvent, LiveStatus, PreferredGender } from '../../types';
 
 // Контекст для левой кнопки ☰ в шапках экранов (как SerialTvProvider для правой кнопки)
@@ -32,6 +33,8 @@ export const NavDrawerButton: React.FC<{
   onClick: () => void;
 }> = ({ unread, onClick }) => (
   <button
+    data-analytics="nav_menu"
+    data-analytics-badge={unread > 0}
     type="button"
     onClick={() => {
       telegramService.haptic('light');
@@ -65,6 +68,7 @@ export const ProfileAvatarButton: React.FC<{
   onClick: () => void;
 }> = ({ avatarUrl, name, hasActiveStatus, isVisible, onClick }) => (
   <button
+    data-analytics="nav_avatar"
     type="button"
     onClick={() => {
       telegramService.haptic('light');
@@ -213,6 +217,7 @@ export const AppSideDrawer: React.FC<{
 
                 <DrawerInboxRow
                   emoji="🎯"
+                  element="menu_for_you"
                   title="Подобрано для тебя"
                   subtitle="Сходки по интересам"
                   pill={forYouUnseen > 0 ? `${forYouUnseen} нов.` : undefined}
@@ -224,6 +229,7 @@ export const AppSideDrawer: React.FC<{
 
                 <DrawerInboxRow
                   emoji="👋"
+                  element="menu_likes"
                   title="Передали привет"
                   subtitle={likesCount > 0 ? 'Ждут твоего ответа' : 'Кто хочет общаться'}
                   pill={likesCount > 0 ? `${likesCount} нов.` : undefined}
@@ -233,6 +239,7 @@ export const AppSideDrawer: React.FC<{
 
                 <DrawerInboxRow
                   emoji="🤝"
+                  element="menu_matches"
                   title="На связи и чаты"
                   subtitle={unreadChatsCount > 0 ? 'Новые сообщения' : 'Переписки и знакомые'}
                   pill={unreadChatsCount > 0 ? `${unreadChatsCount} нов.` : undefined}
@@ -243,6 +250,7 @@ export const AppSideDrawer: React.FC<{
 
                 <DrawerInboxRow
                   emoji="📰"
+                  element="menu_news"
                   title="Новости от Миши"
                   subtitle="Что нового в ГУЛЯЙ!"
                   pill={unreadNewsCount > 0 ? `${unreadNewsCount} нов.` : undefined}
@@ -257,18 +265,21 @@ export const AppSideDrawer: React.FC<{
 
                 <DrawerSimpleRow
                   emoji="⭐"
+                  element="menu_my_events"
                   title="Мои сходки"
                   count={myEventsCount}
                   onClick={() => pick(onOpenMyEvents)}
                 />
                 <DrawerSimpleRow
                   emoji="🔔"
+                  element="menu_authors"
                   title="Мои авторы"
                   count={followingCount}
                   onClick={() => pick(onOpenMyAuthors)}
                 />
                 <DrawerSimpleRow
                   emoji="🙋"
+                  element="menu_wishes"
                   title="Мои желания «Хочу»"
                   count={myWishesCount}
                   onClick={() => pick(onOpenMyWishes)}
@@ -279,10 +290,11 @@ export const AppSideDrawer: React.FC<{
               <section className="pt-3 border-t border-zine-border space-y-1">
                 <h2 className="px-2 pb-0.5 text-xs font-bold uppercase tracking-wider text-zine-inkMuted">Сообщество</h2>
 
-                <DrawerSimpleRow emoji="🏆" title="Организаторы месяца" onClick={() => pick(onOpenMonthHosts)} />
-                <DrawerSimpleRow emoji="📍" title="Места по настроению" muted onClick={() => pick(onOpenPlaces)} />
+                <DrawerSimpleRow emoji="🏆" element="menu_hosts" title="Организаторы месяца" onClick={() => pick(onOpenMonthHosts)} />
+                <DrawerSimpleRow emoji="📍" element="menu_places" title="Места по настроению" muted onClick={() => pick(onOpenPlaces)} />
                 <button
                   type="button"
+                  data-analytics="menu_donate"
                   onClick={() => pick(onOpenDonate)}
                   className="w-full min-h-[46px] px-3 py-2 rounded-zine-sm bg-zine-terracotta/10 border border-zine-terracotta/25 flex items-center justify-between gap-3 text-left transition-transform active:scale-[0.98] cursor-pointer"
                 >
@@ -312,6 +324,7 @@ const PILL_STYLES = {
 } as const;
 
 const DrawerInboxRow: React.FC<{
+  element: NavigationElement;
   emoji: string;
   title: string;
   subtitle: string;
@@ -320,8 +333,10 @@ const DrawerInboxRow: React.FC<{
   mutedCount?: number;
   highlighted?: boolean;
   onClick: () => void;
-}> = ({ emoji, title, subtitle, pill, pillTone, mutedCount, highlighted, onClick }) => (
+}> = ({ element, emoji, title, subtitle, pill, pillTone, mutedCount, highlighted, onClick }) => (
   <button
+    data-analytics={element}
+    data-analytics-badge={Boolean(pill)}
     type="button"
     onClick={onClick}
     className={`w-full min-h-[54px] px-3 py-2.5 rounded-zine-sm border flex items-center gap-2.5 text-left transition-transform active:scale-[0.98] cursor-pointer ${
@@ -346,13 +361,15 @@ const DrawerInboxRow: React.FC<{
 );
 
 const DrawerSimpleRow: React.FC<{
+  element: NavigationElement;
   emoji: string;
   title: string;
   count?: number;
   muted?: boolean;
   onClick: () => void;
-}> = ({ emoji, title, count, muted, onClick }) => (
+}> = ({ element, emoji, title, count, muted, onClick }) => (
   <button
+    data-analytics={element}
     type="button"
     onClick={onClick}
     className="w-full min-h-[44px] px-3 py-2 rounded-zine-sm flex items-center justify-between gap-3 text-left active:bg-zine-card transition-colors cursor-pointer"
@@ -483,6 +500,7 @@ export const ProfileAccountSheet: React.FC<{
                   onClose();
                   onEditProfile();
                 }}
+                data-analytics="account_edit"
                 aria-label="Изменить фото и анкету"
                 className="relative w-16 h-16 shrink-0 rounded-full border-2 border-zine-border bg-zine-cardElevated overflow-visible cursor-pointer active:scale-95 transition-transform"
               >
@@ -548,6 +566,7 @@ export const ProfileAccountSheet: React.FC<{
                 <LiveStatusText status={user.liveStatus} />
                 <div className="pt-0.5 flex items-center gap-2">
                   <button
+                    data-analytics="account_status"
                     type="button"
                     onClick={() => {
                       telegramService.haptic('light');
@@ -574,6 +593,7 @@ export const ProfileAccountSheet: React.FC<{
                   Короткая фраза облачком у твоей метки - чего хочется прямо сейчас.
                 </p>
                 <button
+                  data-analytics="account_status"
                   type="button"
                   onClick={() => {
                     telegramService.haptic('light');
@@ -592,6 +612,7 @@ export const ProfileAccountSheet: React.FC<{
           <div className="space-y-2">
             <AccountActionRow
               emoji="📝"
+              element="account_edit"
               title="Моя анкета и фото"
               subtitle="Имя, район и пара слов о себе"
               onClick={() => {
@@ -603,6 +624,7 @@ export const ProfileAccountSheet: React.FC<{
 
             <AccountActionRow
               emoji="✨"
+              element="account_interests"
               title="Интересы и бюджет"
               subtitle="Для точного подбора сходок"
               onClick={() => {
@@ -614,6 +636,7 @@ export const ProfileAccountSheet: React.FC<{
 
             <AccountActionRow
               emoji="🛡"
+              element="account_comfort"
               title="С кем комфортно"
               subtitle="Пол и возраст компании"
               rightBadge={comfortSummary}
@@ -746,13 +769,15 @@ export const ProfileAccountSheet: React.FC<{
 };
 
 const AccountActionRow: React.FC<{
+  element: NavigationElement;
   emoji: string;
   title: string;
   subtitle: string;
   rightBadge?: string;
   onClick: () => void;
-}> = ({ emoji, title, subtitle, rightBadge, onClick }) => (
+}> = ({ element, emoji, title, subtitle, rightBadge, onClick }) => (
   <button
+    data-analytics={element}
     type="button"
     onClick={onClick}
     className="w-full min-h-[54px] p-3.5 rounded-zine-sm bg-zine-card border border-zine-border flex items-center gap-2.5 text-left transition-transform active:scale-[0.98] cursor-pointer"

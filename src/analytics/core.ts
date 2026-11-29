@@ -58,17 +58,18 @@ export class ActivityTracker {
   }
   record(event: ClientEventName, properties: AnalyticsProperties = {}): boolean {
     if (!this.enabled || !this.visible || this.queue.length >= 200) return false;
-    this.queue.push({ id:this.uuid(),event,session_id:this.session,at:this.now(),properties:{screen:this.screen,...properties} });
+    this.queue.push({ id:this.uuid(),event,session_id:this.session,at:this.now(),properties:{screen:this.screen,...properties,navigation_layout:'drawer_v1'} });
     return true;
   }
-  impression(element: AnalyticsElement): void {
+  impression(element: AnalyticsElement, hasBadge?: boolean): void {
     if (!this.enabled || !this.visible || !ELEMENTS.includes(element)) return;
-    const key=this.view+':'+element; if(this.seen.has(key))return; this.seen.add(key);
-    this.record('gulyai_element_seen',{element});
+    const key = [this.view, element, hasBadge].join(':');
+    if (this.seen.has(key)) return;
+    if (this.record('gulyai_element_seen', {element, has_badge: hasBadge})) this.seen.add(key);
   }
-  click(element: AnalyticsElement): void {
+  click(element: AnalyticsElement, hasBadge?: boolean): void {
     if (!ELEMENTS.includes(element)) return;
-    this.interaction(); this.impression(element); this.record('gulyai_element_clicked',{element});
+    this.interaction(); this.impression(element, hasBadge); this.record('gulyai_element_clicked',{element, has_badge: hasBadge});
   }
   async flush(keepalive=false): Promise<void> {
     this.tick(); this.commitTime();

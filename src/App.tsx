@@ -1,5 +1,5 @@
 import { configureAnalytics, analyticsSessionScreen } from './analytics/runtime';
-import { ANALYTICS_PRIVACY_VERSION, AnalyticsScreen } from './analytics/contract';
+import { AnalyticsScreen } from './analytics/contract';
 import { ProfileInviteBanner } from './profile/ProfileInviteBanner';
 import { Questionnaire, questionnaireComplete, QUESTIONNAIRE_VERSION } from './profile/questionnaire';
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
@@ -208,7 +208,7 @@ export const App: React.FC = () => {
     analyticsSessionScreen(screen);
   }, [currentScreen]);
   useEffect(() => {
-    configureAnalytics(isMeLoaded && currentUser.analyticsAvailable && currentUser.hasAgreedToRules && currentUser.legalVersion===ANALYTICS_PRIVACY_VERSION && !['deleted','banned'].includes(currentScreen), (events,keepalive)=>api.sendAnalytics(events,keepalive));
+    configureAnalytics(isMeLoaded && currentUser.analyticsAvailable && currentUser.hasAgreedToRules && currentUser.legalVersion === LEGAL_VERSION && !['deleted','banned'].includes(currentScreen), (events,keepalive)=>api.sendAnalytics(events,keepalive));
   }, [isMeLoaded,currentUser.analyticsAvailable,currentUser.hasAgreedToRules,currentUser.legalVersion,currentScreen]);
   const [profileInviteOpen, setProfileInviteOpen] = useState(false);
   const [focusQuestionnaire, setFocusQuestionnaire] = useState(false);

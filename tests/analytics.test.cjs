@@ -17,3 +17,21 @@ test('deduplicates exposure within a visit, then records next visit',async()=>{c
 test('retry preserves event UUID and does not block user actions',async()=>{let count=0;const sent=[];const t=new ActivityTracker(async es=>{sent.push(es);if(++count===1)throw Error('offline')},()=>100000,uuid);t.configure(true);await t.flush();await t.flush();assert.equal(sent[0][0].id,sent[1][0].id);});
 test('background start records view only when visible',async()=>{const f=fixture();f.t.setVisible(false);f.t.configure(true);await f.t.flush();assert.equal(f.events().length,0);f.t.setVisible(true);await f.t.flush();assert.equal(f.events().filter(e=>e.event==='gulyai_screen_viewed').length,1);});
 test('long idle starts a fresh session',async()=>{const f=fixture();f.t.configure(true);f.advance(31*60000);f.t.interaction();await f.t.flush();const views=f.events().filter(e=>e.event==='gulyai_screen_viewed');assert.equal(views.length,2);assert.notEqual(views[0].session_id,views[1].session_id);});
+
+test('tags the measured layout and distinguishes badge exposure without counting re-renders', async () => {
+  const f = fixture();
+  f.t.configure(true);
+  f.t.impression('nav_menu', false);
+  f.t.impression('nav_menu', true);
+  f.t.impression('nav_menu', true);
+  f.t.click('nav_menu', true);
+  f.t.click('menu_places');
+  await f.t.flush();
+  const events = f.events();
+  assert.ok(events.every(e => e.properties.navigation_layout === 'drawer_v1'));
+  const menu = events.filter(e => e.properties.element === 'nav_menu');
+  assert.deepEqual(menu.map(e => [e.event, e.properties.has_badge]), [
+    ['gulyai_element_seen', false], ['gulyai_element_seen', true], ['gulyai_element_clicked', true]
+  ]);
+  assert.ok(events.some(e => e.event === 'gulyai_element_clicked' && e.properties.element === 'menu_places'));
+});
