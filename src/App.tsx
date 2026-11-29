@@ -167,7 +167,11 @@ export const App: React.FC = () => {
     nearby: NEARBY_DEFAULT as NearbySettings, // «Сходки рядом»: звать ли через бота, как часто и как далеко
     legalVersion: '' as string, // какую редакцию Соглашения и Политики человек принял
     hasAgreedToRules: false,
-    genderConfirmed: false // пол выбран самим человеком
+    genderConfirmed: false, // пол выбран самим человеком
+    isSupporter: false,
+    hostedCount: undefined as number | undefined,
+    hostActive: false,
+    attendedCount: undefined as number | undefined
   });
 
   const [users, setUsers] = useState<UserProfile[]>([]);
@@ -818,7 +822,11 @@ export const App: React.FC = () => {
             genderConfirmed: Boolean(me.genderConfirmed) || (Boolean(me.gender) && me.gender !== 'not_specified'),
             hasAgreedToRules: Boolean(me.hasAgreedToRules),
             locationManual: Boolean(me.locationManual),
-            nearby: me.nearby || prev.nearby
+            nearby: me.nearby || prev.nearby,
+            isSupporter: Boolean(me.isSupporter),
+            hostedCount: typeof me.hostedCount === 'number' ? me.hostedCount : prev.hostedCount,
+            hostActive: Boolean(me.hostActive),
+            attendedCount: typeof me.attendedCount === 'number' ? me.attendedCount : prev.attendedCount
           }));
 
           // Может ли бот писать: сервер знает про «Старт» в боте, Telegram — про разрешение при запуске
@@ -2253,6 +2261,7 @@ export const App: React.FC = () => {
               onToggleVisibility={handleToggleProfileVisibility}
               onAddToHome={() => setIsHomeTipOpen(true)}
               onOpenTips={() => setNoticeSheet('all')}
+              onDeleteAccount={handleDeleteAccount}
             />
           )}
 
