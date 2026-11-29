@@ -265,6 +265,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   const [isRepeat, setIsRepeat] = useState(false); // форма открыта по «Повторить»
   const [isWeekly, setIsWeekly] = useState(false); // «🔁 Проводить каждую неделю»
   const [weeklySeriesId, setWeeklySeriesId] = useState<string | undefined>(undefined);
+  const [welcomesSolo, setWelcomesSolo] = useState(false); // «🤝 Встречу новичков на месте»
   const [joiningId, setJoiningId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [detailsEventId, setDetailsEventId] = useState<string | null>(null);
@@ -638,6 +639,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     setIsRepeat(false);
     setIsWeekly(false);
     setWeeklySeriesId(undefined);
+    setWelcomesSolo(false);
     setTitle('');
     setDescription('');
     const startCategory = presetCategory || 'cafe';
@@ -713,6 +715,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     setByRequest(Boolean(ev.byRequest));
     setIsWeekly(Boolean(ev.weekly));
     setWeeklySeriesId(ev.weeklySeriesId);
+    setWelcomesSolo(Boolean(ev.welcomesSolo));
     setPrice(ev.price ? String(ev.price).replace('.', ',') : '');
     setIsPhotoUploading(false);
     autoText.current = { title: ev.title || '', description: ev.description || '' };
@@ -974,6 +977,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
         photos: photos.map((p) => p.id).filter(Boolean),
         isPaid,
         byRequest,
+        welcomesSolo,
         weekly: isWeekly,
         ...(isWeekly && weeklySeriesId && !editingEventId ? { weeklySeriesId } : {}),
         price: isPaid && price ? Number(price.replace(',', '.')) || undefined : undefined,
@@ -2005,6 +2009,32 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                   );
                 })}
               </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={welcomesSolo}
+                onClick={() => {
+                  telegramService.haptic('selection');
+                  setWelcomesSolo((v) => !v);
+                }}
+                className={`mt-2.5 w-full min-h-[52px] p-3 rounded-zine-sm border flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+                  welcomesSolo ? 'bg-zine-sage/12 border-zine-sage/50' : 'bg-zine-card border-zine-border'
+                }`}
+              >
+                <span className="min-w-0">
+                  <span className="block text-sm2 font-bold text-zine-ink leading-snug">🤝 Встречу новичков на месте</span>
+                  <span className="block mt-0.5 text-xs text-zine-inkMuted leading-snug">
+                    Помогу освоиться тем, кто придёт без компании
+                  </span>
+                </span>
+                <span
+                  className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-extrabold ${
+                    welcomesSolo ? 'bg-zine-sage text-white' : 'bg-zine-cardElevated border border-zine-border text-zine-inkMuted'
+                  }`}
+                >
+                  {welcomesSolo ? 'Вкл' : 'Выкл'}
+                </span>
+              </button>
             </Field>
 
             {/* Для кого по полу и возрасту — по желанию */}
@@ -2414,6 +2444,12 @@ export const EventReel: React.FC<{
             <span className="h-7 px-2.5 shrink-0 rounded-full bg-zine-sage/15 border border-zine-sage/40 text-cap font-bold text-zine-sage flex items-center gap-1">
               <span aria-hidden>🔁</span>
               <span>{ev.weeklyLabel || 'Каждую неделю'}</span>
+            </span>
+          )}
+          {ev.welcomesSolo && (
+            <span className="h-7 px-2.5 shrink-0 rounded-full bg-zine-sage/15 border border-zine-sage/40 text-cap font-bold text-zine-sage flex items-center gap-1">
+              <span aria-hidden>🤝</span>
+              <span>Встречу новичков</span>
             </span>
           )}
           {[ev.byRequest ? M.byRequestBadge : '', audienceLabel(ev), priceLabel(ev), ...(ev.badges || [])].filter(Boolean).map((b) => (

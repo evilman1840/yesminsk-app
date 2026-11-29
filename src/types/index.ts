@@ -381,6 +381,7 @@ export interface AppEvent {
   weekly?: boolean;      // «🔁 Каждую субботу»: регулярная еженедельная встреча
   weeklyLabel?: string;  // готовая подпись дня недели («Каждую субботу»)
   weeklySeriesId?: string;
+  welcomesSolo?: boolean; // «🤝 Встречу новичков на месте»: обещание организатора встретить тех, кто без компании
   repeat?: boolean;      // только в приложении: «Повторить» — открыть форму новой сходки с этими же данными
 }
 
@@ -430,6 +431,7 @@ export interface EventPayload {
   weeklySeriesId?: string;
   wishGroupId?: string;
   byRequest?: boolean;
+  welcomesSolo?: boolean;
   inviteIds?: number[]; // «Позвать в компанию»: бот пришлёт им приглашение от меня
   buddyId?: number;     // «👯 Пойдём вместе»: после публикации бот позовёт этого знакомого
   audienceGender?: AudienceGender;

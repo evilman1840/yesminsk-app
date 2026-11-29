@@ -213,15 +213,14 @@ export const App: React.FC = () => {
   const [profileInviteOpen, setProfileInviteOpen] = useState(false);
   const [focusQuestionnaire, setFocusQuestionnaire] = useState(false);
   const [inviteDismissed, setInviteDismissed] = useState(false);
-  // Deep links always open their intended content first; no invitation during this session.
+  // Deep links always open their intended content first; no startup announcements during this session.
   const inviteDeepLink = useMemo(() => Object.values(telegramService.getLaunchTarget()).some(v => v !== undefined && v !== false), []);
-  const inviteLocalSeen = (() => { try { return localStorage.getItem(`gulyai_profile_invite_${currentUser.telegramId}`) === String(QUESTIONNAIRE_VERSION); } catch { return false; } })();
-  const invitePending = isMeLoaded && currentUser.profileCompleted && currentUser.ageConfirmed && currentUser.genderConfirmed && currentUser.legalVersion === LEGAL_VERSION && !inviteDeepLink && !inviteDismissed && !inviteLocalSeen && currentUser.profileInviteSeenVersion < QUESTIONNAIRE_VERSION && !questionnaireComplete(currentUser.questionnaire);
+  // Автопоказ полноэкранного приглашения на входе убран (76,4% закрывали за 5 с): теперь оно спокойно живёт внутри карточки «Мой профиль»
+  const invitePending = false;
   const markProfileInviteSeen = useCallback(() => {
     try { localStorage.setItem(`gulyai_profile_invite_${currentUser.telegramId}`, String(QUESTIONNAIRE_VERSION)); } catch {}
     api.acknowledgeProfileInvite().then(({ version }) => setCurrentUser(prev => ({ ...prev, profileInviteSeenVersion: version }))).catch(() => {});
   }, [currentUser.telegramId]);
-  useEffect(() => { if (invitePending) setProfileInviteOpen(true); }, [invitePending]);
   const [isFirstStepsHidden, setIsFirstStepsHidden] = useState(() => {
     try {
       return localStorage.getItem('yesminsk_first_steps_hidden') === '1';
@@ -2262,6 +2261,7 @@ export const App: React.FC = () => {
             <ProfileAccountSheet
               user={currentUser}
               hostedCount={myHostedPastCount}
+              questionnaireDone={questionnaireComplete(currentUser.questionnaire)}
               onClose={() => setIsAccountOpen(false)}
               onOpenStatusEditor={() => setIsGlobalStatusEditorOpen(true)}
               onClearStatus={() => handleSaveLiveStatusGlobal('', '', 0)}
@@ -2275,6 +2275,7 @@ export const App: React.FC = () => {
                 setFocusNearby(false);
                 handleNavigate('profile_edit');
               }}
+              onOpenQuestionnaireVideo={() => setProfileInviteOpen(true)}
               onToggleVisibility={handleToggleProfileVisibility}
               onAddToHome={() => setIsHomeTipOpen(true)}
               onOpenTips={() => setNoticeSheet('all')}
@@ -2496,7 +2497,7 @@ export const App: React.FC = () => {
 
           {shareData && <ShareSheet data={shareData} onClose={() => setShareData(null)} />}
 
-          {profileInviteOpen && ['main', 'feed', 'events', 'places'].includes(currentScreen) && !isHomeTipOpen && !isHostDonateOpen && !isDonateOpen && !isPollOpen && !shareData && !goTogetherWith && !duelWith && !sharedEvent && !matchPopupUser && !directChatWith && !selectedUser && !serialPlaying && !launchNotice && !waveGate && (
+          {profileInviteOpen && (
             <ProfileInviteBanner onSeen={markProfileInviteSeen} onClose={() => { setInviteDismissed(true); setProfileInviteOpen(false); }} onContinue={() => { setInviteDismissed(true); setProfileInviteOpen(false); setFocusQuestionnaire(true); setCurrentScreen('profile_edit'); }} />
           )}
 

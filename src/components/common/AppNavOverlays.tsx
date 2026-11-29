@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { ChevronRight, EyeOff, Menu, Pencil, Sparkles, X } from 'lucide-react';
+import { ChevronRight, EyeOff, Menu, Pencil, Play, Sparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { BottomSheet } from '../ui/BottomSheet';
 import { LiveStatusText, useLiveStatus } from './LiveStatus';
@@ -405,11 +405,13 @@ export const ProfileAccountSheet: React.FC<{
     attendedCount?: number;
   };
   hostedCount: number;
+  questionnaireDone?: boolean;
   onClose: () => void;
   onOpenStatusEditor: () => void;
   onClearStatus: () => Promise<void>;
   onEditProfile: () => void;
   onEditQuestionnaire: () => void;
+  onOpenQuestionnaireVideo?: () => void;
   onToggleVisibility: (nextVisible: boolean) => Promise<void>;
   onAddToHome: () => void;
   onOpenTips: () => void;
@@ -417,11 +419,13 @@ export const ProfileAccountSheet: React.FC<{
 }> = ({
   user,
   hostedCount,
+  questionnaireDone = true,
   onClose,
   onOpenStatusEditor,
   onClearStatus,
   onEditProfile,
   onEditQuestionnaire,
+  onOpenQuestionnaireVideo,
   onToggleVisibility,
   onAddToHome,
   onOpenTips,
@@ -622,17 +626,61 @@ export const ProfileAccountSheet: React.FC<{
               }}
             />
 
-            <AccountActionRow
-              emoji="✨"
-              element="account_interests"
-              title="Интересы и бюджет"
-              subtitle="Для точного подбора сходок"
-              onClick={() => {
-                telegramService.haptic('selection');
-                onClose();
-                onEditQuestionnaire();
-              }}
-            />
+            {!questionnaireDone ? (
+              <div className="p-3.5 rounded-zine-sm bg-zine-mustard/12 border border-zine-mustard/40 flex items-center gap-3">
+                <button
+                  type="button"
+                  aria-label="Посмотреть видео от Миши"
+                  onClick={() => {
+                    telegramService.haptic('light');
+                    onClose();
+                    if (onOpenQuestionnaireVideo) {
+                      onOpenQuestionnaireVideo();
+                    } else {
+                      onEditQuestionnaire();
+                    }
+                  }}
+                  className="relative w-12 h-12 shrink-0 rounded-full border-2 border-zine-terracotta overflow-hidden cursor-pointer active:scale-95 transition-transform"
+                >
+                  <img src="/misha-questionnaire-v1.jpg" alt="" className="w-full h-full object-cover" />
+                  <span className="absolute inset-0 bg-black/25 flex items-center justify-center text-white">
+                    <Play size={16} fill="currentColor" />
+                  </span>
+                </button>
+                <button
+                  data-analytics="account_interests"
+                  type="button"
+                  onClick={() => {
+                    telegramService.haptic('selection');
+                    onClose();
+                    onEditQuestionnaire();
+                  }}
+                  className="flex-1 min-w-0 min-h-[48px] flex items-center justify-between gap-2 text-left cursor-pointer active:scale-[0.98] transition-transform"
+                >
+                  <span className="min-w-0">
+                    <span className="block text-sm2 font-bold text-zine-ink leading-snug">
+                      Дополни анкету за минуту
+                    </span>
+                    <span className="block mt-0.5 text-xs text-zine-inkMuted leading-snug">
+                      Кружок от Миши и выбор интересов
+                    </span>
+                  </span>
+                  <ChevronRight size={16} className="shrink-0 text-zine-terracotta" />
+                </button>
+              </div>
+            ) : (
+              <AccountActionRow
+                emoji="✨"
+                element="account_interests"
+                title="Интересы и бюджет"
+                subtitle="Для точного подбора сходок"
+                onClick={() => {
+                  telegramService.haptic('selection');
+                  onClose();
+                  onEditQuestionnaire();
+                }}
+              />
+            )}
 
             <AccountActionRow
               emoji="🛡"

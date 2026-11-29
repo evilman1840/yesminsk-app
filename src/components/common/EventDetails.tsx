@@ -266,6 +266,12 @@ export const EventDetails: React.FC<{
             <span>{event.weeklyLabel || 'Каждую неделю'}</span>
           </span>
         )}
+        {event.welcomesSolo && (
+          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm2 font-semibold bg-zine-sage/15 text-zine-sage">
+            <span aria-hidden>🤝</span>
+            <span>Встречу новичков</span>
+          </span>
+        )}
         {event.byRequest && (
           <span className="inline-flex items-center px-3 py-1 rounded-full text-sm2 font-semibold bg-zine-terracotta/10 text-zine-terracotta">{MEETUP_TEXTS.byRequestBadge}</span>
         )}
@@ -835,6 +841,12 @@ export const EventDetails: React.FC<{
             </button>
           </div>
         ) : (
+        <div className="space-y-2">
+        {event.welcomesSolo && !event.isJoined && !isFull && !notForMe && (
+          <p className="px-3 py-1.5 rounded-full bg-zine-sage/15 text-center text-xs font-bold text-zine-sage">
+            🤝 Можно прийти без компании - организатор встретит на месте
+          </p>
+        )}
         <div className="flex gap-2">
         <button
           data-analytics="meetup_join"
@@ -871,6 +883,7 @@ export const EventDetails: React.FC<{
           )}
         </button>
         {buddyButton}
+        </div>
         </div>
         )}
         {/* «По записи»: заявка ждёт — можно отменить; подтверждена — только через организатора */}
