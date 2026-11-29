@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Toaster } from 'sonner';
 import { EventsScreen } from '../screens/EventsScreen';
+import { ForYouSheet } from '../components/common/SmartGatherBlock';
 import { AppEvent, JoinOptions } from '../types';
 import { api } from '../services/api';
 import { EVENT_UPDATED } from '../context/eventUpdates';
@@ -79,6 +80,8 @@ const initialEvents: AppEvent[] = [
     coordinates: [53.9115, 27.5612],
     dateTime: new Date(Date.now() + 2 * 86400000).toISOString(),
     creator: { telegramId: 501, name: 'Назар', avatarUrl: '' },
+    host: { held: 4, active: true, excellent: 11, followers: 7 },
+    smartReason: '☕ Твоё любимое: кофе и разговоры',
     participants: [
       { telegramId: 501, name: 'Назар', avatarUrl: '' },
       { telegramId: 502, name: 'Маша', avatarUrl: '' }
@@ -104,6 +107,27 @@ Object.assign(api, {
   }),
   getLikedEvents: async () => initialEvents.filter((e) => e.isLiked),
   setEventLike: async (_id: string, liked: boolean) => ({ isLiked: liked, likesCount: liked ? 5 : 4 }),
+  toggleHostFollow: async (_hostId: number, on?: boolean) => ({
+    following: Boolean(on),
+    followers: on ? 8 : 7
+  }),
+  getDemandPreview: async () => ({
+    active7d: 62,
+    active14d: 24,
+    total: 86,
+    followersCount: 7,
+    topAreas: [
+      { area: 'Немига / Центр', count: 38 },
+      { area: 'Грушевка', count: 19 },
+      { area: 'Осмоловка', count: 15 },
+      { area: 'Восток / Маяк Минска', count: 11 }
+    ],
+    freeTrialsTotal: 2,
+    freeTrialsUsed: 0,
+    freeTrialsLeft: 2
+  }),
+  markForYouSeen: () => {},
+  markForYouOpened: () => {},
   claimExternalEvent: async (eventId: string, handle?: string) => {
     await new Promise((r) => setTimeout(r, 250));
     const target = initialEvents.find((e) => e.id === eventId) || initialEvents[0];
@@ -120,6 +144,7 @@ Object.assign(api, {
 export function ThreadsEventPreview() {
   const [events, setEvents] = useState<AppEvent[]>(initialEvents);
   const [width, setWidth] = useState(375);
+  const [forYouOpen, setForYouOpen] = useState(false);
 
   useEffect(() => {
     const update = (message: Event) => {
@@ -162,6 +187,13 @@ export function ThreadsEventPreview() {
         >
           Светлая / тёмная
         </button>
+        <button
+          type="button"
+          className="min-h-11 px-3 rounded-zine-sm bg-zine-mustard/20 text-zine-mustardInk text-sm2 font-bold cursor-pointer"
+          onClick={() => setForYouOpen(true)}
+        >
+          🎯 Подобрано для тебя (2)
+        </button>
         <select
           aria-label="Ширина экрана"
           value={width}
@@ -179,6 +211,18 @@ export function ThreadsEventPreview() {
       <div style={{ width, maxWidth: '100%', height: 565 }} className="mx-auto border border-zine-border overflow-hidden">
         <EventsScreen events={events} currentUserId={999001} onJoin={handleJoin} />
       </div>
+      {forYouOpen && (
+        <ForYouSheet
+          items={[
+            { event: events[2], reason: '🔔 Новая встреча у твоего автора', seen: false },
+            { event: events[1], reason: '🎲 Тебе близки настольные игры', seen: false }
+          ]}
+          loading={false}
+          onOpenEvent={() => setForYouOpen(false)}
+          onBrowseAll={() => setForYouOpen(false)}
+          onClose={() => setForYouOpen(false)}
+        />
+      )}
       <Toaster />
     </main>
   );

@@ -282,9 +282,39 @@ export interface EventExternal {
 export const isUnclaimedExternal = (ev?: { external?: EventExternal } | null): boolean =>
   Boolean(ev?.external && !ev.external.claimed);
 
+export interface EventSmartGather {
+  mode: 'smart' | 'basic';
+  scope?: 'city' | 'area';
+  freeTrial?: boolean;
+  requested?: boolean;
+  approved?: boolean;
+  matchedCount?: number;
+  deliveredCount?: number;
+}
+
+export interface DemandPreviewData {
+  active7d: number;
+  active14d: number;
+  total: number;
+  followersCount: number;
+  topAreas: Array<{ area: string; count: number }>;
+  freeTrialsTotal: number;
+  freeTrialsUsed: number;
+  freeTrialsLeft: number;
+}
+
+export interface ForYouItem {
+  event: AppEvent;
+  reason: string;
+  seen: boolean;
+}
+
 export interface AppEvent {
   id: string;
   external?: EventExternal;
+  smartGather?: EventSmartGather;
+  isFollowingHost?: boolean;
+  smartReason?: string;
   likesCount?: number;
   isLiked?: boolean;
   distanceMeters?: number; // от моего места из анкеты (сервер считает)
@@ -356,6 +386,8 @@ export interface HostInfo {
   held: number;         // всего проведено
   active?: boolean;     // «🔥 Активный организатор»: три и больше сходок за два месяца
   supporter?: boolean;  // «🍩 Кормит ГУЛЯЙ-Печку»
+  excellent?: number;   // сколько раз гости поставили «😍 Отлично»
+  followers?: number;   // сколько человек подписаны «🔔 Звать на встречи автора»
 }
 // «Организаторы месяца»
 export interface MonthHost extends HostInfo {
@@ -389,6 +421,8 @@ export interface EventPayload {
   payTo?: PayTo;
   donation?: boolean;
   payFor?: string;
+  smartGatherMode?: 'smart' | 'basic';
+  smartGatherScope?: 'city' | 'area';
   wishGroupId?: string;
   byRequest?: boolean;
   inviteIds?: number[]; // «Позвать в компанию»: бот пришлёт им приглашение от меня

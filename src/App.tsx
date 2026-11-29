@@ -40,6 +40,8 @@ import { ServerWakingBanner } from './components/common/ServerWakingBanner';
 import { TabBar, TabId } from './components/ui/TabBar';
 import { BottomSheet } from './components/ui/BottomSheet';
 import { EventDetails } from './components/common/EventDetails';
+import { ForYouSheet } from './components/common/SmartGatherBlock';
+import type { ForYouItem } from './types';
 import { MeetupChatSheet } from './components/common/MeetupChatSheet';
 import { DonateSheet } from './components/common/DonateSheet';
 import { HostDonateSheet } from './components/common/HostDonateSheet';
@@ -258,6 +260,9 @@ export const App: React.FC = () => {
   const [sharedEventAttendance, setSharedEventAttendance] = useState(false); // «Нет, отмечу» от бота: сразу к «Кто пришёл»
   const [sharedEventBuddy, setSharedEventBuddy] = useState(false); // «Позвать ещё» от бота: открыть сходку сразу с «👯 Позвать с собой»
   const [sharedEventClaim, setSharedEventClaim] = useState(false); // startapp=claim_<id>: сразу открыть «Забрать встречу себе»
+  const [forYouItems, setForYouItems] = useState<ForYouItem[]>([]);
+  const [forYouLoading, setForYouLoading] = useState(false);
+  const [isForYouOpen, setIsForYouOpen] = useState(false);
   const [goTogetherWith, setGoTogetherWith] = useState<UserProfile | null>(null); // «👯 Пойдём на сходку вместе» из «На связи»
   const [goTogetherFromBot, setGoTogetherFromBot] = useState(false); // шторку открыли кнопкой из «Вы на связи!»
   // Личный чат 1 на 1 и «🎲 Сыграть» с человеком «На связи»
@@ -590,6 +595,22 @@ export const App: React.FC = () => {
     }
   }, []);
 
+  const fetchForYou = useCallback(async () => {
+    setForYouLoading(true);
+    try {
+      const res = await api.getForYouEvents();
+      setForYouItems(res.items || []);
+    } catch {
+      // тихо: персональная полка не должна мешать запуску
+    } finally {
+      setForYouLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isMeLoaded) fetchForYou();
+  }, [isMeLoaded, fetchForYou]);
+
   useEffect(() => {
     if (hostDonateChecked.current || !isMeLoaded || !events.length) return;
     hostDonateChecked.current = true;
@@ -904,6 +925,9 @@ export const App: React.FC = () => {
           opt: target.create.opt
         });
         setCurrentScreen((prev) => (prev === 'main' ? 'events' : prev));
+      }
+      if (target.forYou) {
+        setIsForYouOpen(true);
       }
       if (target.eventId && target.meetupQuestion) {
         setLinkedMeetupQuestion({ eventId: target.eventId, askerId: target.meetupQuestion.askerId });
@@ -1401,6 +1425,7 @@ export const App: React.FC = () => {
     ).length;
   }, [events, currentUser.telegramId, eventsBadgeSeen]);
   const activityKeys = [
+    ...forYouItems.filter((x) => !x.seen).map((x) => `foryou:${x.event.id}`),
     ...likedMe.map(u => `like:${u.telegramId}`),
     ...matches.map(u => `match:${u.telegramId}`),
     ...events.filter(e => !e.isJoined && Number(e.creator?.telegramId) !== Number(currentUser.telegramId) &&
@@ -1420,6 +1445,7 @@ export const App: React.FC = () => {
     fetchInbox();
     fetchNews();
     fetchEvents();
+    fetchForYou();
   };
   // Reuse the existing shared header slot; it now opens personal activity, never the serial.
   const activityButton = isMeLoaded ? <ActivityButton avatarUrl={currentUser.avatarUrl} name={currentUser.name}
@@ -1472,6 +1498,30 @@ export const App: React.FC = () => {
         if (isBotBlocked || !(await askBotAccess(true))) telegramService.openBotChat();
       }
     },
+    // Персональная рекомендация Умного сбора — спокойной строкой внизу (если человек её ещё не видел и не записан)
+    ...(currentScreen === 'events'
+      ? []
+      : forYouItems
+          .filter((x) => !x.event.isJoined)
+          .slice(0, 1)
+          .map((x) => ({
+            id: `foryou:${x.event.id}`,
+            kind: 'meetup' as const,
+            group: 'meetup',
+            text: `${x.reason}: ${x.event.title}`,
+            headline: `🎯 Подобрано для тебя · ${x.event.title}`,
+            detail: x.reason,
+            action: 'Посмотреть →',
+            hideDays: 2,
+            onClick: () => {
+              api.markForYouSeen();
+              if (forYouItems.length > 1) setIsForYouOpen(true);
+              else {
+                api.markForYouOpened(x.event.id);
+                setSharedEvent(x.event);
+              }
+            }
+          }))),
     // Сначала сходки из «На связи»; создание своей остаётся только в списке подсказок.
     ...(currentScreen === 'events'
       ? []
@@ -2058,13 +2108,27 @@ export const App: React.FC = () => {
           )}
 
           {isActivityOpen && (
-            <ActivitySheet likes={likedMe.length} matches={matches.length} meetups={newEventsCount} unreadNews={unreadNews}
+            <ActivitySheet likes={likedMe.length} matches={matches.length} meetups={newEventsCount} forYouCount={forYouItems.length} unreadNews={unreadNews}
               latestNews={news[0]?.text}
               onClose={() => setIsActivityOpen(false)}
+              onForYou={() => { setIsActivityOpen(false); setIsForYouOpen(true); }}
               onLikes={() => { setIsActivityOpen(false); setFeedOpenTab({ tab: 'likes', at: Date.now() }); handleNavigate('feed'); }}
               onMatches={() => { setIsActivityOpen(false); setFeedOpenTab({ tab: 'matches', at: Date.now() }); handleNavigate('feed'); }}
               onMeetups={() => { setIsActivityOpen(false); handleNavigate('events'); }}
               onNews={() => { setIsActivityOpen(false); handleNavigate('news'); }} />
+          )}
+
+          {isForYouOpen && (
+            <ForYouSheet
+              items={forYouItems}
+              loading={forYouLoading}
+              onClose={() => {
+                setIsForYouOpen(false);
+                setForYouItems((prev) => prev.map((x) => ({ ...x, seen: true })));
+              }}
+              onOpenEvent={(ev) => setSharedEvent(ev)}
+              onBrowseAll={() => handleNavigate('events')}
+            />
           )}
 
           {noticeSheet === 'all' && (

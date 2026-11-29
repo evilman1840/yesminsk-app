@@ -219,6 +219,13 @@ export const MEETUP_TEXTS = {
   emptyTitle: 'Тут пока пусто',
   emptyText: 'Собери первую сходку, это займёт минуту.',
 
+  // Подписка на организатора («🔔 Звать меня на новые встречи автора»)
+  hostFollowBtn: '🔔 Звать меня на новые встречи автора',
+  hostFollowingBtn: '🔔 Зовём на новые встречи ✓',
+  hostAuthorBadge: '🔔 Твой автор',
+  hostFollowToastOn: (name: string) => `Будем звать на новые встречи ${name || 'автора'} 🔔`,
+  hostFollowToastOff: 'Подписка на встречи автора отключена',
+
   // Находки из Threads (пока сам автор не забрал встречу в своё управление)
   externalRibbon: 'Находка в Threads',
   externalSource: (handle?: string, name?: string) => (handle ? `Автор в Threads · @${handle}` : `Автор в Threads · ${name || 'автор'}`),

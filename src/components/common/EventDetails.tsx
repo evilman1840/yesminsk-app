@@ -21,7 +21,9 @@ import { BottomSheet } from '../ui/BottomSheet';
 import { BringBuddySheet } from './BuddySheets';
 import { BUDDY_TEXTS } from '../../texts/buddies';
 import { NEARBY_TEXTS } from '../../texts/nearby';
+import { toast } from 'sonner';
 import { EventLikeButton } from './EventLikeButton';
+import { HostSmartStatsCard } from './SmartGatherBlock';
 
 /**
  * Подробности сходки: когда, где, сколько идёт, кнопки «Пойду!», «Позвать друзей» и «Организатору»
@@ -338,6 +340,7 @@ export const EventDetails: React.FC<{
             <p className="text-sm2 text-zine-inkMuted">{MEETUP_TEXTS.externalCompanionsEmpty}</p>
           ) : null
         ) : (
+        <div>
         <div className="flex items-center gap-3">
           {/* Нажать на организатора — его анкета. Значки — рядом с именем, чтобы «организатор · провёл N сходок» не обрезалось;
               строка под именем переносится, а не режется. div, а не button: внутри кнопка значков */}
@@ -359,6 +362,8 @@ export const EventDetails: React.FC<{
               </span>
               <span className="block text-sm2 text-zine-inkMuted">
                 {event.host?.held ? `организатор · ${MEETUP_TEXTS.hostedShort(event.host.held)}` : 'собирает сходку'}
+                {event.host?.excellent ? ` · 😍 ${event.host.excellent}` : ''}
+                {event.host?.followers ? ` · 🔔 ${event.host.followers}` : ''}
               </span>
             </span>
           </div>
@@ -374,6 +379,29 @@ export const EventDetails: React.FC<{
             </button>
           )}
         </div>
+        {!isCreator && Number(event.creator?.telegramId) > 0 && (
+          <HostFollowButton
+            hostId={Number(event.creator.telegramId)}
+            hostName={event.creator?.name || ''}
+            following={Boolean(event.isFollowingHost)}
+            onChanged={(following, followers) => {
+              const nextHost = { ...(event.host || { held: 0 }), followers: followers > 0 ? followers : undefined };
+              setLocalEvent({ ...event, isFollowingHost: following, host: nextHost });
+              window.dispatchEvent(new CustomEvent(EVENT_UPDATED, { detail: { id: event.id, isFollowingHost: following, host: nextHost } }));
+            }}
+          />
+        )}
+        </div>
+        )}
+
+        {isCreator && (
+          <HostSmartStatsCard
+            event={event}
+            onUpdated={(updated) => {
+              setLocalEvent(updated);
+              window.dispatchEvent(new CustomEvent(EVENT_UPDATED, { detail: updated }));
+            }}
+          />
         )}
 
         {/* Организатору — чат сходки и вопросы по сходке */}
@@ -1194,5 +1222,43 @@ const MessageParticipantsSheet: React.FC<{ eventId: string; onClose: () => void 
         {busy ? <Loader2 size={22} className="animate-spin" /> : EM.send}
       </button>
     </BottomSheet>
+  );
+};
+
+const HostFollowButton: React.FC<{
+  hostId: number;
+  hostName: string;
+  following: boolean;
+  onChanged: (following: boolean, followers: number) => void;
+}> = ({ hostId, hostName, following, onChanged }) => {
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        telegramService.haptic('selection');
+        try {
+          const res = await api.toggleHostFollow(hostId, !following);
+          onChanged(res.following, res.followers);
+          telegramService.haptic('success');
+          toast.success(res.following ? MEETUP_TEXTS.hostFollowToastOn(hostName) : MEETUP_TEXTS.hostFollowToastOff);
+        } catch (err: any) {
+          telegramService.haptic('error');
+          toast.error(err?.message || 'Не получилось обновить подписку');
+        } finally {
+          setBusy(false);
+        }
+      }}
+      className={`mt-3 w-full min-h-[44px] px-4 rounded-full border text-sm2 font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all cursor-pointer ${
+        following
+          ? 'bg-zine-sage/15 border-zine-sage/45 text-zine-sage'
+          : 'bg-zine-mustard/15 border-zine-mustard/55 text-zine-mustardInk'
+      }`}
+    >
+      {busy ? <Loader2 size={16} className="animate-spin" /> : <span>{following ? MEETUP_TEXTS.hostFollowingBtn : MEETUP_TEXTS.hostFollowBtn}</span>}
+    </button>
   );
 };

@@ -38,6 +38,7 @@ import { cachedTemplates, loadTemplates } from '../utils/templatesStore';
 import { placeNamedIn } from '../components/places/PlaceSheet';
 import { Heart } from 'lucide-react';
 import { EventLikeButton } from '../components/common/EventLikeButton';
+import { DemandMapBox } from '../components/common/SmartGatherBlock';
 import { EVENT_UPDATED } from '../context/eventUpdates';
 import { EVENT_DELETED } from '../context/admin';
 
@@ -308,6 +309,8 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   const [payTo, setPayTo] = useState<PayTo>('venue'); // кому платят: заведению или организатору
   const [donation, setDonation] = useState(false);     // взнос организатору — донат по желанию
   const [payFor, setPayFor] = useState('');            // за что взнос
+  const [smartGatherMode, setSmartGatherMode] = useState<'smart' | 'basic'>('smart');
+  const [smartGatherScope, setSmartGatherScope] = useState<'city' | 'area'>('city');
   const [hostDonateOpen, setHostDonateOpen] = useState(false); // опубликовал сходку со взносом — напомнить про донат
   const [byRequest, setByRequest] = useState(false); // «По записи»
   // «Соберу я» из «Хочу сходить»: после публикации бот напишет остальным
@@ -963,6 +966,9 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
         payTo: isPaid ? payTo : undefined,
         donation: isPaid && payTo === 'host' ? donation : undefined,
         payFor: isPaid && payTo === 'host' ? payFor.trim() : undefined,
+        ...(!editingEventId && isPaid && payTo === 'host' && !donation
+          ? { smartGatherMode, smartGatherScope }
+          : {}),
         // «Делим аренду» без суммы — просто не указываем
         ...(template?.fields.length ? { extras: Object.fromEntries(Object.entries(extras).filter(([, v]) => v && v !== 'split')) } : {})
       };
@@ -1883,6 +1889,27 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                   <p className="mt-1.5 text-cap text-zine-inkMuted">
                     {payTo === 'venue' ? M.priceVenueHint : donation ? M.priceDonationHint : M.priceHostHint}
                   </p>
+                  {!editingEventId && payTo === 'host' && !donation && (
+                    <DemandMapBox
+                      category={category}
+                      price={price}
+                      dateTime={dateTime}
+                      mode={smartGatherMode}
+                      scope={smartGatherScope}
+                      onChangeMode={setSmartGatherMode}
+                      onChangeScope={setSmartGatherScope}
+                      onPickArea={(areaName) => {
+                        if (locationName.trim()) return;
+                        const found = AREA_CHOICES.find((a) => a.name === areaName);
+                        if (found) {
+                          setLocationName(found.name);
+                          setCustomCoords(found.coords);
+                          setPlaceLabel(M.areaOnlyLabel);
+                          setPlaceNotFound(false);
+                        }
+                      }}
+                    />
+                  )}
                 </>
               )}
             </Field>
@@ -2321,6 +2348,11 @@ export const EventReel: React.FC<{
               {(ev.tags || []).map((t) => EVENT_TAGS[t].emoji).join(' ')}
             </span>
           )}
+          {(ev.isFollowingHost || ev.smartReason) && (
+            <span className="h-7 px-2.5 shrink-0 rounded-full bg-zine-mustard/20 border border-zine-mustard/45 text-cap font-bold text-zine-mustardInk flex items-center">
+              {ev.isFollowingHost ? M.hostAuthorBadge : ev.smartReason}
+            </span>
+          )}
           {[ev.byRequest ? M.byRequestBadge : '', audienceLabel(ev), priceLabel(ev), ...(ev.badges || [])].filter(Boolean).map((b) => (
             <span key={b} className="h-7 px-2.5 shrink-0 rounded-full border border-zine-border bg-zine-card text-cap font-semibold text-zine-ink flex items-center">
               {b}
@@ -2345,6 +2377,7 @@ export const EventReel: React.FC<{
                   : M.hostLine(ev.creator?.name || '')}
             </span>
             {!unclaimedExt && ev.host && ev.host.held > 0 && ` · ${M.hostedCount(ev.host.held)}`}
+            {!unclaimedExt && ev.host?.excellent ? ` · 😍 ${ev.host.excellent}` : ''}
           </span>
           {!unclaimedExt && ev.host && <HostBadges host={ev.host} />}
         </p>

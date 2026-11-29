@@ -3,7 +3,7 @@ import type { MeetupChatData, MeetupChatKind } from '../types';
 import type { Questionnaire } from '../profile/questionnaire';
 import { telegramService } from './telegram';
 import type { GameView, GameLobby, GameSummary, TractorMatchResult, SeaView, SeaLobby } from '../games/types';
-import { UserProfile, LiveStatus, ActivityGoal, AppEvent, MonthHost, Gender, PreferredGender, PlaceItem, PlaceTipItem, EventPayload, EventTemplate, MeetupFormSource, WishItem, WishSummaryItem, WishWindow, PollData, MeetupStats } from '../types';
+import { UserProfile, LiveStatus, ActivityGoal, AppEvent, MonthHost, Gender, PreferredGender, PlaceItem, PlaceTipItem, EventPayload, EventTemplate, MeetupFormSource, WishItem, WishSummaryItem, WishWindow, PollData, MeetupStats, DemandPreviewData, ForYouItem } from '../types';
 
 /**
  * Нормализация базового URL бэкенда.
@@ -687,6 +687,43 @@ class ApiService {
       method: 'POST',
       body: JSON.stringify({ ...(handle ? { handle } : {}) })
     });
+  }
+
+  // Подписка «🔔 Звать меня на новые встречи этого автора»
+  async toggleHostFollow(hostId: number, on?: boolean): Promise<{ following: boolean; followers: number }> {
+    return this.request(`/hosts/${encodeURIComponent(String(hostId))}/follow`, {
+      method: 'POST',
+      body: JSON.stringify(typeof on === 'boolean' ? { on } : {})
+    });
+  }
+
+  // Карта спроса: сколько активных минчан за 7/14 дней подходят под категорию и цену + удобные районы
+  async getDemandPreview(params: { category: string; price?: string | number; isPaid?: boolean; donation?: boolean; dateTime?: string }): Promise<DemandPreviewData> {
+    const q = new URLSearchParams();
+    q.set('category', params.category || 'other');
+    if (params.price !== undefined && params.price !== '') q.set('price', String(params.price));
+    if (params.isPaid !== undefined) q.set('isPaid', String(params.isPaid));
+    if (params.donation !== undefined) q.set('donation', String(params.donation));
+    if (params.dateTime) q.set('dateTime', params.dateTime);
+    return this.request(`/smart-gather/demand?${q.toString()}`, {}, true);
+  }
+
+  // Персональная полка «🎯 Подобрано под твои интересы»
+  async getForYouEvents(): Promise<{ items: ForYouItem[]; unseenCount: number }> {
+    return this.request('/smart-gather/for-you', {}, true);
+  }
+
+  markForYouSeen(): void {
+    this.request('/smart-gather/seen', { method: 'POST' }, true).catch(() => {});
+  }
+
+  markForYouOpened(eventId: string): void {
+    this.request(`/smart-gather/${encodeURIComponent(eventId)}/open`, { method: 'POST' }, true).catch(() => {});
+  }
+
+  // Включить или запросить «Умный сбор» для уже опубликованной коммерческой сходки
+  async requestSmartGather(eventId: string): Promise<{ ok: boolean; activated?: boolean; event: AppEvent }> {
+    return this.request(`/smart-gather/${encodeURIComponent(eventId)}/request`, { method: 'POST' });
   }
 
   // Модератор удаляет чужую сходку; reason — его текст организатору

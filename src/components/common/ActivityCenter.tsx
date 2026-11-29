@@ -28,11 +28,20 @@ const ActivityRow: React.FC<{ emoji: string; title: string; text: string; count?
 );
 
 export const ActivitySheet: React.FC<{
-  likes: number; matches: number; meetups: number; unreadNews: number; latestNews?: string;
-  onLikes: () => void; onMatches: () => void; onMeetups: () => void; onNews: () => void; onClose: () => void;
-}> = ({ likes, matches, meetups, unreadNews, latestNews, onLikes, onMatches, onMeetups, onNews, onClose }) => (
+  likes: number; matches: number; meetups: number; forYouCount?: number; unreadNews: number; latestNews?: string;
+  onLikes: () => void; onMatches: () => void; onMeetups: () => void; onForYou?: () => void; onNews: () => void; onClose: () => void;
+}> = ({ likes, matches, meetups, forYouCount = 0, unreadNews, latestNews, onLikes, onMatches, onMeetups, onForYou, onNews, onClose }) => (
   <BottomSheet title="Для тебя" onClose={onClose}>
     <div className="space-y-3">
+      {forYouCount > 0 && onForYou && (
+        <ActivityRow
+          emoji="🎯"
+          title="Подобрано под твои интересы"
+          text="Встречи по Минску под твою анкету и бюджет"
+          count={forYouCount}
+          onClick={onForYou}
+        />
+      )}
       {likes > 0 && <ActivityRow emoji="👋" title="Тебе передали привет" text="Посмотри, кто хочет пообщаться" count={likes} onClick={onLikes} />}
       {matches > 0 && <ActivityRow emoji="🤝" title="Вы на связи" text="Можно написать или позвать на сходку" count={matches} onClick={onMatches} />}
       <ActivityRow emoji="📍" title={meetups ? 'Новые сходки' : 'Сходки'} text={meetups ? 'Посмотри, куда собирается компания' : 'Выбери встречу или собери свою'} count={meetups || undefined} onClick={onMeetups} />

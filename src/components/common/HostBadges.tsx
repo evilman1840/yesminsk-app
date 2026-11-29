@@ -160,6 +160,7 @@ const HostsList: React.FC<{
               <span className="block text-body font-bold truncate">{h.name}</span>
               <span className="block text-cap text-zine-inkMuted truncate">{M.hostedShort(h.held)}
                 {h.excellent ? ` · 😍 ${h.excellent}` : null}
+                {h.followers ? ` · 🔔 ${h.followers}` : null}
               </span>
             </span>
           </button>
