@@ -68,7 +68,6 @@ const mapTabs = [
   ['all', Layers, 'Всё'],
   ['people', Users, 'Люди'],
   ['events', CalendarDays, 'Сходки'],
-  ['places', MapPin, 'Места'],
 ] as const;
 const tap = 'transition-transform active:scale-[0.97] motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-zine-terracotta';
 
@@ -80,7 +79,7 @@ export function MapFiltersBar({ value, activeFilters, onChange, onOpenFilters }:
 }) {
   return <div className="flex items-center gap-2">
     <div role="group" aria-label="Что показывать на карте"
-      className="grid min-w-0 flex-1 grid-cols-4 gap-0.5 rounded-full border border-zine-border bg-zine-cardElevated p-0.5 shadow-zine">
+      className="grid min-w-0 flex-1 grid-cols-3 gap-0.5 rounded-full border border-zine-border bg-zine-cardElevated p-0.5 shadow-zine">
       {mapTabs.map(([mode, Icon, label]) => {
         const active = value === mode;
         return <button type="button" key={mode} aria-pressed={active}

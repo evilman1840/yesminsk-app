@@ -697,6 +697,10 @@ class ApiService {
     });
   }
 
+  async getFollowingHosts(): Promise<{ hosts: { telegramId: number; name: string; avatarUrl: string }[] }> {
+    return this.request('/hosts/following', {}, true);
+  }
+
   // Карта спроса: сколько активных минчан за 7/14 дней подходят под категорию и цену + удобные районы
   async getDemandPreview(params: { category: string; price?: string | number; isPaid?: boolean; donation?: boolean; dateTime?: string }): Promise<DemandPreviewData> {
     const q = new URLSearchParams();

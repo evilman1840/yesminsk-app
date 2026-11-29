@@ -437,7 +437,7 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
     <div className="flex flex-col h-full w-full bg-zine-paper overflow-hidden">
       <div className="flex-1 overflow-y-auto px-5 pt-5 pb-6">
         <div className="flex items-center gap-2">
-          {!isFirstTime && onBack && !telegramService.isInsideTelegram() && (
+          {!isFirstTime && onBack && (
             <button
               onClick={() => {
                 telegramService.haptic('light');
@@ -452,11 +452,6 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
           <h1 className="font-serif font-bold text-display text-zine-ink">
             {isFirstTime ? 'Расскажи о себе' : 'Моя анкета'}
           </h1>
-          {!isFirstTime && (
-            <span className="ml-auto -mr-1">
-              <SerialTvSlot />
-            </span>
-          )}
         </div>
         {isFirstTime && (
           <p className="mt-2 text-body text-zine-inkMuted">Пара минут, и тебя увидят люди рядом.</p>

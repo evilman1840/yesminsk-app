@@ -28,6 +28,16 @@ import { PeopleFilters, loadFilters, saveFilters, filterQuery } from './componen
 import { WantNowButton } from './components/common/WantNowButton';
 import { NoticeBar, Notice, NoticeHelpList } from './components/common/NoticeBar';
 import { ActivityButton, ActivitySheet } from './components/common/ActivityCenter';
+import {
+  AppSideDrawer,
+  FollowedHostsSheet,
+  NavDrawerButton,
+  NavDrawerProvider,
+  ProfileAccountSheet,
+  ProfileAvatarButton
+} from './components/common/AppNavOverlays';
+import { HostsSheet } from './components/common/HostBadges';
+import { LiveStatusEditor, currentLiveStatus } from './components/common/LiveStatus';
 import { readActivitySeen, markActivitySeen } from './utils/activitySeen';
 import { pickMeetupCallouts } from './components/map/MeetupCallout';
 import { NOTICE_TEXTS } from './texts/notices';
@@ -315,6 +325,13 @@ export const App: React.FC = () => {
   const [isHostDonateOpen, setIsHostDonateOpen] = useState(false);
   const hostDonateChecked = useRef(false);
   const [isPollOpen, setIsPollOpen] = useState(false);
+  const [isAccountOpen, setIsAccountOpen] = useState(false);
+  const [isGlobalStatusEditorOpen, setIsGlobalStatusEditorOpen] = useState(false);
+  const [isMyAuthorsOpen, setIsMyAuthorsOpen] = useState(false);
+  const [isMonthHostsOpen, setIsMonthHostsOpen] = useState(false);
+  const [openMineAt, setOpenMineAt] = useState<number>(0);
+  const [followingCount, setFollowingCount] = useState<number>(0);
+  const lastMainTabRef = useRef<TabId>('main');
 
   // Окно «Поделиться» (позвать друзей, позвать на сходку)
   const [shareData, setShareData] = useState<ShareData | null>(null);
@@ -1392,9 +1409,10 @@ export const App: React.FC = () => {
     });
   }, []);
 
-  // Игры — вкладка, пока открыто меню; в партии нижнее меню и подсказки прячем
-  const isTab = ['main', 'feed', 'events', 'places', 'news', 'profile_edit'].includes(currentScreen) || (currentScreen === 'games' && gamesPhase === 'menu');
-  const stripOn = isTab && serialOn && currentScreen !== 'profile_edit' && currentScreen !== 'news' && serial.showStrip;
+  // Игры — вкладка, пока открыто меню; в партии и на вложенных экранах нижнее меню прячем
+  const isMainTab = ['main', 'feed', 'events'].includes(currentScreen) || (currentScreen === 'games' && gamesPhase === 'menu');
+  const isTab = isMainTab || ['places', 'news', 'profile_edit'].includes(currentScreen);
+  const stripOn = isMainTab && serialOn && serial.showStrip;
 
   // Места: сохранить и «Сходка сюда» — общие для карты и вкладки «Места»
   const toggleSavePlace = async (p: PlaceItem): Promise<PlaceItem> => {
@@ -1439,6 +1457,14 @@ export const App: React.FC = () => {
     setActivitySeen(previous => activityKeys.some(key => !previous.has(key))
       ? markActivitySeen(currentUser.telegramId, previous, activityKeys) : previous);
   }, [isActivityOpen, activitySignature, currentUser.telegramId]);
+  useEffect(() => {
+    if (!isMeLoaded) return;
+    api
+      .getFollowingHosts()
+      .then((r) => setFollowingCount(r.hosts?.length || 0))
+      .catch(() => {});
+  }, [isMeLoaded]);
+
   const openActivity = () => {
     setActivitySeen(previous => markActivitySeen(currentUser.telegramId, previous, activityKeys));
     setIsActivityOpen(true);
@@ -1446,10 +1472,55 @@ export const App: React.FC = () => {
     fetchNews();
     fetchEvents();
     fetchForYou();
+    api
+      .getFollowingHosts()
+      .then((r) => setFollowingCount(r.hosts?.length || 0))
+      .catch(() => {});
   };
-  // Reuse the existing shared header slot; it now opens personal activity, never the serial.
-  const activityButton = isMeLoaded ? <ActivityButton avatarUrl={currentUser.avatarUrl} name={currentUser.name}
-    unread={unseenActivity} onClick={openActivity} /> : null;
+
+  const handleSaveLiveStatusGlobal = async (want: string, offer: string, hours: number) => {
+    const { liveStatus } = await api.setLiveStatus(want, offer, hours);
+    setCurrentUser((prev) => ({ ...prev, liveStatus }));
+  };
+
+  const handleToggleProfileVisibility = async (nextVisible: boolean) => {
+    await api.updateProfile({ isProfileActive: nextVisible });
+    setCurrentUser((prev) => ({ ...prev, isProfileActive: nextVisible }));
+  };
+
+  const forYouUnseenCount = forYouItems.filter((x) => !x.seen && !x.event.isJoined).length;
+  const unreadChatsCount = directChatsSummary?.totalUnread || 0;
+  const drawerBadgeCount = forYouUnseenCount + likedMe.length + unreadChatsCount + unreadNews;
+
+  const myUpcomingEventsCount = useMemo(() => {
+    const now = Date.now() - 30 * 60 * 1000;
+    return events.filter(
+      (e) =>
+        new Date(e.dateTime).getTime() > now &&
+        (e.isJoined || Number(e.creator?.telegramId) === Number(currentUser.telegramId))
+    ).length;
+  }, [events, currentUser.telegramId]);
+
+  const myHostedPastCount = useMemo(() => {
+    const now = Date.now();
+    return events.filter(
+      (e) =>
+        Number(e.creator?.telegramId) === Number(currentUser.telegramId) &&
+        new Date(e.dateTime).getTime() < now &&
+        (e.participants?.length || 0) >= 2
+    ).length;
+  }, [events, currentUser.telegramId]);
+
+  const drawerButton = isMeLoaded ? <NavDrawerButton unread={drawerBadgeCount} onClick={openActivity} /> : null;
+  const profileAvatarButton = isMeLoaded ? (
+    <ProfileAvatarButton
+      avatarUrl={currentUser.avatarUrl}
+      name={currentUser.name}
+      hasActiveStatus={Boolean(currentLiveStatus(currentUser.liveStatus))}
+      isVisible={currentUser.isProfileActive !== false}
+      onClick={() => setIsAccountOpen(true)}
+    />
+  ) : null;
 
   // «Первые шаги» для новичков
   const firstSteps = [
@@ -1619,6 +1690,9 @@ export const App: React.FC = () => {
       serialJoyPending.current = false;
       playSerialJoy();
     }
+    if (['main', 'feed', 'events', 'games'].includes(tab)) {
+      lastMainTabRef.current = tab;
+    }
     setCurrentScreen(tab);
     if (tab === 'feed') fetchInbox();
     if (tab === 'games') {
@@ -1668,7 +1742,8 @@ export const App: React.FC = () => {
             </div>
           )}
 
-          <SerialTvProvider value={activityButton}>
+          <NavDrawerProvider value={drawerButton}>
+          <SerialTvProvider value={profileAvatarButton}>
           <div className="flex-1 min-h-0 relative">
             {currentScreen === 'onboarding' && <OnboardingScreen onAgree={handleAgreeRules} />}
 
@@ -1714,6 +1789,11 @@ export const App: React.FC = () => {
                   onDeleteAccount={handleDeleteAccount}
                   onAddToHome={() => setIsHomeTipOpen(true)}
                   onOpenTips={() => setNoticeSheet('all')}
+                  onBack={() => {
+                    setFocusQuestionnaire(false);
+                    setFocusNearby(false);
+                    handleNavigate(lastMainTabRef.current || 'main');
+                  }}
                 />
               ) : (
                 <ProfileLoading failed={meFailed} />
@@ -1831,7 +1911,14 @@ export const App: React.FC = () => {
             )}
 
             {currentScreen === 'places' && (
-              <PlacesScreen places={places} onToggleSave={toggleSavePlace} onCreateEvent={createEventAtPlace} events={events} onJoinEvent={handleJoinEvent} />
+              <PlacesScreen
+                places={places}
+                onToggleSave={toggleSavePlace}
+                onCreateEvent={createEventAtPlace}
+                events={events}
+                onJoinEvent={handleJoinEvent}
+                onBack={() => handleNavigate(lastMainTabRef.current || 'main')}
+              />
             )}
 
             {currentScreen === 'news' && (
@@ -1839,7 +1926,7 @@ export const App: React.FC = () => {
                 news={news}
                 isLoading={isNewsLoading}
                 onOpenDonate={() => setIsDonateOpen(true)}
-                onBack={() => handleNavigate('main')}
+                onBack={() => handleNavigate(lastMainTabRef.current || 'main')}
               />
             )}
 
@@ -1861,6 +1948,7 @@ export const App: React.FC = () => {
                 onInitialCreateUsed={() => setPendingCreate(null)}
                 initialEdit={pendingEdit}
                 onInitialEditUsed={() => setPendingEdit(null)}
+                openMineAt={openMineAt}
                 onOpenWishKind={(kind, iWant) => setWishKind({ kind, iWant })}
                 onOpenWishPeople={(w) =>
                   setWishKind({
@@ -1873,9 +1961,10 @@ export const App: React.FC = () => {
             )}
           </div>
           </SerialTvProvider>
+          </NavDrawerProvider>
 
           {/* Над меню одно место: новая серия важнее подсказок; посмотрел или ✕ — подсказки возвращаются */}
-          {serialOn && isTab && serialResume && !serialResume.afterDonate ? (
+          {serialOn && isMainTab && serialResume && !serialResume.afterDonate ? (
             <SerialResumeStrip
               ep={serialResume.ep}
               onOpen={() => {
@@ -1887,14 +1976,14 @@ export const App: React.FC = () => {
           ) : stripOn ? (
             <SerialStrip serial={serial} onOpen={(ep) => setSerialPlaying({ ep, source: 'strip' })} />
           ) : (
-            isTab && isMeLoaded && currentScreen !== 'profile_edit' && currentScreen !== 'games' && <NoticeBar notices={bottomNotices} />
+            isMainTab && isMeLoaded && currentScreen !== 'games' && <NoticeBar notices={bottomNotices} />
           )}
 
-          {isTab && (
+          {isMainTab && (
             <TabBar
               current={currentScreen as TabId}
               onNavigate={handleNavigate}
-              badges={{ feed: likedMe.length, events: currentScreen === 'events' ? 0 : newEventsCount, news: currentScreen === 'news' ? 0 : unreadNews }}
+              badges={{ feed: likedMe.length + unreadChatsCount, events: currentScreen === 'events' ? 0 : newEventsCount, news: currentScreen === 'news' ? 0 : unreadNews }}
               highlight="events"
               nudge={gamesNudge ? 'games' : undefined}
               hidden={gamesOpen ? [] : ['games']}
@@ -2107,15 +2196,95 @@ export const App: React.FC = () => {
             />
           )}
 
-          {isActivityOpen && (
-            <ActivitySheet likes={likedMe.length} matches={matches.length} meetups={newEventsCount} forYouCount={forYouItems.length} unreadNews={unreadNews}
-              latestNews={news[0]?.text}
-              onClose={() => setIsActivityOpen(false)}
-              onForYou={() => { setIsActivityOpen(false); setIsForYouOpen(true); }}
-              onLikes={() => { setIsActivityOpen(false); setFeedOpenTab({ tab: 'likes', at: Date.now() }); handleNavigate('feed'); }}
-              onMatches={() => { setIsActivityOpen(false); setFeedOpenTab({ tab: 'matches', at: Date.now() }); handleNavigate('feed'); }}
-              onMeetups={() => { setIsActivityOpen(false); handleNavigate('events'); }}
-              onNews={() => { setIsActivityOpen(false); handleNavigate('news'); }} />
+          <AppSideDrawer
+            open={isActivityOpen}
+            onClose={() => setIsActivityOpen(false)}
+            forYouUnseen={forYouUnseenCount}
+            forYouTotal={forYouItems.length}
+            likesCount={likedMe.length}
+            matchesCount={matches.length}
+            unreadChatsCount={unreadChatsCount}
+            unreadNewsCount={unreadNews}
+            latestNews={news[0]?.text}
+            myEventsCount={myUpcomingEventsCount}
+            followingCount={followingCount}
+            myWishesCount={wishSummary.filter((w) => w.includesMe).length}
+            onOpenForYou={() => setIsForYouOpen(true)}
+            onOpenLikes={() => {
+              setFeedOpenTab({ tab: 'likes', at: Date.now() });
+              handleNavigate('feed');
+            }}
+            onOpenMatches={() => {
+              setFeedOpenTab({ tab: 'matches', at: Date.now() });
+              handleNavigate('feed');
+            }}
+            onOpenNews={() => handleNavigate('news')}
+            onOpenMyEvents={() => {
+              setOpenMineAt(Date.now());
+              handleNavigate('events');
+            }}
+            onOpenMyAuthors={() => setIsMyAuthorsOpen(true)}
+            onOpenMyWishes={() => {
+              setPendingWish({ mine: true });
+              handleNavigate('events');
+            }}
+            onOpenMonthHosts={() => setIsMonthHostsOpen(true)}
+            onOpenPlaces={() => handleNavigate('places')}
+            onOpenDonate={() => setIsDonateOpen(true)}
+          />
+
+          {isAccountOpen && (
+            <ProfileAccountSheet
+              user={currentUser}
+              hostedCount={myHostedPastCount}
+              onClose={() => setIsAccountOpen(false)}
+              onOpenStatusEditor={() => setIsGlobalStatusEditorOpen(true)}
+              onClearStatus={() => handleSaveLiveStatusGlobal('', '', 0)}
+              onEditProfile={() => {
+                setFocusQuestionnaire(false);
+                setFocusNearby(false);
+                handleNavigate('profile_edit');
+              }}
+              onEditQuestionnaire={() => {
+                setFocusQuestionnaire(true);
+                setFocusNearby(false);
+                handleNavigate('profile_edit');
+              }}
+              onToggleVisibility={handleToggleProfileVisibility}
+              onAddToHome={() => setIsHomeTipOpen(true)}
+              onOpenTips={() => setNoticeSheet('all')}
+            />
+          )}
+
+          {isGlobalStatusEditorOpen && (
+            <LiveStatusEditor
+              status={currentUser.liveStatus}
+              visible={currentUser.isProfileActive !== false}
+              onClose={() => setIsGlobalStatusEditorOpen(false)}
+              onSave={handleSaveLiveStatusGlobal}
+            />
+          )}
+
+          {isMyAuthorsOpen && (
+            <FollowedHostsSheet
+              events={events}
+              onClose={() => setIsMyAuthorsOpen(false)}
+              onOpenEvent={(ev) => setSharedEvent(ev)}
+              onBrowseEvents={() => handleNavigate('events')}
+              onChangedCount={setFollowingCount}
+            />
+          )}
+
+          {isMonthHostsOpen && (
+            <HostsSheet
+              nextEventOf={(hostId) =>
+                events
+                  .filter((e) => Number(e.creator?.telegramId) === Number(hostId) && new Date(e.dateTime).getTime() > Date.now())
+                  .sort((a, b) => new Date(a.dateTime).getTime() - new Date(b.dateTime).getTime())[0]
+              }
+              onOpenEvent={(ev) => setSharedEvent(ev)}
+              onClose={() => setIsMonthHostsOpen(false)}
+            />
           )}
 
           {isForYouOpen && (

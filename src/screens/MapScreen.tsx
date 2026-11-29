@@ -1,4 +1,6 @@
 import { MapFiltersBar, MapNotificationsButton, MapStatusButton } from '../components/map/MapControls';
+import { NavDrawerSlot } from '../components/common/AppNavOverlays';
+import { SerialTvSlot } from '../serial/SerialBits';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { thumb, NO_PHOTO } from '../utils/thumb';
 import { api } from '../services/api';
@@ -268,7 +270,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
         statusTopInset={mapMode === 'people' ? 176 : 124}
         users={mapMode === 'people' ? filteredUsers : mapMode === 'all' ? usersForMe : NO_USERS}
         events={mapMode === 'events' ? filteredEvents : mapMode === 'all' ? upcomingEvents : NO_EVENTS}
-        places={isPlaces ? filteredPlaces : mapMode === 'all' ? places : NO_PLACES}
+        places={isPlaces ? filteredPlaces : NO_PLACES}
         onSelectPlace={(p) => {
           setIsMoodPickerOpen(false);
           setSelectedPlace(p);
@@ -321,6 +323,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
       <div className="absolute top-0 inset-x-0 z-20 space-y-2 pointer-events-none">
         <div className="pointer-events-auto px-3 pt-2 pb-2 bg-zine-paper border-b border-zine-border">
           <div className="flex min-h-12 items-center gap-2">
+            <NavDrawerSlot />
             {isVisible ? (
               users.length > 0 ? (
                 // Кто с нами: лица и сколько их — сразу видно, что тут живые люди. Пока идёт опрос, вторая строка зовёт голосовать
@@ -411,11 +414,19 @@ export const MapScreen: React.FC<MapScreenProps> = ({
             )}
 
             <div className="flex shrink-0 items-center">
-              <MapStatusButton avatarUrl={currentUser?.avatarUrl} active={Boolean(activeStatus)}
-                pulse={!activeStatus && !statusOpened}
-                onOpen={openStatusEditor}
+              <SerialTvSlot
+                fallback={
+                  <>
+                    <MapStatusButton
+                      avatarUrl={currentUser?.avatarUrl}
+                      active={Boolean(activeStatus)}
+                      pulse={!activeStatus && !statusOpened}
+                      onOpen={openStatusEditor}
+                    />
+                    <MapNotificationsButton unread={activityUnread} onOpen={onOpenActivity} />
+                  </>
+                }
               />
-              <MapNotificationsButton unread={activityUnread} onOpen={onOpenActivity} />
             </div>
           </div>
         </div>

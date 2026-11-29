@@ -1,4 +1,5 @@
 import { SerialTvSlot, useSerialTv } from '../serial/SerialBits';
+import { NavDrawerSlot } from '../components/common/AppNavOverlays';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { thumb, NO_PHOTO } from '../utils/thumb';
 import { Plus, Check, Loader2, Edit2, Trash2, Repeat2, Navigation, MapPinned, Share2, ChevronRight, EyeOff, SlidersHorizontal, X, MapPin } from 'lucide-react';
@@ -179,6 +180,7 @@ export interface EventsScreenProps {
   initialEdit?: AppEvent | null; // «Изменить» из подробной карточки (карта, места, ссылка): сразу форма редактирования
   onInitialEditUsed?: () => void;
   onOpenWishKind?: (kind: string, includesMe: boolean) => void; // пилюля «☕ Кофе 30»: все, кто хочет этого в любое время
+  openMineAt?: number; // переход из бокового меню в «⭐ Мои сходки»
 }
 
 // 🏆 «Организаторы месяца»: открывал ли хоть раз (пока нет — кубок мигает)
@@ -217,7 +219,8 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   onOpenWishPeople,
   onOpenWishKind,
   initialEdit,
-  onInitialEditUsed
+  onInitialEditUsed,
+  openMineAt
 }) => {
   // Телевизор сериала в шапке (пока только у админов); без него — шапка как была
   const tv = useSerialTv();
@@ -476,6 +479,9 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
       localStorage.setItem(MINE_HINT_KEY, JSON.stringify({ n: MINE_HINT_TIMES, at: Date.now() }));
     } catch {}
   };
+  useEffect(() => {
+    if (openMineAt) openMine();
+  }, [openMineAt]);
 
   const threadsTotalCount = events.filter(
     (e) => Boolean(e.external) && !notInterestedEvents.has(String(e.id)) && Number(e.creator?.telegramId) !== Number(currentUserId) && new Date(e.dateTime).getTime() > Date.now() - 30 * 60 * 1000
@@ -1050,6 +1056,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
       {/* Шапка на однотонном фоне, чтобы карточка была чистой. Название экрана уже есть в нижнем меню */}
       <div className="shrink-0 px-3 pt-3 pb-3 text-zine-ink">
         <div className="relative flex items-center gap-1.5">
+          <NavDrawerSlot />
           {/* ⭐ мои (собираю или иду), затем когда: все / сегодня / завтра / выходные — как на карте */}
           <div className="relative flex-1 min-w-0 rounded-full bg-zine-card overflow-hidden">
             <div className="flex p-[3px] pr-6 overflow-x-auto no-scrollbar">

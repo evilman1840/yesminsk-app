@@ -1,5 +1,5 @@
 import React from 'react';
-import { Map, Users, CalendarDays, CircleUser, MapPin, Dices } from 'lucide-react';
+import { Map, Users, CalendarDays, Dices } from 'lucide-react';
 import { telegramService } from '../../services/telegram';
 
 export type TabId = 'main' | 'feed' | 'events' | 'places' | 'news' | 'games' | 'profile_edit';
@@ -8,9 +8,7 @@ const TABS: { id: TabId; label: string; Icon: React.FC<any> }[] = [
   { id: 'main', label: 'Карта', Icon: Map },
   { id: 'feed', label: 'Люди', Icon: Users },
   { id: 'events', label: 'Сходки', Icon: CalendarDays },
-  { id: 'places', label: 'Места', Icon: MapPin },
-  { id: 'games', label: 'Игры', Icon: Dices },
-  { id: 'profile_edit', label: 'Я', Icon: CircleUser }
+  { id: 'games', label: 'Игры', Icon: Dices }
 ];
 
 /**

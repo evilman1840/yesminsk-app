@@ -1,0 +1,832 @@
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { ChevronRight, EyeOff, Menu, Pencil, Sparkles, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { BottomSheet } from '../ui/BottomSheet';
+import { LiveStatusText, useLiveStatus } from './LiveStatus';
+import { telegramService } from '../../services/telegram';
+import { api } from '../../services/api';
+import { isOwnPhoto, thumb, NO_PHOTO } from '../../utils/thumb';
+import { useBackButton } from '../../hooks/useTelegram';
+import { useOpenUser } from '../../context/openUser';
+import type { AppEvent, LiveStatus, PreferredGender } from '../../types';
+
+// Контекст для левой кнопки ☰ в шапках экранов (как SerialTvProvider для правой кнопки)
+const NavDrawerContext = createContext<React.ReactNode>(null);
+export const NavDrawerProvider = NavDrawerContext.Provider;
+export const useNavDrawer = () => useContext(NavDrawerContext);
+export const NavDrawerSlot: React.FC = () => {
+  const node = useContext(NavDrawerContext);
+  return node ? <>{node}</> : null;
+};
+
+/**
+ * Левая кнопка шапки: ☰ + заметная капсула с числом новых событий
+ */
+export const NavDrawerButton: React.FC<{
+  unread: number;
+  onClick: () => void;
+}> = ({ unread, onClick }) => (
+  <button
+    type="button"
+    onClick={() => {
+      telegramService.haptic('light');
+      onClick();
+    }}
+    aria-label={unread > 0 ? `Меню и уведомления: новых ${unread}` : 'Меню и уведомления'}
+    className={`shrink-0 h-11 rounded-full border border-zine-border bg-zine-cardElevated text-zine-ink shadow-zine-sm flex items-center justify-center gap-1.5 transition-transform active:scale-[0.97] motion-reduce:transition-none cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-zine-terracotta ${
+      unread > 0 ? 'pl-3 pr-2.5' : 'w-11'
+    }`}
+  >
+    <Menu size={20} strokeWidth={2.2} aria-hidden />
+    {unread > 0 && (
+      <span
+        aria-hidden
+        className="min-w-[20px] px-1.5 py-0.5 rounded-full bg-zine-terracotta text-white text-xs font-extrabold leading-tight text-center tabular-nums"
+      >
+        {unread > 99 ? '99+' : unread}
+      </span>
+    )}
+  </button>
+);
+
+/**
+ * Правая кнопка шапки на всех экранах: всегда открывает карточку «Мой профиль и статус»
+ */
+export const ProfileAvatarButton: React.FC<{
+  avatarUrl?: string;
+  name?: string;
+  hasActiveStatus: boolean;
+  isVisible: boolean;
+  onClick: () => void;
+}> = ({ avatarUrl, name, hasActiveStatus, isVisible, onClick }) => (
+  <button
+    type="button"
+    onClick={() => {
+      telegramService.haptic('light');
+      onClick();
+    }}
+    aria-label="Мой профиль, статус и настройки"
+    className={`relative shrink-0 w-11 h-11 rounded-full p-0.5 border-2 bg-zine-cardElevated grid place-items-center transition-transform active:scale-[0.97] motion-reduce:transition-none cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-zine-terracotta ${
+      !isVisible ? 'border-zine-plum/60' : hasActiveStatus ? 'border-zine-sage' : 'border-zine-border'
+    }`}
+  >
+    {isOwnPhoto(avatarUrl) ? (
+      <img src={thumb(avatarUrl)} alt="" className="w-full h-full rounded-full object-cover bg-zine-card" />
+    ) : (
+      <span aria-hidden className="w-full h-full rounded-full bg-zine-card grid place-items-center font-serif text-body font-bold text-zine-ink">
+        {name?.trim().slice(0, 1) || 'Я'}
+      </span>
+    )}
+    {!isVisible ? (
+      <span aria-hidden className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-zine-plum text-white grid place-items-center ring-2 ring-zine-paper">
+        <EyeOff size={10} />
+      </span>
+    ) : hasActiveStatus ? (
+      <span aria-hidden className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-zine-sage text-white text-[10px] font-bold grid place-items-center ring-2 ring-zine-paper">
+        ✓
+      </span>
+    ) : (
+      <span aria-hidden className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-zine-cardElevated border border-zine-border text-zine-inkMuted grid place-items-center ring-1 ring-zine-paper">
+        <Pencil size={9} />
+      </span>
+    )}
+  </button>
+);
+
+/**
+ * Левое боковое меню на 85% ширины экрана (по образцу Gmail в палитре «Тёплый зин»)
+ */
+export const AppSideDrawer: React.FC<{
+  open: boolean;
+  onClose: () => void;
+  forYouUnseen: number;
+  forYouTotal: number;
+  likesCount: number;
+  matchesCount: number;
+  unreadChatsCount: number;
+  unreadNewsCount: number;
+  latestNews?: string;
+  myEventsCount: number;
+  followingCount: number;
+  myWishesCount: number;
+  onOpenForYou: () => void;
+  onOpenLikes: () => void;
+  onOpenMatches: () => void;
+  onOpenNews: () => void;
+  onOpenMyEvents: () => void;
+  onOpenMyAuthors: () => void;
+  onOpenMyWishes: () => void;
+  onOpenMonthHosts: () => void;
+  onOpenPlaces: () => void;
+  onOpenDonate: () => void;
+}> = ({
+  open,
+  onClose,
+  forYouUnseen,
+  forYouTotal,
+  likesCount,
+  matchesCount,
+  unreadChatsCount,
+  unreadNewsCount,
+  latestNews,
+  myEventsCount,
+  followingCount,
+  myWishesCount,
+  onOpenForYou,
+  onOpenLikes,
+  onOpenMatches,
+  onOpenNews,
+  onOpenMyEvents,
+  onOpenMyAuthors,
+  onOpenMyWishes,
+  onOpenMonthHosts,
+  onOpenPlaces,
+  onOpenDonate
+}) => {
+  const reducedMotion = useReducedMotion();
+  useBackButton(open ? onClose : undefined);
+
+  const pick = (fn: () => void) => {
+    telegramService.haptic('selection');
+    onClose();
+    fn();
+  };
+
+  const latestNewsPreview = latestNews
+    ? latestNews
+        .split('\n')
+        .map((s) => s.trim())
+        .find(Boolean)
+    : undefined;
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <div className="absolute inset-0 z-50 flex overflow-hidden">
+          <motion.div
+            initial={reducedMotion ? { opacity: 1 } : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onClick={onClose}
+            className="absolute inset-0 bg-black/55"
+            aria-hidden
+          />
+
+          <motion.aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Меню и уведомления ГУЛЯЙ!"
+            initial={reducedMotion ? { x: 0 } : { x: '-100%' }}
+            animate={{ x: 0 }}
+            exit={reducedMotion ? { opacity: 0 } : { x: '-100%' }}
+            transition={reducedMotion ? { duration: 0.1 } : { type: 'spring', stiffness: 360, damping: 34 }}
+            drag="x"
+            dragConstraints={{ left: -340, right: 0 }}
+            dragElastic={{ left: 0.12, right: 0 }}
+            onDragEnd={(_e, info) => {
+              if (info.offset.x < -60 || info.velocity.x < -350) onClose();
+            }}
+            className="relative z-10 w-[85%] max-w-[348px] h-full bg-zine-paper border-r border-zine-border shadow-zine-float flex flex-col overflow-hidden"
+          >
+            {/* Шапка меню */}
+            <div className="shrink-0 px-4 pt-[max(14px,env(safe-area-inset-top))] pb-2.5 border-b border-zine-border flex items-center justify-between gap-2">
+              <div className="flex items-baseline gap-2 min-w-0">
+                <span className="font-serif font-extrabold text-[22px] leading-none text-zine-ink tracking-tight">ГУЛЯЙ!</span>
+                <span className="text-cap font-bold text-zine-inkMuted truncate">ДА! МИНСК</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  telegramService.haptic('light');
+                  onClose();
+                }}
+                aria-label="Закрыть меню"
+                className="w-11 h-11 -mr-1.5 rounded-full grid place-items-center text-zine-inkMuted active:bg-zine-card cursor-pointer"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Прокручиваемый список разделов */}
+            <div className="flex-1 overflow-y-auto overscroll-contain px-3 py-3 space-y-4 pb-[max(20px,env(safe-area-inset-bottom))]">
+              {/* Блок 1: Входящие и уведомления */}
+              <section className="space-y-1.5">
+                <h2 className="px-2 text-xs font-bold uppercase tracking-wider text-zine-inkMuted">Для тебя</h2>
+
+                <DrawerInboxRow
+                  emoji="🎯"
+                  title="Подобрано для тебя"
+                  subtitle={forYouTotal > 0 ? 'Встречи по твоим интересам и бюджету' : 'Личные подборки сходок без спама'}
+                  pill={forYouUnseen > 0 ? `${forYouUnseen} для тебя` : undefined}
+                  pillTone="mustard"
+                  mutedCount={forYouUnseen === 0 && forYouTotal > 0 ? forYouTotal : undefined}
+                  highlighted={forYouUnseen > 0}
+                  onClick={() => pick(onOpenForYou)}
+                />
+
+                <DrawerInboxRow
+                  emoji="👋"
+                  title="Передали привет"
+                  subtitle={likesCount > 0 ? 'Посмотри, кто хочет познакомиться' : 'Люди, которые махнули тебе рукой'}
+                  pill={likesCount > 0 ? `${likesCount} нов.` : undefined}
+                  pillTone="terracotta"
+                  onClick={() => pick(onOpenLikes)}
+                />
+
+                <DrawerInboxRow
+                  emoji="🤝"
+                  title="На связи и чаты"
+                  subtitle={
+                    unreadChatsCount > 0
+                      ? 'Есть непрочитанные сообщения'
+                      : matchesCount > 0
+                      ? 'Можно написать или позвать на сходку'
+                      : 'Взаимные приветы и переписки'
+                  }
+                  pill={unreadChatsCount > 0 ? `${unreadChatsCount} сообщ.` : undefined}
+                  pillTone="sage"
+                  mutedCount={unreadChatsCount === 0 && matchesCount > 0 ? matchesCount : undefined}
+                  onClick={() => pick(onOpenMatches)}
+                />
+
+                <DrawerInboxRow
+                  emoji="📰"
+                  title="Новости от Миши"
+                  subtitle={latestNewsPreview || 'Что нового в проекте и куда идут донаты'}
+                  pill={unreadNewsCount > 0 ? `${unreadNewsCount} нов.` : undefined}
+                  pillTone="plum"
+                  onClick={() => pick(onOpenNews)}
+                />
+              </section>
+
+              {/* Блок 2: Моё в городе */}
+              <section className="pt-3 border-t border-zine-border space-y-1">
+                <h2 className="px-2 pb-0.5 text-xs font-bold uppercase tracking-wider text-zine-inkMuted">Моё в городе</h2>
+
+                <DrawerSimpleRow
+                  emoji="⭐"
+                  title="Мои сходки"
+                  count={myEventsCount}
+                  onClick={() => pick(onOpenMyEvents)}
+                />
+                <DrawerSimpleRow
+                  emoji="🔔"
+                  title="Мои авторы"
+                  count={followingCount}
+                  onClick={() => pick(onOpenMyAuthors)}
+                />
+                <DrawerSimpleRow
+                  emoji="🙋"
+                  title="Мои желания «Хочу»"
+                  count={myWishesCount}
+                  onClick={() => pick(onOpenMyWishes)}
+                />
+              </section>
+
+              {/* Блок 3: Сообщество */}
+              <section className="pt-3 border-t border-zine-border space-y-1">
+                <h2 className="px-2 pb-0.5 text-xs font-bold uppercase tracking-wider text-zine-inkMuted">Сообщество</h2>
+
+                <DrawerSimpleRow emoji="🏆" title="Организаторы месяца" onClick={() => pick(onOpenMonthHosts)} />
+                <DrawerSimpleRow emoji="📍" title="Места по настроению" muted onClick={() => pick(onOpenPlaces)} />
+                <button
+                  type="button"
+                  onClick={() => pick(onOpenDonate)}
+                  className="w-full min-h-[46px] px-3 py-2 rounded-zine-sm bg-zine-terracotta/10 border border-zine-terracotta/25 flex items-center justify-between gap-3 text-left transition-transform active:scale-[0.98] cursor-pointer"
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <span className="text-[20px] leading-none shrink-0" aria-hidden>💛</span>
+                    <span className="min-w-0">
+                      <span className="block text-sm2 font-bold text-zine-terracotta truncate">Поддержать проект</span>
+                      <span className="block text-xs text-zine-inkMuted truncate">51% приютам и на кофе ведущим</span>
+                    </span>
+                  </span>
+                  <ChevronRight size={17} className="shrink-0 text-zine-terracotta" aria-hidden />
+                </button>
+              </section>
+            </div>
+          </motion.aside>
+        </div>
+      )}
+    </AnimatePresence>
+  );
+};
+
+const PILL_STYLES = {
+  mustard: 'bg-zine-mustard text-[#2B2623]',
+  terracotta: 'bg-zine-terracotta text-white',
+  sage: 'bg-zine-sage text-white',
+  plum: 'bg-zine-plum text-white'
+} as const;
+
+const DrawerInboxRow: React.FC<{
+  emoji: string;
+  title: string;
+  subtitle: string;
+  pill?: string;
+  pillTone: keyof typeof PILL_STYLES;
+  mutedCount?: number;
+  highlighted?: boolean;
+  onClick: () => void;
+}> = ({ emoji, title, subtitle, pill, pillTone, mutedCount, highlighted, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className={`w-full min-h-[54px] px-3 py-2.5 rounded-zine-sm border flex items-center gap-3 text-left transition-transform active:scale-[0.98] cursor-pointer ${
+      highlighted ? 'bg-zine-mustard/12 border-zine-mustard/45' : 'bg-zine-card border-zine-border/70'
+    }`}
+  >
+    <span className="text-[22px] leading-none shrink-0" aria-hidden>{emoji}</span>
+    <span className="flex-1 min-w-0">
+      <span className="block text-sm2 font-bold text-zine-ink truncate">{title}</span>
+      <span className="block text-xs text-zine-inkMuted truncate">{subtitle}</span>
+    </span>
+    {pill ? (
+      <span className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-extrabold leading-none tabular-nums ${PILL_STYLES[pillTone]}`}>
+        {pill}
+      </span>
+    ) : mutedCount && mutedCount > 0 ? (
+      <span className="shrink-0 text-sm2 font-bold text-zine-inkMuted tabular-nums">{mutedCount}</span>
+    ) : (
+      <ChevronRight size={16} className="shrink-0 text-zine-inkMuted" aria-hidden />
+    )}
+  </button>
+);
+
+const DrawerSimpleRow: React.FC<{
+  emoji: string;
+  title: string;
+  count?: number;
+  muted?: boolean;
+  onClick: () => void;
+}> = ({ emoji, title, count, muted, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className="w-full min-h-[44px] px-3 py-2 rounded-zine-sm flex items-center justify-between gap-3 text-left active:bg-zine-card transition-colors cursor-pointer"
+  >
+    <span className="flex items-center gap-3 min-w-0">
+      <span className="text-[19px] leading-none shrink-0" aria-hidden>{emoji}</span>
+      <span className={`text-sm2 font-semibold truncate ${muted ? 'text-zine-inkMuted' : 'text-zine-ink'}`}>{title}</span>
+    </span>
+    {count && count > 0 ? (
+      <span className="shrink-0 px-2 py-0.5 rounded-full bg-zine-card text-xs font-bold text-zine-inkMuted tabular-nums">{count}</span>
+    ) : (
+      <ChevronRight size={16} className="shrink-0 text-zine-inkMuted/70" aria-hidden />
+    )}
+  </button>
+);
+
+/**
+ * Карточка профиля и живого статуса по нажатию на правую верхнюю аватарку (как карточка аккаунта в Gmail)
+ */
+export const ProfileAccountSheet: React.FC<{
+  user: {
+    name?: string;
+    age?: string | number;
+    area?: string;
+    avatarUrl?: string;
+    isProfileActive?: boolean;
+    preferredGender?: PreferredGender;
+    preferredAgeRange?: { min: number; max: number };
+    liveStatus?: LiveStatus | null;
+  };
+  hostedCount: number;
+  onClose: () => void;
+  onOpenStatusEditor: () => void;
+  onClearStatus: () => Promise<void>;
+  onEditProfile: () => void;
+  onEditQuestionnaire: () => void;
+  onToggleVisibility: (nextVisible: boolean) => Promise<void>;
+  onAddToHome: () => void;
+  onOpenTips: () => void;
+}> = ({
+  user,
+  hostedCount,
+  onClose,
+  onOpenStatusEditor,
+  onClearStatus,
+  onEditProfile,
+  onEditQuestionnaire,
+  onToggleVisibility,
+  onAddToHome,
+  onOpenTips
+}) => {
+  const activeStatus = useLiveStatus(user.liveStatus);
+  const isVisible = user.isProfileActive !== false;
+  const [togglingVis, setTogglingVis] = useState(false);
+  const [clearingStatus, setClearingStatus] = useState(false);
+
+  const remainLabel = activeStatus
+    ? (() => {
+        const mins = Math.max(1, Math.round((Date.parse(activeStatus.expiresAt) - Date.now()) / 60000));
+        return mins >= 60 ? `ещё ${Math.round(mins / 60)} ч` : `ещё ${mins} мин`;
+      })()
+    : '';
+
+  const comfortSummary = (() => {
+    const g =
+      user.preferredGender === 'female'
+        ? 'Девушки'
+        : user.preferredGender === 'male'
+        ? 'Мужчины'
+        : 'Все';
+    const min = user.preferredAgeRange?.min ?? 18;
+    const max = user.preferredAgeRange?.max ?? 99;
+    return `${g} · ${min}-${max}`;
+  })();
+
+  const handleVisClick = async () => {
+    if (togglingVis) return;
+    telegramService.haptic('selection');
+    setTogglingVis(true);
+    try {
+      await onToggleVisibility(!isVisible);
+    } catch {
+      toast('Не получилось переключить видимость. Попробуй ещё раз');
+    } finally {
+      setTogglingVis(false);
+    }
+  };
+
+  const handleClearStatus = async () => {
+    if (clearingStatus) return;
+    telegramService.haptic('light');
+    setClearingStatus(true);
+    try {
+      await onClearStatus();
+      toast('Статус снят с карты');
+    } catch {
+      toast('Не получилось снять статус');
+    } finally {
+      setClearingStatus(false);
+    }
+  };
+
+  return (
+    <BottomSheet title="Мой профиль" onClose={onClose}>
+      <div className="space-y-4">
+        {/* Шапка карточки аккаунта */}
+        <div className="p-4 rounded-zine bg-zine-card border border-zine-border flex items-center gap-3.5">
+          <button
+            type="button"
+            onClick={() => {
+              telegramService.haptic('light');
+              onClose();
+              onEditProfile();
+            }}
+            aria-label="Изменить фото и анкету"
+            className="relative w-16 h-16 shrink-0 rounded-full border-2 border-zine-border bg-zine-cardElevated overflow-visible cursor-pointer active:scale-95 transition-transform"
+          >
+            <img
+              src={isOwnPhoto(user.avatarUrl) ? thumb(user.avatarUrl) : NO_PHOTO}
+              alt=""
+              className="w-full h-full rounded-full object-cover"
+            />
+            <span className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-zine-cardElevated border border-zine-border grid place-items-center text-zine-ink shadow-zine-sm">
+              <Pencil size={12} />
+            </span>
+          </button>
+
+          <div className="flex-1 min-w-0">
+            <p className="font-serif font-bold text-title text-zine-ink truncate">
+              {user.name || 'Моя анкета'}
+              {user.age ? `, ${user.age}` : ''}
+            </p>
+            <p className="mt-0.5 text-cap text-zine-inkMuted truncate">
+              {[user.area, hostedCount > 0 ? `🌱 Сходок проведено: ${hostedCount}` : ''].filter(Boolean).join(' · ') || 'Минск'}
+            </p>
+            <span
+              className={`mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                isVisible ? 'bg-zine-sage/15 text-zine-sage' : 'bg-zine-plum/15 text-zine-plum'
+              }`}
+            >
+              <span>●</span>
+              <span>{isVisible ? 'Меня видно на карте и в Людях' : 'Режим невидимки включён'}</span>
+            </span>
+          </div>
+        </div>
+
+        {/* Главный блок: Живой статус «Хочу / Могу» */}
+        <div className="p-4 rounded-zine bg-zine-cardElevated border border-zine-border space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm2 font-bold text-zine-ink">💬 Мой статус на карте</span>
+            {activeStatus && <span className="text-xs font-bold text-zine-sage">{remainLabel}</span>}
+          </div>
+
+          {activeStatus ? (
+            <>
+              <LiveStatusText status={user.liveStatus} />
+              <div className="pt-1 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    telegramService.haptic('light');
+                    onClose();
+                    onOpenStatusEditor();
+                  }}
+                  className="flex-1 h-11 px-4 rounded-full bg-zine-terracotta text-white text-sm2 font-bold transition-transform active:scale-[0.98] cursor-pointer"
+                >
+                  Изменить статус
+                </button>
+                <button
+                  type="button"
+                  disabled={clearingStatus}
+                  onClick={handleClearStatus}
+                  className="h-11 px-4 rounded-full border border-zine-border bg-zine-card text-sm2 font-semibold text-zine-inkMuted transition-transform active:scale-[0.98] cursor-pointer disabled:opacity-60"
+                >
+                  Снять
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="text-sm2 text-zine-inkMuted">
+                Напиши на пару часов «Хочу на кофе вечером» или «Могу выслушать» - облачко появится рядом с твоей меткой на карте.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  telegramService.haptic('light');
+                  onClose();
+                  onOpenStatusEditor();
+                }}
+                className="w-full h-11 px-4 rounded-full bg-zine-terracotta text-white text-sm2 font-bold transition-transform active:scale-[0.98] cursor-pointer"
+              >
+                Поставить статус «Хочу / Могу»
+              </button>
+            </>
+          )}
+        </div>
+
+        {/* Быстрые разделы управления собой */}
+        <div className="space-y-2">
+          <AccountActionRow
+            emoji="📝"
+            title="Моя анкета и фотографии"
+            subtitle="Имя, о себе, район и цели общения"
+            onClick={() => {
+              telegramService.haptic('selection');
+              onClose();
+              onEditProfile();
+            }}
+          />
+
+          <AccountActionRow
+            emoji="✨"
+            title="Мои интересы и бюджет"
+            subtitle="Чтобы бот точнее подбирал компании и сходки"
+            onClick={() => {
+              telegramService.haptic('selection');
+              onClose();
+              onEditQuestionnaire();
+            }}
+          />
+
+          <AccountActionRow
+            emoji="🛡"
+            title="С кем мне комфортно"
+            subtitle="Кто видит мою анкету и кого вижу я"
+            rightBadge={comfortSummary}
+            onClick={() => {
+              telegramService.haptic('selection');
+              onClose();
+              onEditProfile();
+            }}
+          />
+
+          <button
+            type="button"
+            disabled={togglingVis}
+            onClick={handleVisClick}
+            className="w-full min-h-[54px] p-3.5 rounded-zine-sm bg-zine-card border border-zine-border flex items-center justify-between gap-3 text-left transition-transform active:scale-[0.98] cursor-pointer disabled:opacity-60"
+          >
+            <span className="flex items-center gap-3 min-w-0">
+              <span className="text-[20px] leading-none shrink-0" aria-hidden>{isVisible ? '👁' : '🙈'}</span>
+              <span className="min-w-0">
+                <span className="block text-sm2 font-bold text-zine-ink truncate">Показывать меня в Людях и на Карте</span>
+                <span className="block text-xs text-zine-inkMuted truncate">
+                  {isVisible ? 'Другие видят твою анкету рядом' : 'Сейчас ты в режиме невидимки'}
+                </span>
+              </span>
+            </span>
+            <span
+              className={`shrink-0 px-3 py-1 rounded-full text-xs font-extrabold ${
+                isVisible ? 'bg-zine-sage text-white' : 'bg-zine-cardElevated border border-zine-border text-zine-inkMuted'
+              }`}
+            >
+              {isVisible ? 'Вкл' : 'Выкл'}
+            </span>
+          </button>
+
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                telegramService.haptic('selection');
+                onClose();
+                onAddToHome();
+              }}
+              className="min-h-[48px] px-3 py-2 rounded-zine-sm bg-zine-card border border-zine-border text-xs font-bold text-zine-ink flex items-center justify-center gap-1.5 text-center transition-transform active:scale-[0.98] cursor-pointer"
+            >
+              <span aria-hidden>📲</span>
+              <span>На экран телефона</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                telegramService.haptic('selection');
+                onClose();
+                onOpenTips();
+              }}
+              className="min-h-[48px] px-3 py-2 rounded-zine-sm bg-zine-card border border-zine-border text-xs font-bold text-zine-ink flex items-center justify-center gap-1.5 text-center transition-transform active:scale-[0.98] cursor-pointer"
+            >
+              <Sparkles size={15} className="text-zine-terracotta shrink-0" aria-hidden />
+              <span>Подсказки</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </BottomSheet>
+  );
+};
+
+const AccountActionRow: React.FC<{
+  emoji: string;
+  title: string;
+  subtitle: string;
+  rightBadge?: string;
+  onClick: () => void;
+}> = ({ emoji, title, subtitle, rightBadge, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className="w-full min-h-[54px] p-3.5 rounded-zine-sm bg-zine-card border border-zine-border flex items-center gap-3 text-left transition-transform active:scale-[0.98] cursor-pointer"
+  >
+    <span className="text-[20px] leading-none shrink-0" aria-hidden>{emoji}</span>
+    <span className="flex-1 min-w-0">
+      <span className="block text-sm2 font-bold text-zine-ink truncate">{title}</span>
+      <span className="block text-xs text-zine-inkMuted truncate">{subtitle}</span>
+    </span>
+    {rightBadge && (
+      <span className="shrink-0 px-2 py-0.5 rounded-full bg-zine-cardElevated border border-zine-border text-xs font-semibold text-zine-inkMuted">
+        {rightBadge}
+      </span>
+    )}
+    <ChevronRight size={17} className="shrink-0 text-zine-inkMuted" aria-hidden />
+  </button>
+);
+
+/**
+ * Шторка «🔔 Мои авторы»: список ведущих, на чьи будущие встречи ты подписан
+ */
+export const FollowedHostsSheet: React.FC<{
+  events: AppEvent[];
+  onClose: () => void;
+  onOpenEvent: (ev: AppEvent) => void;
+  onBrowseEvents: () => void;
+  onChangedCount?: (count: number) => void;
+}> = ({ events, onClose, onOpenEvent, onBrowseEvents, onChangedCount }) => {
+  const openUser = useOpenUser();
+  const [hosts, setHosts] = useState<{ telegramId: number; name: string; avatarUrl: string }[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [busyId, setBusyId] = useState<number | null>(null);
+
+  const load = () => {
+    setLoading(true);
+    setError(false);
+    api
+      .getFollowingHosts()
+      .then((r) => {
+        const list = r.hosts || [];
+        setHosts(list);
+        onChangedCount?.(list.length);
+      })
+      .catch(() => setError(true))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const unfollow = async (hostId: number) => {
+    if (busyId) return;
+    telegramService.haptic('light');
+    setBusyId(hostId);
+    try {
+      await api.toggleHostFollow(hostId, false);
+      const next = hosts.filter((h) => h.telegramId !== hostId);
+      setHosts(next);
+      onChangedCount?.(next.length);
+      toast('Подписка отключена');
+    } catch {
+      toast('Не удалось отписаться, попробуй ещё раз');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const now = Date.now();
+  const nextEventOf = (hostId: number) =>
+    events
+      .filter((e) => Number(e.creator?.telegramId) === Number(hostId) && new Date(e.dateTime).getTime() > now)
+      .sort((a, b) => new Date(a.dateTime).getTime() - new Date(b.dateTime).getTime())[0];
+
+  return (
+    <BottomSheet title="🔔 Мои авторы" onClose={onClose}>
+      {loading ? (
+        <div className="space-y-2.5">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="h-16 rounded-zine-sm bg-zine-card animate-pulse" />
+          ))}
+        </div>
+      ) : error ? (
+        <div className="p-6 rounded-zine bg-zine-card text-center space-y-3">
+          <p className="text-body font-bold text-zine-ink">Не получилось загрузить список авторов</p>
+          <p className="text-sm2 text-zine-inkMuted">Проверь интернет и попробуй ещё раз.</p>
+          <button
+            type="button"
+            onClick={load}
+            className="h-11 px-5 rounded-full bg-zine-terracotta text-white text-sm2 font-bold cursor-pointer"
+          >
+            Попробовать ещё раз
+          </button>
+        </div>
+      ) : hosts.length === 0 ? (
+        <div className="p-6 rounded-zine bg-zine-card text-center space-y-3">
+          <div className="text-[40px] leading-none" aria-hidden>🔔</div>
+          <p className="font-serif font-bold text-title text-zine-ink">Пока нет любимых авторов</p>
+          <p className="text-sm2 text-zine-inkMuted">
+            Нажми «🔔 Звать меня на новые встречи автора» внутри любой понравившейся сходки, и бот тихо позовёт тебя, когда этот человек соберёт новую компанию.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              telegramService.haptic('selection');
+              onClose();
+              onBrowseEvents();
+            }}
+            className="h-11 px-6 rounded-full bg-zine-terracotta text-white text-sm2 font-bold cursor-pointer"
+          >
+            Посмотреть сходки
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          <p className="text-sm2 text-zine-inkMuted">
+            Бот напишет тебе, когда кто-то из этих авторов соберёт новую встречу в Минске.
+          </p>
+          {hosts.map((h) => {
+            const nextEv = nextEventOf(h.telegramId);
+            return (
+              <div key={h.telegramId} className="p-3 rounded-zine-sm bg-zine-card border border-zine-border space-y-2">
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      openUser(h.telegramId);
+                    }}
+                    className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer"
+                  >
+                    <img
+                      src={isOwnPhoto(h.avatarUrl) ? thumb(h.avatarUrl) : NO_PHOTO}
+                      alt=""
+                      className="w-11 h-11 shrink-0 rounded-full object-cover bg-zine-cardElevated border border-zine-border"
+                    />
+                    <span className="font-bold text-body text-zine-ink truncate">{h.name || 'Организатор'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyId === h.telegramId}
+                    onClick={() => unfollow(h.telegramId)}
+                    className="h-9 px-3 shrink-0 rounded-full border border-zine-border bg-zine-cardElevated text-xs font-semibold text-zine-inkMuted cursor-pointer disabled:opacity-50"
+                  >
+                    Отписаться
+                  </button>
+                </div>
+                {nextEv && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenEvent(nextEv);
+                    }}
+                    className="w-full px-3 py-2 rounded-zine-sm bg-zine-cardElevated border border-zine-border flex items-center justify-between gap-2 text-left cursor-pointer"
+                  >
+                    <span className="text-xs font-semibold text-zine-ink truncate">🗓 Ближайшая: {nextEv.title}</span>
+                    <span className="text-xs font-bold text-zine-terracotta shrink-0">Открыть →</span>
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </BottomSheet>
+  );
+};

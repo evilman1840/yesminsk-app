@@ -1,5 +1,6 @@
 import { LiveStatusText, useLiveStatusExpiry } from '../components/common/LiveStatus';
 import { MeetupExperience } from '../components/common/MeetupExperience';
+import { NavDrawerSlot } from '../components/common/AppNavOverlays';
 import { SerialTvSlot } from '../serial/SerialBits';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
@@ -245,13 +246,13 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
 
   return (
     <div className="h-full w-full bg-zine-paper flex flex-col overflow-hidden">
-      {/* Шапка на однотонном фоне, чтобы фото было чистым. Название экрана уже есть в нижнем меню */}
-      <div className="shrink-0 px-1.5 py-2.5 min-[375px]:px-2">
-        <div className="flex items-center gap-[2px] max-[350px]:flex-wrap min-[375px]:gap-1">
-          {wantNowSlot}
+      {/* Шапка на однотонном фоне: слева ☰ меню/уведомления, по центру вкладки, справа профиль */}
+      <div className="shrink-0 px-3 pt-2.5 pb-2">
+        <div className="flex items-center gap-2">
+          <NavDrawerSlot />
 
           {/* Вкладки: рядом / хотят пообщаться / на связи */}
-          <div className="flex h-[44px] min-w-0 flex-1 items-center overflow-x-auto rounded-full border border-zine-border bg-zine-cardElevated p-px shadow-zine-sm no-scrollbar max-[350px]:order-1 max-[350px]:basis-full">
+          <div className="flex h-[44px] min-w-0 flex-1 items-center overflow-x-auto rounded-full border border-zine-border bg-zine-cardElevated p-0.5 shadow-zine-sm no-scrollbar">
             {tabs.map((t) => (
               <button
                 key={t.id}
@@ -263,7 +264,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
                 }}
                 aria-label={`${t.label}${t.count > 0 ? `: ${t.count}` : ''}`}
                 aria-pressed={tab === t.id}
-                className={`flex h-full min-w-max flex-[1_0_auto] items-center justify-center gap-[2px] rounded-full px-px text-[12px] font-bold leading-none whitespace-nowrap focus-visible:-outline-offset-2 min-[375px]:px-0.5 ${
+                className={`flex h-full min-w-max flex-[1_0_auto] items-center justify-center gap-1 rounded-full px-1.5 text-[13px] font-bold leading-none whitespace-nowrap focus-visible:-outline-offset-2 ${
                   tab === t.id ? 'bg-zine-terracotta/15 text-zine-ink' : 'text-zine-inkMuted'
                 } ${press}`}
               >
@@ -271,7 +272,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
                 {t.count > 0 && (
                   <span
                     aria-hidden="true"
-                    className={`min-w-4 rounded-full px-1 py-0.5 text-center font-bold tabular-nums ${
+                    className={`min-w-4 rounded-full px-1.5 py-0.5 text-center text-xs font-bold tabular-nums ${
                       t.highlight ? 'bg-zine-terracotta text-white' : 'bg-zine-terracotta/15 text-zine-ink'
                     }`}
                   >
@@ -282,43 +283,55 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
             ))}
           </div>
 
-          <button
-            type="button"
-            data-analytics="people_filters"
-            onClick={() => {
-              telegramService.haptic('light');
-              setIsFiltersOpen(true);
-            }}
-            aria-label={activeFilters > 0 ? `Фильтры: ${activeFilters}` : 'Фильтры'}
-            className={`relative grid size-[44px] shrink-0 place-items-center rounded-full border border-zine-border bg-zine-cardElevated text-zine-ink shadow-zine-sm ${press}`}
-          >
-            <span className={`grid size-8 place-items-center rounded-full ${activeFilters > 0 ? 'bg-zine-terracotta/15' : 'bg-zine-card'}`}>
-              <SlidersHorizontal size={18} aria-hidden />
-            </span>
-            {activeFilters > 0 && (
-              <span aria-hidden="true" className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-zine-paper bg-zine-terracotta px-1 text-xs font-bold leading-none text-white">
-                {activeFilters}
-              </span>
-            )}
-          </button>
           <SerialTvSlot />
         </div>
 
-        {/* Выбранная цель — видно, что список отфильтрован; крестик сбрасывает */}
-        {activeGoal && (
-          <button
-            onClick={() => {
-              telegramService.haptic('selection');
-              onSelectGoal('all');
-            }}
-            className="mt-2.5 h-9 pl-3 pr-2 rounded-full bg-zine-ink text-zine-paper text-sm2 font-semibold flex items-center gap-1.5 cursor-pointer"
-          >
-            {activeGoal.emoji && <span className="text-[16px] leading-none">{activeGoal.emoji}</span>}
-            <span>{activeGoal.label}</span>
-            <X size={16} className="opacity-60" />
-          </button>
+        {/* Вторая строка только в «Рядом»: кнопка «Свободен сейчас», активная цель и фильтры */}
+        {(tab === 'all' || activeGoal) && (
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              {tab === 'all' && wantNowSlot}
+              {activeGoal ? (
+                <button
+                  onClick={() => {
+                    telegramService.haptic('selection');
+                    onSelectGoal('all');
+                  }}
+                  className="h-9 pl-3 pr-2 rounded-full bg-zine-ink text-zine-paper text-sm2 font-semibold flex items-center gap-1.5 cursor-pointer truncate"
+                >
+                  {activeGoal.emoji && <span className="text-[16px] leading-none">{activeGoal.emoji}</span>}
+                  <span className="truncate">{activeGoal.label}</span>
+                  <X size={16} className="shrink-0 opacity-60" />
+                </button>
+              ) : (
+                hint && <p className="px-1 text-cap font-semibold text-zine-inkMuted truncate">{hint}</p>
+              )}
+            </div>
+
+            {tab === 'all' && (
+              <button
+                type="button"
+                data-analytics="people_filters"
+                onClick={() => {
+                  telegramService.haptic('light');
+                  setIsFiltersOpen(true);
+                }}
+                aria-label={activeFilters > 0 ? `Фильтры: ${activeFilters}` : 'Фильтры'}
+                className={`relative grid size-[44px] shrink-0 place-items-center rounded-full border border-zine-border bg-zine-cardElevated text-zine-ink shadow-zine-sm ${press}`}
+              >
+                <span className={`grid size-8 place-items-center rounded-full ${activeFilters > 0 ? 'bg-zine-terracotta/15' : 'bg-zine-card'}`}>
+                  <SlidersHorizontal size={18} aria-hidden />
+                </span>
+                {activeFilters > 0 && (
+                  <span aria-hidden="true" className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-zine-paper bg-zine-terracotta px-1 text-xs font-bold leading-none text-white">
+                    {activeFilters}
+                  </span>
+                )}
+              </button>
+            )}
+          </div>
         )}
-        {hint && <p className="mt-2 px-1 text-cap font-semibold text-zine-inkMuted">{hint}</p>}
+        {tab !== 'all' && hint && <p className="mt-2 px-1 text-cap font-semibold text-zine-inkMuted">{hint}</p>}
       </div>
 
       <div className="relative flex-1 min-h-0">

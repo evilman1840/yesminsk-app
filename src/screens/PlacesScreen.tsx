@@ -1,6 +1,6 @@
-import { SerialTvSlot } from '../serial/SerialBits';
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { Bookmark, BookmarkCheck, CalendarPlus, ChevronLeft, ChevronRight, Plus, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowLeft, Bookmark, BookmarkCheck, CalendarPlus, ChevronLeft, ChevronRight, Plus, SlidersHorizontal, X } from 'lucide-react';
+import { useBackButton } from '../hooks/useTelegram';
 import { PlaceItem, PlaceMood, AppEvent, JoinOptions, PLACE_MOODS, PLACE_TYPES, placeTypeEmoji, placesForKids, KIDS_LEVELS } from '../types';
 import { api, serverUrl } from '../services/api';
 import { telegramService } from '../services/telegram';
@@ -28,7 +28,9 @@ export const PlacesScreen: React.FC<{
   onCreateEvent: (place: PlaceItem) => void;
   events?: AppEvent[];
   onJoinEvent?: (event: AppEvent, options: JoinOptions | null) => Promise<AppEvent | null>;
-}> = ({ places, onToggleSave, onCreateEvent, events, onJoinEvent }) => {
+  onBack?: () => void;
+}> = ({ places, onToggleSave, onCreateEvent, events, onJoinEvent, onBack }) => {
+  useBackButton(onBack);
   const [mood, setMood] = useState<MoodFilter>('all');
   const [placeType, setPlaceType] = useState<string | null>(null); // фильтр по типу: «Парк», «Музей»…
   const [openedPlace, setOpenedPlace] = useState<PlaceItem | null>(null);
@@ -84,6 +86,18 @@ export const PlacesScreen: React.FC<{
       {/* Шапка на однотонном фоне, чтобы фото было чистым. Название экрана уже есть в нижнем меню */}
       <div className="shrink-0 px-3 pt-3 pb-3 text-zine-ink">
         <div className="flex items-center gap-1.5">
+          {onBack && (
+            <button
+              onClick={() => {
+                telegramService.haptic('light');
+                onBack();
+              }}
+              aria-label="Назад"
+              className="w-11 h-11 shrink-0 rounded-full bg-zine-card text-zine-ink flex items-center justify-center cursor-pointer"
+            >
+              <ArrowLeft size={22} />
+            </button>
+          )}
           {/* Предложить своё место */}
           <button
             onClick={() => setIsSuggestOpen(true)}
@@ -134,7 +148,6 @@ export const PlacesScreen: React.FC<{
               </span>
             )}
           </button>
-          <SerialTvSlot />
         </div>
 
         {activeChips.length > 0 && (

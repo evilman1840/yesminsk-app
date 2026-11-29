@@ -1,4 +1,5 @@
 import { SerialTvSlot } from '../serial/SerialBits';
+import { NavDrawerSlot } from '../components/common/AppNavOverlays';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bot, Shuffle, UserPlus, ChevronRight, HelpCircle, Check } from 'lucide-react';
 import { BottomSheet } from '../components/ui/BottomSheet';
@@ -731,14 +732,15 @@ export const GamesScreen: React.FC<{
   return (
     <div className="flex flex-col h-full w-full bg-zine-paper overflow-hidden select-none">
       {phase !== 'tractor' && phase !== 'tractorHome' && phase !== 'sea' && (
-      <header className="shrink-0 px-5 pt-4 pb-2">
-        <div className="flex items-center gap-1">
+      <header className="shrink-0 px-4 pt-3.5 pb-2">
+        <div className="flex items-center gap-2">
+          {phase === 'menu' && <NavDrawerSlot />}
           {phase !== home && ( // стрелка видна и в Telegram: его «Назад» в шапке легко не заметить
             <button onClick={back} aria-label="Назад" className="w-11 h-11 -ml-2 rounded-full flex items-center justify-center text-zine-ink cursor-pointer">
               <ArrowLeft size={24} />
             </button>
           )}
-          <h1 className="flex-1 min-w-0 font-serif font-bold text-display text-zine-ink">{phase === 'hub' ? T.hubTitle : T.title}</h1>
+          <h1 className="flex-1 min-w-0 font-serif font-bold text-display text-zine-ink truncate">{phase === 'hub' ? T.hubTitle : T.title}</h1>
           {phase === 'menu' && (
             <button onClick={openRules} aria-label={T.howToPlay} className="w-11 h-11 rounded-full flex items-center justify-center text-zine-terracotta cursor-pointer active:opacity-70">
               <HelpCircle size={24} />
