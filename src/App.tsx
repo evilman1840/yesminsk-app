@@ -276,6 +276,8 @@ export const App: React.FC = () => {
   const [forYouItems, setForYouItems] = useState<ForYouItem[]>([]);
   const [forYouLoading, setForYouLoading] = useState(false);
   const [isForYouOpen, setIsForYouOpen] = useState(false);
+  const forYouLoadedOnceRef = useRef(false);
+  const forYouActedRef = useRef<Set<string>>(new Set());
   const [goTogetherWith, setGoTogetherWith] = useState<UserProfile | null>(null); // «👯 Пойдём на сходку вместе» из «На связи»
   const [goTogetherFromBot, setGoTogetherFromBot] = useState(false); // шторку открыли кнопкой из «Вы на связи!»
   // Личный чат 1 на 1 и «🎲 Сыграть» с человеком «На связи»
@@ -356,22 +358,32 @@ export const App: React.FC = () => {
     return () => window.removeEventListener(EVENT_EDIT, onEdit);
   }, []);
 
-  // Модератор удалил сходку из любой шторки — убираем её из списков и закрываем открытую по ссылке
+  // Модератор удалил сходку из любой шторки — убираем её из списка и закрываем открытую по ссылке
   useEffect(() => {
     const onDeleted = (e: Event) => {
       const id = String((e as CustomEvent<string>).detail);
       setEvents((prev) => prev.filter((ev) => ev.id !== id && (ev as any)._id !== id));
+      setForYouItems((prev) => prev.filter((x) => String(x.event.id) !== id));
       setSharedEvent((cur) => (cur && cur.id === id ? null : cur));
     };
     window.addEventListener(EVENT_DELETED, onDeleted);
     return () => window.removeEventListener(EVENT_DELETED, onDeleted);
   }, []);
 
-  // «Точно приду» нажали в шторке — обновляем сходку в списках и в открытой по ссылке
+  // «Точно приду» или лайк нажали в шторке — обновляем сходку в списках и синхронизируем «Подобрано для тебя»
   useEffect(() => {
     const onUpdated = (e: Event) => {
       const ev = (e as CustomEvent<AppEvent>).detail;
+      const evId = String(ev.id || '');
+      if (evId && (ev.isJoined || ev.isLiked)) {
+        forYouActedRef.current.add(evId);
+      }
       setEvents((prev) => prev.map((x) => (x.id === ev.id ? { ...x, ...ev } : x)));
+      setForYouItems((prev) =>
+        prev
+          .map((x) => (String(x.event.id) === evId ? { ...x, event: { ...x.event, ...ev } } : x))
+          .filter((x) => !x.event.isJoined && !x.event.isLiked)
+      );
       setSharedEvent((cur) => (cur && cur.id === ev.id ? { ...cur, ...ev } : cur));
     };
     window.addEventListener(EVENT_UPDATED, onUpdated);
@@ -617,10 +629,31 @@ export const App: React.FC = () => {
   }, []);
 
   const fetchForYou = useCallback(async () => {
-    setForYouLoading(true);
+    if (!forYouLoadedOnceRef.current) setForYouLoading(true);
     try {
       const res = await api.getForYouEvents();
-      setForYouItems(res.items || []);
+      forYouLoadedOnceRef.current = true;
+      const cutoff = Date.now() - 30 * 60 * 1000;
+      const fresh = (res.items || []).filter((x) => !forYouActedRef.current.has(String(x.event.id)));
+      setForYouItems((prev) => {
+        if (prev.length === 0) return fresh;
+        const freshMap = new Map(fresh.map((x) => [String(x.event.id), x]));
+        // Сохраняем уже догруженные через «Подобрать мне ещё» карточки, убирая только скрытые/лайкнутые/записанные/прошедшие
+        const kept = prev
+          .filter((x) => {
+            const id = String(x.event.id);
+            if (forYouActedRef.current.has(id)) return false;
+            if (x.event.isJoined || x.event.isLiked) return false;
+            return new Date(x.event.dateTime).getTime() > cutoff;
+          })
+          .map((x) => {
+            const updated = freshMap.get(String(x.event.id));
+            return updated ? { ...updated, seen: x.seen || updated.seen } : x;
+          });
+        const keptIds = new Set(kept.map((x) => String(x.event.id)));
+        const brandNew = fresh.filter((x) => !keptIds.has(String(x.event.id)));
+        return [...brandNew, ...kept];
+      });
     } catch {
       // тихо: персональная полка не должна мешать запуску
     } finally {
@@ -2355,8 +2388,14 @@ export const App: React.FC = () => {
                 setOpenLikedAt(Date.now());
                 handleNavigate('events');
               }}
-              onEventHidden={(id) => setEvents((prev) => prev.filter((e) => String(e.id) !== id))}
-              onEventRestored={fetchEvents}
+              onEventHidden={(id) => {
+                forYouActedRef.current.add(id);
+                setEvents((prev) => prev.filter((e) => String(e.id) !== id));
+              }}
+              onEventRestored={(id) => {
+                if (id) forYouActedRef.current.delete(id);
+                fetchEvents();
+              }}
               onBrowseAll={() => handleNavigate('events')}
             />
           )}

@@ -568,7 +568,7 @@ export const ForYouSheet: React.FC<{
   onOpenEvent: (event: AppEvent) => void;
   onOpenLikedEvents?: () => void;
   onEventHidden?: (eventId: string) => void;
-  onEventRestored?: () => void;
+  onEventRestored?: (eventId?: string) => void;
   onBrowseAll: () => void;
   onClose: () => void;
 }> = ({
@@ -683,7 +683,7 @@ export const ForYouSheet: React.FC<{
     const restored = [...localItems];
     restored.splice(Math.min(index, restored.length), 0, item);
     updateList(restored);
-    onEventRestored?.();
+    onEventRestored?.(id);
 
     api.sendForYouFeedback(id, 'undo_hide').catch(() => {});
   };
