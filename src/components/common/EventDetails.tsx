@@ -11,6 +11,7 @@ import { JoinSheet } from './JoinSheet';
 import { MeetupChatSheet } from './MeetupChatSheet';
 import { MEETUP_TEXTS, priceLabel } from '../../texts/meetups';
 import { photoSrc } from './PhotoPicker';
+import { PhotoLightbox } from './PhotoLightbox';
 import { useOpenUser } from '../../context/openUser';
 import { useIsAdmin, EVENT_DELETED } from '../../context/admin';
 import { confirmAttendance, EVENT_UPDATED, EVENT_EDIT, repeatEvent } from '../../context/eventUpdates';
@@ -81,7 +82,11 @@ export const EventDetails: React.FC<{
   // Пришла новая сходка сверху — своя копия больше не нужна
   useAnalyticsView('gulyai_meetup_opened', eventProp.id, { entry_point: entryPoint });
   const [localEvent, setLocalEvent] = useState<AppEvent | null>(null);
-  useEffect(() => setLocalEvent(null), [eventProp]);
+  useEffect(() => {
+    setLocalEvent(null);
+    setPhotoViewerIndex(null);
+  }, [eventProp]);
+  const [photoViewerIndex, setPhotoViewerIndex] = useState<number | null>(null);
   const [isConfirming, setIsConfirming] = useState(false);
   const [removing, setRemoving] = useState<{ telegramId: number; name: string } | null>(null);
   const [counting, setCounting] = useState<{ telegramId: number; name: string; people: number } | null>(null); // «По записи»: сколько человек
@@ -230,16 +235,35 @@ export const EventDetails: React.FC<{
       {/* Фото сходки листаются пальцем */}
       {event.photos && event.photos.length > 0 && (
         <div className="-mx-5 mb-4 px-5 flex gap-2 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-px-5">
-          {event.photos.map((url) => (
-            <img
+          {event.photos.map((url, i) => (
+            <button
               key={url}
-              src={photoSrc(url)}
-              alt=""
-              className={`${event.photos!.length > 1 ? 'w-[85%]' : 'w-full'} shrink-0 snap-start aspect-[4/3] object-cover rounded-zine bg-zine-card`}
-              loading="lazy"
-            />
+              type="button"
+              onClick={() => {
+                telegramService.haptic('light');
+                setPhotoViewerIndex(i);
+              }}
+              aria-label={`Открыть фото ${i + 1}`}
+              className={`${event.photos!.length > 1 ? 'w-[85%]' : 'w-full'} shrink-0 snap-start aspect-[4/3] rounded-zine bg-zine-card overflow-hidden cursor-zoom-in active:scale-[0.99] transition-transform`}
+            >
+              <img
+                src={photoSrc(url)}
+                alt=""
+                className="w-full h-full object-cover"
+                loading="lazy"
+              />
+            </button>
           ))}
         </div>
+      )}
+
+      {photoViewerIndex !== null && event.photos && event.photos.length > 0 && (
+        <PhotoLightbox
+          photos={event.photos.map(photoSrc)}
+          index={photoViewerIndex}
+          alt={event.title}
+          onClose={() => setPhotoViewerIndex(null)}
+        />
       )}
 
       {event.isOfficial && <p className="text-sm2 font-bold text-zine-terracotta">⭐ Тут рады новичкам</p>}

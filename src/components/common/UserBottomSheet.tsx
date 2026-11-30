@@ -7,6 +7,7 @@ import { MapPin } from 'lucide-react';
 import { UserProfile, ActivityGoal, goalsOf, commonGoalIds, GOES_WITH, EMPATH, isVentingNow, isAvailableNow, formatTime } from '../../types';
 import { ReactionButtons, ChatButton, ReactionType } from './Reactions';
 import { BottomSheet } from '../ui/BottomSheet';
+import { PhotoLightbox } from './PhotoLightbox';
 import { ReportSheet, SafetyTipsSheet } from './ReportSheet';
 import { photoSrc } from './PhotoPicker';
 import { telegramService } from '../../services/telegram';
@@ -106,7 +107,19 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({ user, myGoals,
       onClose={onClose}
       footer={user.isMatch ? matchButtons : <ReactionButtons user={user} onReact={onReact} />}
     >
-      {photoOpen && <BottomSheet title="Фото" onClose={() => setPhotoOpen(false)}><img src={gallery[photoIndex] || user.avatarUrl} alt={user.firstName} className="w-full max-h-[70vh] object-contain rounded-zine bg-zine-card" />{gallery.length > 1 && <div className="flex gap-3 mt-3"><button type="button" onClick={() => setPhotoIndex(i => (i-1+gallery.length)%gallery.length)} className="flex-1 min-h-11 rounded-zine-sm bg-zine-card">Предыдущее</button><button type="button" onClick={() => setPhotoIndex(i => (i+1)%gallery.length)} className="flex-1 min-h-11 rounded-zine-sm bg-zine-card">Следующее</button></div>}</BottomSheet>}
+      {photoOpen && (
+        <PhotoLightbox
+          photos={gallery.filter(Boolean)}
+          index={photoIndex}
+          alt={user.firstName}
+          onIndexChange={(nextIdx) => {
+            setPhotoIndex(nextIdx);
+            const el = galleryRef.current;
+            if (el) el.scrollTo({ left: nextIdx * el.clientWidth, behavior: 'auto' });
+          }}
+          onClose={() => setPhotoOpen(false)}
+        />
+      )}
       {/* Фото с именем поверх */}
       <div className="relative -mt-1 rounded-zine overflow-hidden bg-zine-card">
         {/* Главное фото и ещё до 5: листаются пальцем и тапом по краям */}
@@ -130,7 +143,7 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({ user, myGoals,
         )}
         <div className="absolute top-4 left-3 right-3 flex items-start justify-between gap-2">
           <div className="pointer-events-none">{isAvailableNow(user) ? <span className="inline-block px-3 py-1 rounded-full bg-zine-sage text-white text-sm2 font-bold">⚡ Могу сейчас</span> : user.isMatch ? <span className="inline-block px-3 py-1 rounded-full bg-zine-sage text-white text-sm2 font-bold">🤝 На связи</span> : user.likedMe ? <span className="inline-block px-3 py-1 rounded-full bg-zine-ink text-zine-paper text-sm2 font-bold">👋 Хочет пообщаться</span> : null}</div>
-          <button type="button" onClick={() => setPhotoOpen(true)} aria-label="Рассмотреть фото без подписей" className="w-11 h-11 shrink-0 rounded-full bg-black/40 text-white text-title">↗</button>
+          <button type="button" onClick={() => { telegramService.haptic('light'); setPhotoOpen(true); }} aria-label="Рассмотреть фото без подписей" className="w-11 h-11 shrink-0 rounded-full bg-black/40 text-white text-title">↗</button>
         </div>
         <div className="absolute inset-x-0 bottom-0 px-4 pt-16 pb-4 bg-gradient-to-t from-black/80 via-black/40 to-transparent text-white pointer-events-none">
           {liveStatus && <div className="mb-2.5"><LiveStatusText status={liveStatus} onPhoto /></div>}

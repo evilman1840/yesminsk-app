@@ -4,7 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 import { useBackButton } from '../hooks/useTelegram';
 import { NewsItem, serverUrl } from '../services/api';
 import { telegramService } from '../services/telegram';
-import { BottomSheet } from '../components/ui/BottomSheet';
+import { PhotoLightbox } from '../components/common/PhotoLightbox';
 import { SHELTERS_URL } from '../config/donate';
 
 /**
@@ -16,7 +16,7 @@ export const NewsScreen: React.FC<{ news: NewsItem[]; isLoading: boolean; onOpen
   onOpenDonate,
   onBack
 }) => {
-  const [openedPhoto, setOpenedPhoto] = useState<string | null>(null);
+  const [openedPhoto, setOpenedPhoto] = useState<{ photos: string[]; index: number } | null>(null);
   useBackButton(onBack); // в Telegram — нативная «Назад», своя стрелка только в браузере
 
   return (
@@ -68,7 +68,7 @@ export const NewsScreen: React.FC<{ news: NewsItem[]; isLoading: boolean; onOpen
               {item.photos.length > 0 && (
                 <div className={`grid gap-0.5 ${item.photos.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
                   {item.photos.map((photo, i) => (
-                    <button key={photo} onClick={() => setOpenedPhoto(serverUrl(photo))} className="cursor-zoom-in">
+                    <button key={photo} onClick={() => { telegramService.haptic('light'); setOpenedPhoto({ photos: item.photos.map(serverUrl), index: i }); }} className="cursor-zoom-in">
                       <img
                         src={serverUrl(photo)}
                         alt={`Фото ${i + 1}`}
@@ -90,9 +90,12 @@ export const NewsScreen: React.FC<{ news: NewsItem[]; isLoading: boolean; onOpen
 
       {/* Фото крупно */}
       {openedPhoto && (
-        <BottomSheet title="Фото" onClose={() => setOpenedPhoto(null)}>
-          <img src={openedPhoto} alt="Фото" className="w-full rounded-zine-sm" />
-        </BottomSheet>
+        <PhotoLightbox
+          photos={openedPhoto.photos}
+          index={openedPhoto.index}
+          alt="Фото"
+          onClose={() => setOpenedPhoto(null)}
+        />
       )}
     </div>
   );
