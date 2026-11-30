@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Check, ChevronRight, EyeOff, Heart, Loader2, MapPin, RefreshCw, RotateCcw, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppEvent, DemandPreviewData, eventCategoryOf, ForYouItem, PayTo } from '../../types';
@@ -322,6 +323,65 @@ function formatForYouReason(reason: string, fallbackEmoji: string): string {
   return /^[\p{L}\p{N}]/u.test(trimmed) ? `${fallbackEmoji} ${trimmed}` : trimmed;
 }
 
+const AutoRevealTitle: React.FC<{ text: string }> = ({ text }) => {
+  const reducedMotion = useReducedMotion();
+  const boxRef = useRef<HTMLSpanElement>(null);
+  const innerRef = useRef<HTMLSpanElement>(null);
+  const [overflowY, setOverflowY] = useState(0);
+
+  useEffect(() => {
+    const box = boxRef.current;
+    const inner = innerRef.current;
+    if (!box || !inner || reducedMotion) {
+      setOverflowY(0);
+      return;
+    }
+    const measure = () => {
+      const diff = Math.ceil(inner.scrollHeight - box.clientHeight);
+      setOverflowY(diff > 3 ? diff : 0);
+    };
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    ro?.observe(box);
+    return () => ro?.disconnect();
+  }, [text, reducedMotion]);
+
+  if (reducedMotion) {
+    return <h3 className="font-serif font-bold text-[17px] text-zine-ink leading-[1.32] line-clamp-2">{text}</h3>;
+  }
+
+  return (
+    <h3 className="font-serif font-bold text-[17px] text-zine-ink leading-[1.32]">
+      <span
+        ref={boxRef}
+        className="block overflow-hidden"
+        style={{ maxHeight: 'calc(17px * 1.32 * 2 + 2px)' }}
+      >
+        {overflowY > 0 ? (
+          <motion.span
+            ref={innerRef}
+            className="block will-change-transform"
+            animate={{ y: [0, 0, -overflowY, -overflowY, 0] }}
+            transition={{
+              duration: Math.max(6.4, 4.4 + overflowY / 18),
+              times: [0, 0.34, 0.56, 0.88, 1],
+              ease: 'easeInOut',
+              repeat: Infinity,
+              repeatDelay: 0.4
+            }}
+          >
+            {text}
+          </motion.span>
+        ) : (
+          <span ref={innerRef} className="block">
+            {text}
+          </span>
+        )}
+      </span>
+    </h3>
+  );
+};
+
 const ForYouSwipeCard: React.FC<{
   item: ForYouItem;
   onOpen: () => void;
@@ -445,7 +505,7 @@ const ForYouSwipeCard: React.FC<{
           {formatForYouReason(reason, cat.emoji)}
         </span>
 
-        <h3 className="font-serif font-bold text-[17px] text-zine-ink leading-snug line-clamp-2">{event.title}</h3>
+        <AutoRevealTitle text={event.title} />
 
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-cap">
           <span className="font-semibold text-zine-terracotta">{formatEventDate(event.dateTime)}</span>
@@ -459,7 +519,7 @@ const ForYouSwipeCard: React.FC<{
         </p>
 
         {/* Нижняя панель действий: заметные кнопки для тех, кто не свайпает, и переход к встрече */}
-        <div data-no-swipe className="pt-2.5 mt-0.5 border-t border-zine-border/70 flex items-center gap-2">
+        <div data-no-swipe className="pt-2.5 mt-0.5 border-t border-zine-border/70 flex items-center gap-1.5">
           <button
             type="button"
             aria-label="Скрыть встречу из подборки"
@@ -467,7 +527,7 @@ const ForYouSwipeCard: React.FC<{
               e.stopPropagation();
               triggerExit('left');
             }}
-            className="min-h-[44px] px-3.5 rounded-full bg-zine-card border border-zine-border text-xs font-bold text-zine-inkMuted inline-flex items-center gap-1.5 active:scale-[0.97] transition-transform cursor-pointer"
+            className="min-h-[44px] px-3 shrink-0 rounded-full bg-zine-card border border-zine-border text-xs font-bold text-zine-inkMuted inline-flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition-transform cursor-pointer"
           >
             <EyeOff size={15} />
             <span>Скрыть</span>
@@ -479,7 +539,7 @@ const ForYouSwipeCard: React.FC<{
               e.stopPropagation();
               triggerExit('right');
             }}
-            className="min-h-[44px] px-3.5 rounded-full bg-zine-terracotta/12 border border-zine-terracotta/35 text-xs font-bold text-zine-terracotta inline-flex items-center gap-1.5 active:scale-[0.97] transition-transform cursor-pointer"
+            className="min-h-[44px] px-3 shrink-0 rounded-full bg-zine-terracotta/12 border border-zine-terracotta/35 text-xs font-bold text-zine-terracotta inline-flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition-transform cursor-pointer"
           >
             <Heart size={15} />
             <span>В лайки</span>
@@ -490,7 +550,7 @@ const ForYouSwipeCard: React.FC<{
               e.stopPropagation();
               onOpen();
             }}
-            className="ml-auto min-h-[44px] px-1 text-xs font-bold text-zine-inkMuted inline-flex items-center gap-0.5 active:opacity-75 cursor-pointer"
+            className="ml-auto min-h-[44px] px-0.5 shrink-0 text-xs font-bold text-zine-inkMuted inline-flex items-center gap-0.5 whitespace-nowrap active:opacity-75 cursor-pointer"
           >
             <span>Подробнее</span>
             <ChevronRight size={15} />
