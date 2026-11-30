@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronRight, Loader2, MapPin, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
-import { AppEvent, DemandPreviewData, eventCategoryOf, ForYouItem } from '../../types';
+import { AppEvent, DemandPreviewData, eventCategoryOf, ForYouItem, PayTo } from '../../types';
 import { api } from '../../services/api';
 import { telegramService } from '../../services/telegram';
 import { BottomSheet } from '../ui/BottomSheet';
@@ -9,13 +9,16 @@ import { priceLabel } from '../../texts/meetups';
 import { formatEventDate } from '../../screens/MapScreen';
 
 /**
- * 1. DemandMapBox — блок «Умный сбор от бота + Карта спроса» в форме создания коммерческой сходки (payTo = 'host', фикс цена).
- * 2. HostSmartStatsCard — блок статуса Умного сбора и 1-клик подключения на карточке самого организатора.
- * 3. ForYouSheet — персональная шторка «🎯 Подобрано под твои интересы» для участников (с анти-дублем уведомлений бота).
+ * 1. DemandMapBox - блок «Карта спроса + Умный сбор от бота» в форме создания любой новой сходки (первые 2 раза бесплатно по умолчанию).
+ * 2. HostSmartStatsCard - блок статуса Умного сбора и 1-клик подключения на карточке самого организатора.
+ * 3. ForYouSheet - персональная шторка «🎯 Подобрано под твои интересы» для участников (с анти-дублем уведомлений бота).
  */
 
 export const DemandMapBox: React.FC<{
   category: string;
+  isPaid: boolean;
+  payTo: PayTo;
+  donation: boolean;
   price: string;
   dateTime: string;
   mode: 'smart' | 'basic';
@@ -23,18 +26,32 @@ export const DemandMapBox: React.FC<{
   onChangeMode: (m: 'smart' | 'basic') => void;
   onChangeScope: (s: 'city' | 'area') => void;
   onPickArea?: (area: string) => void;
-}> = ({ category, price, dateTime, mode, scope, onChangeMode, onChangeScope, onPickArea }) => {
+}> = ({ category, isPaid, payTo, donation, price, dateTime, mode, scope, onChangeMode, onChangeScope, onPickArea }) => {
   const [data, setData] = useState<DemandPreviewData | null>(null);
   const [loading, setLoading] = useState(true);
+  const userTouchedMode = useRef(false);
+  const isCommercialFixed = Boolean(isPaid && payTo === 'host' && !donation);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     const timer = window.setTimeout(() => {
       api
-        .getDemandPreview({ category, price, isPaid: true, donation: false, dateTime })
+        .getDemandPreview({
+          category,
+          price: isPaid ? price : undefined,
+          isPaid,
+          donation: isPaid && payTo === 'host' && donation,
+          dateTime
+        })
         .then((res) => {
-          if (active) setData(res);
+          if (!active) return;
+          setData(res);
+          // Когда 2 бесплатные пробы уже израсходованы, на обычной дружеской сходке по умолчанию ставим бесплатное размещение,
+          // чтобы запрос Мише уходил только если автор сам нажал «Запросить Умный сбор»
+          if (res.freeTrialsLeft === 0 && !isCommercialFixed && !userTouchedMode.current && mode === 'smart') {
+            onChangeMode('basic');
+          }
         })
         .catch(() => {})
         .finally(() => {
@@ -45,20 +62,22 @@ export const DemandMapBox: React.FC<{
       active = false;
       window.clearTimeout(timer);
     };
-  }, [category, price, dateTime]);
+  }, [category, isPaid, payTo, donation, price, dateTime, isCommercialFixed]);
 
   const trialsLeft = data?.freeTrialsLeft ?? 2;
 
   return (
-    <div className="mt-3 p-4 rounded-zine border-2 border-dashed border-zine-mustard/75 bg-zine-mustard/10 space-y-3">
+    <div className="p-4 rounded-zine border-2 border-dashed border-zine-mustard/75 bg-zine-mustard/10 space-y-3">
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="text-body font-bold text-zine-ink flex items-center gap-1.5">
             <span aria-hidden>🎯</span>
-            <span>Карта спроса по Минску</span>
+            <span>Карта спроса и Умный сбор</span>
           </p>
           <p className="mt-0.5 text-cap text-zine-inkMuted">
-            Считаем только живых людей в ГУЛЯЙ за последние 7-14 дней, которым подходят твоя тема и цена
+            {isPaid
+              ? 'Живые люди в ГУЛЯЙ за последние 7-14 дней, которым подходят твоя тема и цена'
+              : 'Живые люди в ГУЛЯЙ за последние 7-14 дней, которым интересна твоя тема'}
           </p>
         </div>
       </div>
@@ -114,6 +133,7 @@ export const DemandMapBox: React.FC<{
         <button
           type="button"
           onClick={() => {
+            userTouchedMode.current = true;
             telegramService.haptic('selection');
             onChangeMode('smart');
           }}
@@ -129,8 +149,8 @@ export const DemandMapBox: React.FC<{
           </span>
           <span className="block mt-1 text-cap text-zine-inkMuted">
             {trialsLeft > 0
-              ? 'Бережно добавим твою встречу в персональные подборки активным ребятам по интересам и в раздел «Для тебя».'
-              : 'Две пробные встречи уже использованы. Сходка сразу появится в ленте и на Карте, а запрос на Умный сбор уйдёт на подключение.'}
+              ? 'Подберём активных ребят по Минску под твою тему и бережно добавим встречу в их подборки и раздел «Для тебя».'
+              : 'Две бесплатные пробы уже использованы. Сходка сразу появится в приложении, а запрос подключить Умный сбор уйдёт Мише.'}
           </span>
         </button>
 
@@ -162,6 +182,7 @@ export const DemandMapBox: React.FC<{
         <button
           type="button"
           onClick={() => {
+            userTouchedMode.current = true;
             telegramService.haptic('selection');
             onChangeMode('basic');
           }}
@@ -170,11 +191,15 @@ export const DemandMapBox: React.FC<{
           }`}
         >
           <span className="flex items-center justify-between gap-2">
-            <span className="text-sm2 font-bold text-zine-ink">Бесплатно в ленте и на Карте (0 р.)</span>
+            <span className="text-sm2 font-bold text-zine-ink">
+              {isCommercialFixed ? 'Бесплатно в ленте и на Карте (0 р.)' : 'Обычный сбор по району (0 р.)'}
+            </span>
             {mode === 'basic' && <Check size={18} strokeWidth={3} className="shrink-0 text-zine-ink" />}
           </span>
           <span className="block mt-0.5 text-cap text-zine-inkMuted">
-            Карточка, запись, чат участников и прямая ссылка для соцсетей без рассылки приглашений по базе
+            {isCommercialFixed
+              ? 'Карточка, запись, чат участников и прямая ссылка без рассылки приглашений по базе'
+              : 'Карточка в ленте и на Карте + обычные приглашения соседям рядом (не тратит пробный Умный сбор)'}
           </span>
         </button>
       </div>
@@ -189,15 +214,20 @@ export const HostSmartStatsCard: React.FC<{
   const [demand, setDemand] = useState<DemandPreviewData | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const isCommercialFixed = Boolean(event.isPaid && event.payTo === 'host' && !event.donation);
   const isUpcoming = new Date(event.dateTime).getTime() > Date.now();
   const sg = event.smartGather;
 
   useEffect(() => {
-    if (!isCommercialFixed || !isUpcoming || (sg?.mode === 'smart' && sg.approved)) return;
+    if (!isUpcoming || (sg?.mode === 'smart' && sg.approved)) return;
     let active = true;
     api
-      .getDemandPreview({ category: event.category, price: event.price, isPaid: true, donation: false, dateTime: event.dateTime })
+      .getDemandPreview({
+        category: event.category,
+        price: event.isPaid ? event.price : undefined,
+        isPaid: Boolean(event.isPaid),
+        donation: Boolean(event.donation),
+        dateTime: event.dateTime
+      })
       .then((d) => {
         if (active) setDemand(d);
       })
@@ -205,9 +235,7 @@ export const HostSmartStatsCard: React.FC<{
     return () => {
       active = false;
     };
-  }, [isCommercialFixed, isUpcoming, event.category, event.price, event.dateTime, sg?.mode, sg?.approved]);
-
-  if (!isCommercialFixed) return null;
+  }, [isUpcoming, event.category, event.isPaid, event.price, event.donation, event.dateTime, sg?.mode, sg?.approved]);
 
   if (sg?.mode === 'smart' && sg.approved) {
     return (
@@ -219,7 +247,7 @@ export const HostSmartStatsCard: React.FC<{
         <p className="mt-1 text-sm2 text-zine-inkMuted">
           {sg.matchedCount
             ? `Подобрано активных минчан: ${sg.matchedCount} · уже доставлено в подборках и приложении: ${sg.deliveredCount || 0}`
-            : 'Подбираем активных ребят по Минску под твою тему и бюджет - сводка обновится через несколько минут.'}
+            : 'Подбираем активных ребят по Минску под твою тему - сводка обновится через несколько минут.'}
         </p>
       </div>
     );
@@ -229,11 +257,11 @@ export const HostSmartStatsCard: React.FC<{
 
   return (
     <div className="mt-4 p-4 rounded-zine border-2 border-dashed border-zine-mustard/75 bg-zine-mustard/10">
-      <p className="text-body font-bold text-zine-ink">🎯 Хочешь позвать больше людей по интересам?</p>
+      <p className="text-body font-bold text-zine-ink">🎯 Позвать людей через Умный сбор?</p>
       <p className="mt-1 text-sm2 text-zine-inkMuted">
         {demand && demand.total > 0
-          ? `Сейчас в ГУЛЯЙ активны ${demand.total} чел., которым подходят твоя тема и бюджет. Добавим встречу в их персональные подборки и в раздел «Для тебя».`
-          : 'Добавим твою встречу в персональные подборки активным ребятам по всему Минску, которым близка эта тема.'}
+          ? `Сейчас в ГУЛЯЙ активны ${demand.total} чел., которым близка твоя тема. Бережно добавим встречу в их персональные подборки и в раздел «Для тебя».`
+          : 'Бережно добавим твою встречу в персональные подборки активным ребятам по всему Минску, которым близка эта тема.'}
       </p>
       {sg?.requested ? (
         <p className="mt-3 p-3 rounded-zine-sm bg-zine-cardElevated text-sm2 font-semibold text-zine-ink">

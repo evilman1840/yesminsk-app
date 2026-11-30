@@ -632,6 +632,8 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     setWishGroupId(null);
     setInvite([]);
     setBuddy(null);
+    setSmartGatherMode('smart');
+    setSmartGatherScope('city');
     // Шаблоны не загрузились — сразу обычная форма
     setFormStep(templates && templates.length ? 'pick' : 'form');
     telegramService.haptic('selection');
@@ -737,6 +739,8 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     setWishGroupId(null);
     setInvite([]);
     setBuddy(null);
+    setSmartGatherMode('smart');
+    setSmartGatherScope('city');
     const d = new Date(ev.dateTime);
     if (Number.isNaN(d.getTime())) {
       setDateTime(toLocalInput(quickTimes().find((q) => q.id === 'tomorrowEvening')!.date));
@@ -984,9 +988,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
         payTo: isPaid ? payTo : undefined,
         donation: isPaid && payTo === 'host' ? donation : undefined,
         payFor: isPaid && payTo === 'host' ? payFor.trim() : undefined,
-        ...(!editingEventId && isPaid && payTo === 'host' && !donation
-          ? { smartGatherMode, smartGatherScope }
-          : {}),
+        ...(!editingEventId ? { smartGatherMode, smartGatherScope } : {}),
         // «Делим аренду» без суммы — просто не указываем
         ...(template?.fields.length ? { extras: Object.fromEntries(Object.entries(extras).filter(([, v]) => v && v !== 'split')) } : {})
       };
@@ -1950,30 +1952,34 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                   <p className="mt-1.5 text-cap text-zine-inkMuted">
                     {payTo === 'venue' ? M.priceVenueHint : donation ? M.priceDonationHint : M.priceHostHint}
                   </p>
-                  {!editingEventId && payTo === 'host' && !donation && (
-                    <DemandMapBox
-                      category={category}
-                      price={price}
-                      dateTime={dateTime}
-                      mode={smartGatherMode}
-                      scope={smartGatherScope}
-                      onChangeMode={setSmartGatherMode}
-                      onChangeScope={setSmartGatherScope}
-                      onPickArea={(areaName) => {
-                        if (locationName.trim()) return;
-                        const found = AREA_CHOICES.find((a) => a.name === areaName);
-                        if (found) {
-                          setLocationName(found.name);
-                          setCustomCoords(found.coords);
-                          setPlaceLabel(M.areaOnlyLabel);
-                          setPlaceNotFound(false);
-                        }
-                      }}
-                    />
-                  )}
                 </>
               )}
             </Field>
+
+            {!editingEventId && (
+              <DemandMapBox
+                category={category}
+                isPaid={isPaid}
+                payTo={payTo}
+                donation={donation}
+                price={price}
+                dateTime={dateTime}
+                mode={smartGatherMode}
+                scope={smartGatherScope}
+                onChangeMode={setSmartGatherMode}
+                onChangeScope={setSmartGatherScope}
+                onPickArea={(areaName) => {
+                  if (locationName.trim()) return;
+                  const found = AREA_CHOICES.find((a) => a.name === areaName);
+                  if (found) {
+                    setLocationName(found.name);
+                    setCustomCoords(found.coords);
+                    setPlaceLabel(M.areaOnlyLabel);
+                    setPlaceNotFound(false);
+                  }
+                }}
+              />
+            )}
 
             <Field label="Для кого?">
               <div className="flex flex-wrap gap-2">
