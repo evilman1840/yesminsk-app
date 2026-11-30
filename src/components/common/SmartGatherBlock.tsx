@@ -5,7 +5,7 @@ import { AppEvent, DemandPreviewData, eventCategoryOf, ForYouItem, PayTo } from 
 import { api } from '../../services/api';
 import { telegramService } from '../../services/telegram';
 import { BottomSheet } from '../ui/BottomSheet';
-import { priceLabel } from '../../texts/meetups';
+import { priceShort } from '../../texts/meetups';
 import { formatEventDate } from '../../screens/MapScreen';
 import { EVENT_UPDATED } from '../../context/eventUpdates';
 import { forgetNotInterestedEvent, markNotInterestedEvent } from '../../screens/EventsScreen';
@@ -307,6 +307,21 @@ export const HostSmartStatsCard: React.FC<{
 
 const SWIPE_THRESHOLD = 76;
 
+function compactPriceLabel(ev: AppEvent): string {
+  if (!ev.isPaid && ev.external?.priceNote && !ev.external.claimed) return '💬 Условия в посте';
+  if (!ev.isPaid) return '💚 Бесплатно';
+  const short = priceShort(ev);
+  const text = short.charAt(0).toUpperCase() + short.slice(1);
+  return `${ev.payTo !== 'host' ? '🎟 ' : '🙋 '}${text}`;
+}
+
+function formatForYouReason(reason: string, fallbackEmoji: string): string {
+  const trimmed = reason.trim();
+  if (!trimmed) return fallbackEmoji;
+  // Если причина уже начинается с эмодзи/иконки, не дублируем эмодзи категории рядом
+  return /^[\p{L}\p{N}]/u.test(trimmed) ? `${fallbackEmoji} ${trimmed}` : trimmed;
+}
+
 const ForYouSwipeCard: React.FC<{
   item: ForYouItem;
   onOpen: () => void;
@@ -424,50 +439,61 @@ const ForYouSwipeCard: React.FC<{
           transform: `translate3d(${dx}px, 0, 0) rotate(${dx / 32}deg)`,
           transition: animated ? 'transform 0.22s ease-out' : 'none'
         }}
-        className="relative w-full p-3.5 rounded-zine bg-zine-cardElevated border border-zine-border text-left flex items-start gap-3 touch-pan-y select-none cursor-pointer"
+        className="relative w-full p-4 rounded-zine bg-zine-cardElevated border border-zine-border text-left flex flex-col gap-2 touch-pan-y select-none cursor-pointer"
       >
-        <span className="w-12 h-12 shrink-0 rounded-zine-sm bg-zine-card flex items-center justify-center text-[25px] leading-none" aria-hidden>
-          {cat.emoji}
+        <span className="self-start max-w-full px-2.5 py-1 rounded-full bg-zine-mustard/20 text-zine-mustardInk text-[12px] font-bold leading-snug">
+          {formatForYouReason(reason, cat.emoji)}
         </span>
 
-        <span className="min-w-0 flex-1">
-          <span className="inline-block px-2 py-0.5 rounded-full bg-zine-mustard/20 text-zine-mustardInk text-[12px] font-bold">
-            {reason}
-          </span>
-          <span className="mt-1 block font-serif font-bold text-body text-zine-ink leading-snug line-clamp-2">{event.title}</span>
-          <span className="mt-0.5 block text-cap font-semibold text-zine-terracotta">{formatEventDate(event.dateTime)}</span>
-          <span className="mt-0.5 flex items-center gap-1 text-cap text-zine-inkMuted">
-            <MapPin size={13} className="shrink-0" />
-            <span className="truncate">{event.locationName}</span>
-            <span className="shrink-0">· {priceLabel(event)}</span>
-          </span>
-        </span>
+        <h3 className="font-serif font-bold text-[17px] text-zine-ink leading-snug line-clamp-2">{event.title}</h3>
 
-        {/* Видимые кнопки действий, чтобы сразу было понятно и без свайпов */}
-        <div data-no-swipe className="shrink-0 flex flex-col items-center gap-1.5 ml-0.5">
-          <button
-            type="button"
-            aria-label="Сохранить встречу в лайки"
-            title="В лайки"
-            onClick={(e) => {
-              e.stopPropagation();
-              triggerExit('right');
-            }}
-            className="w-11 h-11 rounded-full bg-zine-terracotta/10 border border-zine-terracotta/30 text-zine-terracotta flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
-          >
-            <Heart size={18} />
-          </button>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-cap">
+          <span className="font-semibold text-zine-terracotta">{formatEventDate(event.dateTime)}</span>
+          <span aria-hidden className="text-zine-border">·</span>
+          <span className="font-semibold text-zine-inkMuted">{compactPriceLabel(event)}</span>
+        </div>
+
+        <p className="flex items-start gap-1.5 text-sm2 text-zine-inkMuted leading-snug">
+          <MapPin size={15} className="shrink-0 mt-0.5" />
+          <span className="min-w-0 line-clamp-2">{event.locationName}</span>
+        </p>
+
+        {/* Нижняя панель действий: заметные кнопки для тех, кто не свайпает, и переход к встрече */}
+        <div data-no-swipe className="pt-2.5 mt-0.5 border-t border-zine-border/70 flex items-center gap-2">
           <button
             type="button"
             aria-label="Скрыть встречу из подборки"
-            title="Скрыть"
             onClick={(e) => {
               e.stopPropagation();
               triggerExit('left');
             }}
-            className="w-11 h-11 rounded-full bg-zine-card border border-zine-border text-zine-inkMuted flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
+            className="min-h-[44px] px-3.5 rounded-full bg-zine-card border border-zine-border text-xs font-bold text-zine-inkMuted inline-flex items-center gap-1.5 active:scale-[0.97] transition-transform cursor-pointer"
           >
-            <EyeOff size={17} />
+            <EyeOff size={15} />
+            <span>Скрыть</span>
+          </button>
+          <button
+            type="button"
+            aria-label="Сохранить встречу в лайки"
+            onClick={(e) => {
+              e.stopPropagation();
+              triggerExit('right');
+            }}
+            className="min-h-[44px] px-3.5 rounded-full bg-zine-terracotta/12 border border-zine-terracotta/35 text-xs font-bold text-zine-terracotta inline-flex items-center gap-1.5 active:scale-[0.97] transition-transform cursor-pointer"
+          >
+            <Heart size={15} />
+            <span>В лайки</span>
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpen();
+            }}
+            className="ml-auto min-h-[44px] px-1 text-xs font-bold text-zine-inkMuted inline-flex items-center gap-0.5 active:opacity-75 cursor-pointer"
+          >
+            <span>Подробнее</span>
+            <ChevronRight size={15} />
           </button>
         </div>
       </div>

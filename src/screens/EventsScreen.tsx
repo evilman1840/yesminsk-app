@@ -2479,10 +2479,9 @@ export const EventReel: React.FC<{
           <MapPin size={16} className="shrink-0" />
           <span className="truncate">{ev.locationName}</span>
         </p>
-        {/* Организатор — одной строкой: «Собирает Назар · проведена 1 сходка 🌱». Кто ещё идёт — лицами на обложке.
-            «Стесняешься?» — в подробностях сходки */}
-        <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm2 text-zine-inkMuted">
-          <span className="min-w-0">
+        {/* Организатор — одной строкой: «Собирает Даша · 5 сходок · 😍 2 🔥». Кто ещё идёт — лицами на обложке */}
+        <div className="mt-1 flex items-center gap-1.5 text-sm2 text-zine-inkMuted">
+          <span className="min-w-0 truncate">
             <span className="font-semibold text-zine-ink">
               {unclaimedExt
                 ? M.externalSource(ev.external?.authorHandle, ev.external?.authorName)
@@ -2490,11 +2489,11 @@ export const EventReel: React.FC<{
                   ? M.hostMine
                   : M.hostLine(ev.creator?.name || '')}
             </span>
-            {!unclaimedExt && ev.host && ev.host.held > 0 && ` · ${M.hostedCount(ev.host.held)}`}
+            {!unclaimedExt && ev.host && ev.host.held > 0 && ` · ${M.hostedShort(ev.host.held)}`}
             {!unclaimedExt && ev.host?.excellent ? ` · 😍 ${ev.host.excellent}` : ''}
           </span>
-          {!unclaimedExt && ev.host && <HostBadges host={ev.host} />}
-        </p>
+          {!unclaimedExt && ev.host && <HostBadges host={ev.host} compact />}
+        </div>
       </div>
 
       {/* Кнопки под большим пальцем: у находок из Threads — «Позвать» и «Скрыть» уже в верхней плашке, а здесь «🙋 Пойти за компанию» и «@ В Threads ↗» */}

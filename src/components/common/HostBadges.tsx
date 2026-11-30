@@ -16,7 +16,12 @@ const stop = (e: React.SyntheticEvent) => e.stopPropagation();
  * Значки организатора рядом с именем: «🌱 Организатор» (дальше её сменяет «🔥 Активный организатор») и «🍩 Кормит ГУЛЯЙ-Печку».
  * Нажатие на любой — шторка с объяснением, что они значат и как такой получить
  */
-export const HostBadges: React.FC<{ host?: Partial<HostInfo> | null; className?: string; hostsLink?: boolean }> = ({ host, className = '', hostsLink = true }) => {
+export const HostBadges: React.FC<{ host?: Partial<HostInfo> | null; className?: string; hostsLink?: boolean; compact?: boolean }> = ({
+  host,
+  className = '',
+  hostsLink = true,
+  compact = false
+}) => {
   const [isOpen, setIsOpen] = useState(false);
   const [isDonateOpen, setIsDonateOpen] = useState(false);
   // «Организаторы месяца» — строка в шторке значков (кроме самого списка организаторов); пусто — строки нет
@@ -38,7 +43,11 @@ export const HostBadges: React.FC<{ host?: Partial<HostInfo> | null; className?:
           telegramService.haptic('selection');
           setIsOpen(true);
         }}
-        className={`shrink-0 min-h-11 px-3 rounded-full bg-zine-card border border-zine-border text-sm2 leading-none flex items-center gap-1 cursor-pointer active:scale-95 transition-transform ${className}`}
+        className={`${
+          compact
+            ? "relative shrink-0 h-7 px-2 rounded-full bg-zine-card border border-zine-border text-xs leading-none inline-flex items-center gap-1 cursor-pointer active:scale-95 transition-transform before:content-[''] before:absolute before:-inset-2"
+            : 'shrink-0 min-h-11 px-3 rounded-full bg-zine-card border border-zine-border text-sm2 leading-none flex items-center gap-1 cursor-pointer active:scale-95 transition-transform'
+        } ${className}`}
       >
         {starter && <span aria-hidden>🌱</span>}
         {host.active && <span aria-hidden>🔥</span>}

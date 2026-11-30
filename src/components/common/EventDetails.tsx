@@ -376,7 +376,7 @@ export const EventDetails: React.FC<{
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-1.5 min-w-0">
                 <span className="min-w-0 text-body font-bold text-zine-ink truncate">{isCreator ? 'Ты' : event.creator?.name}</span>
-                <HostBadges host={event.host} />
+                <HostBadges host={event.host} compact />
               </span>
               <span className="block text-sm2 text-zine-inkMuted">
                 {event.host?.held ? `организатор · ${MEETUP_TEXTS.hostedShort(event.host.held)}` : 'собирает сходку'}
