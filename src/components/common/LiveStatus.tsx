@@ -113,7 +113,7 @@ export function LiveStatusEditor({ status, visible = true, onClose, onSave, onOp
   status?: LiveStatus | null;
   visible?: boolean;
   onClose: () => void;
-  onSave: (want: string, offer: string, hours: number) => Promise<void>;
+  onSave: (want: string, offer: string, hours: number) => Promise<{ pendingReview?: true }>;
   onOpenActivity?: () => void;
   activityUnread?: number;
 }) {
@@ -138,8 +138,9 @@ export function LiveStatusEditor({ status, visible = true, onClose, onSave, onOp
     setSaving(true);
     setFailure(null);
     try {
-      await onSave(want, offer, duration);
-      if (duration) toast.success('Статус обновлён', { style: toastStyle });
+      const { pendingReview } = await onSave(want, offer, duration);
+      if (pendingReview) toast('Статус скрыт до проверки', { style: toastStyle });
+      else if (duration) toast.success('Статус обновлён', { style: toastStyle });
       else toast.success('Статус снят', { style: toastStyle });
       telegramService.haptic('success');
       closeButton.current?.click();

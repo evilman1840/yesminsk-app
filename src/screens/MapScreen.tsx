@@ -53,7 +53,7 @@ export interface MapScreenProps {
   peopleFilters: PeopleFilters; // общие с «Людьми», живут в App и уходят на сервер
   onChangePeopleFilters: (f: PeopleFilters) => void;
   peopleTotal?: number | null; // сколько подходит под фильтры на сервере
-  onSaveLiveStatus: (want: string, offer: string, hours: number) => Promise<void>;
+  onSaveLiveStatus: (want: string, offer: string, hours: number) => Promise<{ pendingReview?: true }>;
   showLiveStatusAnnouncement?: boolean;
   onOpenNews: () => void;
   activityUnread: number;

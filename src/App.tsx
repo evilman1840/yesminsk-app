@@ -1551,8 +1551,9 @@ export const App: React.FC = () => {
   };
 
   const handleSaveLiveStatusGlobal = async (want: string, offer: string, hours: number) => {
-    const { liveStatus } = await api.setLiveStatus(want, offer, hours);
+    const { liveStatus, pendingReview } = await api.setLiveStatus(want, offer, hours);
     setCurrentUser((prev) => ({ ...prev, liveStatus }));
+    return { pendingReview };
   };
 
   const handleToggleProfileVisibility = async (nextVisible: boolean) => {
@@ -1909,10 +1910,7 @@ export const App: React.FC = () => {
                   const r = await api.setShownLocation(c);
                   setCurrentUser(prev => ({ ...prev, shownCoordinates: r.shownCoordinates, locationManual: r.locationManual }));
                 }}
-                onSaveLiveStatus={async (want, offer, hours) => {
-                  const { liveStatus } = await api.setLiveStatus(want, offer, hours);
-                  setCurrentUser(prev => ({ ...prev, liveStatus }));
-                }}
+                onSaveLiveStatus={handleSaveLiveStatusGlobal}
                 showLiveStatusAnnouncement={isMeLoaded && currentUser.profileCompleted && currentUser.ageConfirmed &&
                   currentUser.legalVersion === LEGAL_VERSION && !invitePending && !inviteDeepLink &&
                   !sharedEvent && !matchPopupUser && !isActivityOpen && !isPollOpen && !isHomeTipOpen &&
@@ -2331,7 +2329,7 @@ export const App: React.FC = () => {
               questionnaireDone={questionnaireComplete(currentUser.questionnaire)}
               onClose={() => setIsAccountOpen(false)}
               onOpenStatusEditor={() => setIsGlobalStatusEditorOpen(true)}
-              onClearStatus={() => handleSaveLiveStatusGlobal('', '', 0)}
+              onClearStatus={async () => { await handleSaveLiveStatusGlobal('', '', 0); }}
               onEditProfile={() => {
                 setFocusQuestionnaire(false);
                 setFocusNearby(false);

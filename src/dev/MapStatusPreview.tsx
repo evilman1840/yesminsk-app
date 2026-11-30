@@ -171,6 +171,7 @@ export function MapStatusPreview() {
         setWant(hours ? nextWant.trim() : '');
         setOffer(hours ? nextOffer.trim() : '');
         setExpiresAt(hours ? Date.now() + hours * hourMs : 0);
+        return {};
       }}
     />}
     {(sheet === 'person' || sheet === 'profile') && <BottomSheet title={person.name} onClose={close}><div className="mp-form">

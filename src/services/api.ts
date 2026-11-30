@@ -428,7 +428,7 @@ class ApiService {
     return this.request('/users/vent', { method: 'POST', body: JSON.stringify({ hours }) });
   }
 
-  async setLiveStatus(want: string, offer: string, hours: number): Promise<{ liveStatus: LiveStatus | null }> {
+  async setLiveStatus(want: string, offer: string, hours: number): Promise<{ liveStatus: LiveStatus | null; pendingReview?: true }> {
     return this.request('/users/live-status', { method: 'POST', body: JSON.stringify({ want, offer, hours }) });
   }
 
