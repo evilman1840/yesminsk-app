@@ -117,6 +117,7 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [error, setError] = useState('');
   const [sendError, setSendError] = useState('');
+  const [openingHint, setOpeningHint] = useState('');
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [sendingPhrase, setSendingPhrase] = useState<string | null>(null);
@@ -243,18 +244,19 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
     }
   };
 
-  const sendText = async (raw: string, fromPhrase = false) => {
+  const sendText = async (raw: string, fromPhrase = false, confirmRepeatedOpening = false) => {
     const clean = raw.trim();
     if (!clean || sending) return;
     setSending(true);
     if (fromPhrase) setSendingPhrase(clean);
     setSendError('');
+    setOpeningHint('');
     const replyToId = fromPhrase ? undefined : replyingTo?.id;
     try {
       if (retrySend.current?.text !== clean || retrySend.current?.replyToId !== replyToId) {
         retrySend.current = { text: clean, replyToId, clientId: crypto.randomUUID() };
       }
-      const res = await api.sendDirectChatMessage(peerId, clean, retrySend.current.clientId, replyToId);
+      const res = await api.sendDirectChatMessage(peerId, clean, retrySend.current.clientId, replyToId, confirmRepeatedOpening);
       if (!mounted.current) return;
       retrySend.current = undefined;
       if (!fromPhrase) setText('');
@@ -281,6 +283,11 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
       bottom.current?.scrollIntoView({ block: 'end' });
     } catch (err: any) {
       if (!mounted.current) return;
+      if (err?.data?.code === 'REPEATED_CHAT_OPENING') {
+        telegramService.haptic('light');
+        setOpeningHint(err.message);
+        return;
+      }
       telegramService.haptic('error');
       setSendError(err?.message || 'Сообщение не ушло. Попробуй ещё раз');
       if (err?.status === 403) void refresh(true);
@@ -342,6 +349,19 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
                   {sendError}
                 </p>
               )}
+              {openingHint && (
+                <div className="mb-2 rounded-zine-sm bg-zine-mustard/10 px-3 pt-3 text-sm2 text-zine-ink">
+                  <p role="status">{openingHint}</p>
+                  <button
+                    type="button"
+                    onClick={() => void sendText(text, false, true)}
+                    disabled={sending || !text.trim()}
+                    className="min-h-11 font-semibold underline underline-offset-4 active:scale-[0.98] transition-transform disabled:opacity-40"
+                  >
+                    Отправить как есть
+                  </button>
+                </div>
+              )}
               {replyingTo && (
                 <div className="mb-2 flex items-center justify-between gap-2 rounded-r-zine-sm border-l-2 border-zine-terracotta bg-zine-card px-3 py-1.5">
                   <div className="min-w-0 flex-1">
@@ -366,7 +386,10 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
                   <textarea
                     ref={textareaRef}
                     value={text}
-                    onChange={(event) => setText(event.target.value)}
+                    onChange={(event) => {
+                      setText(event.target.value);
+                      setOpeningHint('');
+                    }}
                     placeholder="Напиши сообщение…"
                     aria-label="Сообщение"
                     maxLength={1000}

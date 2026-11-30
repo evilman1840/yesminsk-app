@@ -508,10 +508,10 @@ class ApiService {
     return this.request(`/chats/${peerId}${qs ? `?${qs}` : ''}`, {}, quiet);
   }
 
-  async sendDirectChatMessage(peerId: number, text: string, clientId: string, replyToId?: string): Promise<{ message: import('../types').DirectChatMessage | null }> {
+  async sendDirectChatMessage(peerId: number, text: string, clientId: string, replyToId?: string, confirmRepeatedOpening = false): Promise<{ message: import('../types').DirectChatMessage | null }> {
     return this.request(`/chats/${peerId}/messages`, {
       method: 'POST',
-      body: JSON.stringify({ text, clientId, ...(replyToId ? { replyToId } : {}) })
+      body: JSON.stringify({ text, clientId, replyToId, ...(confirmRepeatedOpening ? { confirmRepeatedOpening } : {}) })
     });
   }
 
