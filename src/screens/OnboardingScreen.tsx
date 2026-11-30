@@ -10,32 +10,26 @@ interface OnboardingScreenProps {
   onAgree: () => void;
 }
 
-// Что внутри — три вкладки приложения
+// Что внутри — главные акценты: люди и живые встречи
 const FEATURES = [
   {
-    emoji: '📍',
-    color: 'bg-zine-sage/15',
-    title: 'Места по настроению',
-    text: 'Куда сходить: соло, компанией или с детьми'
+    emoji: '👋',
+    color: 'bg-zine-mustard/15',
+    title: 'Люди рядом',
+    text: 'Найди человека по душе для тёплого общения по взаимной симпатии'
   },
   {
     emoji: '🗓',
     color: 'bg-zine-terracotta/10',
     title: 'Сходки',
-    text: 'Прогулки, кофе, настолки. Или собери свою'
-  },
-  {
-    emoji: '👋',
-    color: 'bg-zine-mustard/15',
-    title: 'Люди рядом',
-    text: 'Пишите, когда оба нажали «Пообщаться»'
+    text: 'Кофе, прогулки, настолки: прийти в одиночку и оказаться среди единомышленников'
   }
 ];
 
 // Правила — коротко, но обязательно
 const RULES = [
   { Icon: Cake, text: 'Только 18+. Заметили кого-то младше? Пожалуйтесь на анкету' },
-  { Icon: HeartHandshake, text: 'Только дружба: без флирта и свиданий' },
+  { Icon: HeartHandshake, text: 'Дружеское общение по умолчанию, а большее только по взаимному согласию' },
   { Icon: ShieldCheck, text: 'Метка на карте смещена на 500-800 м, где ты живёшь, никто не узнает' }
 ];
 
@@ -60,8 +54,8 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onAgree }) =
   <div className="flex flex-col h-full w-full bg-zine-paper overflow-y-auto px-6 pt-7">
     <Logo size="lg" withTagline />
 
-    <h1 className="mt-6 font-serif font-bold text-display text-zine-ink">Куда сходить в&nbsp;Минске и&nbsp;с&nbsp;кем</h1>
-    <p className="mt-2 text-lead text-zine-inkMuted">Места, сходки и люди рядом в одном приложении.</p>
+    <h1 className="mt-6 font-serif font-bold text-display text-zine-ink">Чтобы в&nbsp;Минске не&nbsp;было одиноко</h1>
+    <p className="mt-2 text-lead text-zine-inkMuted">Знакомься один на&nbsp;один или приходи на&nbsp;живые встречи.</p>
 
     <div className="mt-5 space-y-3">
       {FEATURES.map(({ emoji, color, title, text }) => (
@@ -74,6 +68,11 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onAgree }) =
         </div>
       ))}
     </div>
+
+    <p className="mt-3.5 flex gap-2 items-start text-sm2 text-zine-inkMuted">
+      <span className="shrink-0 leading-5" aria-hidden="true">📍</span>
+      <span>Плюс подборка мест по настроению, чтобы не гадать, куда пойти</span>
+    </p>
 
     <div className="mt-5 p-4 rounded-zine bg-zine-card space-y-2.5">
       {RULES.map(({ Icon, text }) => (
