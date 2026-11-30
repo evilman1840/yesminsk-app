@@ -4,6 +4,7 @@ import { NavDrawerSlot } from '../components/common/AppNavOverlays';
 import { SerialTvSlot } from '../serial/SerialBits';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
+import { toast } from 'sonner';
 import { MapPin, SlidersHorizontal, ChevronLeft, ChevronRight, Loader2, X, HelpCircle } from 'lucide-react';
 import { AppEvent, DirectChatsSummary, DirectChatThreadSummary, JoinOptions, MeetupStats, WishSummaryItem, UserProfile, ActivityGoal, goalsOf, commonGoalIds, GOES_WITH, isVentingNow, GoalFilter, matchesGoalFilter, isAvailableNow, formatTime } from '../types';
 import { telegramService } from '../services/telegram';
@@ -48,6 +49,7 @@ export interface FeedScreenProps {
   onDuel?: (user: UserProfile) => void;                    // «🎲 Сыграть»: позвать в игру
   directChats?: DirectChatsSummary;                        // непрочитанные и свежие сообщения для «На связи»
   onSkip?: (user: UserProfile) => void;                    // свайп влево: пропустить на 3 дня
+  onDeclineWave?: (user: UserProfile) => Promise<void>;
   onUnskip?: (user: UserProfile, index: number) => void;   // «Вернуть»
   onOpenWishKind?: (kind: string, sport?: string) => void; // нажали «Тоже хочет: …» — кто ещё хочет и «Собрать сходку»
   isTourist?: boolean;
@@ -95,6 +97,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   onDuel,
   directChats,
   onSkip,
+  onDeclineWave,
   onUnskip,
   isTourist = false,
   selectedGoal,
@@ -398,6 +401,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
               onDuel={onDuel ? () => onDuel(user) : undefined}
               chatThread={directChats?.threads[String(user.telegramId)]}
               onOpenWishKind={onOpenWishKind}
+              onDeclineWave={tab === 'likes' && onDeclineWave ? () => onDeclineWave(user) : undefined}
               onSkip={() => {
                 setJustSkipped({ user, index: users.findIndex((u) => u.telegramId === user.telegramId) });
                 onSkip ? onSkip(user) : onReact(user, 'dislike');
@@ -525,14 +529,15 @@ export const PersonReel: React.FC<{
   onOpen: () => void;
   onReact: (user: UserProfile, type: ReactionType) => Promise<unknown> | void;
   onSkip: () => void;
+  onDeclineWave?: () => Promise<void>;
   onUnmatch?: () => Promise<void>;
   onGoTogether?: () => void;
   onHello?: () => void;
   onDuel?: () => void;
   chatThread?: DirectChatThreadSummary;
   onOpenWishKind?: (kind: string, sport?: string) => void;
-}> = ({ user, tab, isFirst, myGoals, onOpen, onReact, onSkip, onUnmatch, onGoTogether, onHello, onDuel, chatThread, onOpenWishKind }) => {
-  const [busy, setBusy] = useState<ReactionType | 'unmatch' | null>(null);
+}> = ({ user, tab, isFirst, myGoals, onOpen, onReact, onSkip, onDeclineWave, onUnmatch, onGoTogether, onHello, onDuel, chatThread, onOpenWishKind }) => {
+  const [busy, setBusy] = useState<ReactionType | 'unmatch' | 'decline' | null>(null);
   const [isConfirmingHide, setIsConfirmingHide] = useState(false);
   const [isConfirmingUnmatch, setIsConfirmingUnmatch] = useState(false);
   const [chatRulesOpen, setChatRulesOpen] = useState(false);
@@ -627,6 +632,21 @@ export const PersonReel: React.FC<{
     }
   };
 
+  const declineWave = async () => {
+    if (busy || !onDeclineWave) return;
+    setBusy('decline');
+    try {
+      await onDeclineWave();
+      telegramService.haptic('success');
+      toast.success(FEED_TEXTS.waveDeclined);
+    } catch {
+      telegramService.haptic('error');
+      toast.error(FEED_TEXTS.waveDeclineFailed);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const confirmBox = (text: string, yes: React.ReactNode, onYes: () => void, no: string, onNo: () => void) => (
     <div className="p-3 rounded-zine-sm bg-zine-card">
       <p className="text-sm2 mb-2.5">{text}</p>
@@ -645,13 +665,13 @@ export const PersonReel: React.FC<{
     <SwipeReel
       animateCard
       className="flex flex-col"
-      rightLabel={canLike ? '👋 Привет' : undefined}
-      leftLabel={user.isMatch ? undefined : FEED_TEXTS.skipStamp}
+      rightLabel={canLike && !busy ? '👋 Привет' : undefined}
+      leftLabel={user.isMatch || busy ? undefined : onDeclineWave ? FEED_TEXTS.declineWave : tab === 'all' ? FEED_TEXTS.skipStamp : undefined}
       leftBehavior="remove"
       onSwipe={(dir) => {
         if (dir === 'right') react('like');
-        // Свайп влево — просто «пропустить»: человек вернётся через несколько дней. Скрыть навсегда — кнопкой 🙈
-        else onSkip();
+        else if (onDeclineWave) void declineWave();
+        else if (tab === 'all') onSkip();
       }}
     >
       {/* Фото: статусы сверху, компактный опыт Сходок снизу.

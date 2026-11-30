@@ -642,13 +642,15 @@ export const App: React.FC = () => {
   }, [events, isMeLoaded, currentUser.telegramId]);
 
   // «Хотят пообщаться» и «На связи». Если кто-то ответил 👋, пока нас не было, показываем окно
+  const inboxRequest = useRef(0);
   const fetchInbox = useCallback(async (showNewMatch = false) => {
+    const request = ++inboxRequest.current;
     try {
       const [data, summary] = await Promise.all([
         api.getInbox(),
         api.getDirectChatsSummary(true).catch(() => null)
       ]);
-      setLikedMe(data.likedMe || []);
+      if (request === inboxRequest.current) setLikedMe(data.likedMe || []);
       setMatches(data.matches || []);
       if (summary) {
         setDirectChatsSummary(summary);
@@ -1172,8 +1174,14 @@ export const App: React.FC = () => {
   const handleSkip = (user: UserProfile) => {
     const id = user.telegramId;
     setUsers(prev => prev.filter(u => u.telegramId !== id));
-    setLikedMe(prev => prev.filter(u => u.telegramId !== id));
     api.skipUser(id).catch(() => {});
+  };
+  const handleDeclineWave = async (user: UserProfile) => {
+    const id = user.telegramId;
+    await api.declineWave(id);
+    inboxRequest.current++; // Ответ на запрос, начатый до отказа, может ещё содержать этот привет.
+    setLikedMe(prev => prev.filter(u => u.telegramId !== id));
+    setUsers(prev => prev.map(u => u.telegramId === id && !u.isMatch ? { ...u, likedMe: false } : u));
   };
   const handleUnskip = (user: UserProfile, index: number) => {
     setUsers(prev => (prev.some(u => u.telegramId === user.telegramId) ? prev : [...prev.slice(0, index), user, ...prev.slice(index)]));
@@ -1897,6 +1905,7 @@ export const App: React.FC = () => {
                 onDuel={gamesOpen ? (u) => setDuelWith({ id: u.telegramId, name: u.firstName }) : undefined}
                 directChats={directChatsSummary}
                 onSkip={handleSkip}
+                onDeclineWave={handleDeclineWave}
                 onUnskip={handleUnskip}
                 onOpenWishKind={(kind, sport) => setWishKind({ kind, sport })}
                 wishSummary={wishSummary}

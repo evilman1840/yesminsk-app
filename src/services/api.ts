@@ -268,6 +268,10 @@ class ApiService {
     await this.request(`/users/${telegramId}/skip`, { method: 'POST', body: JSON.stringify({ undo }) });
   }
 
+  async declineWave(targetTelegramId: number): Promise<void> {
+    await this.request('/reactions/decline', { method: 'POST', body: JSON.stringify({ targetTelegramId }) });
+  }
+
   async reactToUser(
     targetTelegramId: number,
     type: 'like' | 'dislike'
