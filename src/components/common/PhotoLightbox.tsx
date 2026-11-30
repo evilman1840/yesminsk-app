@@ -41,9 +41,12 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
   const [dismissY, setDismissY] = useState(0);
   const [swipeX, setSwipeX] = useState(0);
   const [isInteracting, setIsInteracting] = useState(false);
+  const [showChrome, setShowChrome] = useState(true);
+  const [showHint, setShowHint] = useState(true);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
+  const lastTouchEndAtRef = useRef(0);
 
   const transformRef = useRef({ scale: 1, tx: 0, ty: 0 });
   transformRef.current = { scale, tx, ty };
@@ -64,6 +67,63 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
       document.body.style.overflow = prevOverflow;
     };
   }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setShowHint(false), 2500);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (scale > 1.05) {
+      setShowHint(false);
+    }
+  }, [scale]);
+
+  const getRenderedImageSize = useCallback(() => {
+    const stage = stageRef.current;
+    const img = imgRef.current;
+    const stageW = stage?.clientWidth || window.innerWidth;
+    const stageH = stage?.clientHeight || window.innerHeight;
+    const natW = img?.naturalWidth || 0;
+    const natH = img?.naturalHeight || 0;
+
+    if (natW > 0 && natH > 0) {
+      const fit = Math.min(stageW / natW, stageH / natH);
+      return {
+        stageW,
+        stageH,
+        baseW: natW * fit,
+        baseH: natH * fit,
+      };
+    }
+
+    return {
+      stageW,
+      stageH,
+      baseW: img?.clientWidth || stageW,
+      baseH: img?.clientHeight || stageH,
+    };
+  }, []);
+
+  const isPointInsideImage = useCallback(
+    (clientX: number, clientY: number) => {
+      const stage = stageRef.current;
+      if (!stage) return true;
+      const rect = stage.getBoundingClientRect();
+      const { baseW, baseH } = getRenderedImageSize();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const halfW = baseW / 2;
+      const halfH = baseH / 2;
+      return (
+        clientX >= cx - halfW &&
+        clientX <= cx + halfW &&
+        clientY >= cy - halfH &&
+        clientY <= cy + halfH
+      );
+    },
+    [getRenderedImageSize],
+  );
 
   const resetZoom = useCallback(() => {
     setScale(1);
@@ -104,25 +164,23 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [goTo, onClose]);
 
-  const clampTranslation = useCallback((nextTx: number, nextTy: number, nextScale: number) => {
-    if (nextScale <= 1.01) {
-      return { tx: 0, ty: 0 };
-    }
-    const stage = stageRef.current;
-    const img = imgRef.current;
-    const stageW = stage?.clientWidth || window.innerWidth;
-    const stageH = stage?.clientHeight || window.innerHeight;
-    const baseW = img?.clientWidth || stageW;
-    const baseH = img?.clientHeight || stageH;
+  const clampTranslation = useCallback(
+    (nextTx: number, nextTy: number, nextScale: number) => {
+      if (nextScale <= 1.01) {
+        return { tx: 0, ty: 0 };
+      }
+      const { stageW, stageH, baseW, baseH } = getRenderedImageSize();
 
-    const maxX = Math.max(0, (baseW * nextScale - stageW) / 2);
-    const maxY = Math.max(0, (baseH * nextScale - stageH) / 2);
+      const maxX = Math.max(0, (baseW * nextScale - stageW) / 2);
+      const maxY = Math.max(0, (baseH * nextScale - stageH) / 2);
 
-    return {
-      tx: clamp(nextTx, -maxX, maxX),
-      ty: clamp(nextTy, -maxY, maxY),
-    };
-  }, []);
+      return {
+        tx: clamp(nextTx, -maxX, maxX),
+        ty: clamp(nextTy, -maxY, maxY),
+      };
+    },
+    [getRenderedImageSize],
+  );
 
   const zoomAtPoint = useCallback(
     (clientX: number, clientY: number, targetScale: number) => {
@@ -151,7 +209,7 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
     [clampTranslation, resetZoom],
   );
 
-  // Touch gesture state & non-passive listeners so pinch-zoom does not scroll/zoom WebView
+  // Обработка касаний (pinch-to-zoom, pan, swipe-to-dismiss, double-tap, single-tap)
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
@@ -178,6 +236,14 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
     let lastTapTime = 0;
     let lastTapX = 0;
     let lastTapY = 0;
+    let singleTapTimer: number | null = null;
+
+    const clearSingleTapTimer = () => {
+      if (singleTapTimer !== null) {
+        window.clearTimeout(singleTapTimer);
+        singleTapTimer = null;
+      }
+    };
 
     const initSingleTouch = (t: Touch) => {
       startTime = Date.now();
@@ -193,6 +259,7 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
     };
 
     const initPinch = (t1: Touch, t2: Touch) => {
+      clearSingleTapTimer();
       const rect = el.getBoundingClientRect();
       const cx = rect.left + rect.width / 2;
       const cy = rect.top + rect.height / 2;
@@ -254,6 +321,10 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
       const dx = t.clientX - startX;
       const dy = t.clientY - startY;
 
+      if (Math.hypot(dx, dy) > 8) {
+        clearSingleTapTimer();
+      }
+
       if (mode === 'pan' || transformRef.current.scale > 1.02) {
         e.preventDefault();
         mode = 'pan';
@@ -287,7 +358,6 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
     };
 
     const onTouchEnd = (e: TouchEvent) => {
-      // Transition cleanly from 2 fingers down to 1 finger while still zoomed
       if (e.touches.length === 1) {
         const clampedScale = clamp(transformRef.current.scale, MIN_SCALE, MAX_SCALE);
         const clampedPos = clampTranslation(transformRef.current.tx, transformRef.current.ty, clampedScale);
@@ -300,6 +370,7 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
       }
 
       if (e.touches.length > 0) return;
+      lastTouchEndAtRef.current = Date.now();
       setIsInteracting(false);
 
       if (mode === 'pinch' || mode === 'pan') {
@@ -313,13 +384,14 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
           setTx(clampedPos.tx);
           setTy(clampedPos.ty);
         }
-        // Also detect double-tap if the user barely moved on pan
+
         if (mode === 'pan') {
           const elapsed = Date.now() - startTime;
           const moved = Math.hypot(lastTouchX - startX, lastTouchY - startY);
           if (elapsed < 260 && moved < 12) {
             const now = Date.now();
             if (now - lastTapTime < 280 && Math.hypot(lastTouchX - lastTapX, lastTouchY - lastTapY) < 40) {
+              clearSingleTapTimer();
               lastTapTime = 0;
               resetZoom();
               telegramService.haptic('light');
@@ -327,6 +399,11 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
               lastTapTime = now;
               lastTapX = lastTouchX;
               lastTapY = lastTouchY;
+              clearSingleTapTimer();
+              singleTapTimer = window.setTimeout(() => {
+                setShowChrome((v) => !v);
+                singleTapTimer = null;
+              }, 260);
             }
           }
         }
@@ -359,19 +436,32 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
         return;
       }
 
-      // Double tap at 1x zooms in around tap coordinates
+      // Короткий тап при 1x: двойной приближает, одиночный по фону закрывает, по фото прячет/показывает кнопки
       const elapsed = Date.now() - startTime;
       const moved = Math.hypot(lastTouchX - startX, lastTouchY - startY);
       if (elapsed < 260 && moved < 12) {
         const now = Date.now();
-        if (now - lastTapTime < 280 && Math.hypot(lastTouchX - lastTapX, lastTouchY - lastTapY) < 40) {
+        const tapX = lastTouchX;
+        const tapY = lastTouchY;
+        if (now - lastTapTime < 280 && Math.hypot(tapX - lastTapX, tapY - lastTapY) < 40) {
+          clearSingleTapTimer();
           lastTapTime = 0;
-          zoomAtPoint(lastTouchX, lastTouchY, DOUBLE_TAP_SCALE);
+          zoomAtPoint(tapX, tapY, DOUBLE_TAP_SCALE);
           telegramService.haptic('light');
         } else {
           lastTapTime = now;
-          lastTapX = lastTouchX;
-          lastTapY = lastTouchY;
+          lastTapX = tapX;
+          lastTapY = tapY;
+          clearSingleTapTimer();
+          singleTapTimer = window.setTimeout(() => {
+            singleTapTimer = null;
+            if (!isPointInsideImage(tapX, tapY)) {
+              telegramService.haptic('light');
+              onClose();
+            } else {
+              setShowChrome((v) => !v);
+            }
+          }, 260);
         }
       }
       mode = 'none';
@@ -390,15 +480,16 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
     el.addEventListener('wheel', onWheel, { passive: false });
 
     return () => {
+      clearSingleTapTimer();
       el.removeEventListener('touchstart', onTouchStart);
       el.removeEventListener('touchmove', onTouchMove);
       el.removeEventListener('touchend', onTouchEnd);
       el.removeEventListener('touchcancel', onTouchEnd);
       el.removeEventListener('wheel', onWheel);
     };
-  }, [clampTranslation, goTo, onClose, photos.length, resetZoom, zoomAtPoint]);
+  }, [clampTranslation, goTo, isPointInsideImage, onClose, photos.length, resetZoom, zoomAtPoint]);
 
-  // Desktop mouse drag when zoomed & double-click zoom toggle
+  // Мышь на компьютере: перетаскивание в зуме и двойной клик
   const dragRef = useRef<{ active: boolean; startX: number; startY: number; startTx: number; startTy: number }>({
     active: false,
     startX: 0,
@@ -443,6 +534,14 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
     }
   };
 
+  const handleStageClick = (e: React.MouseEvent) => {
+    // Синтетический click после touch уже обработан в onTouchEnd
+    if (Date.now() - lastTouchEndAtRef.current < 500) return;
+    if (scale <= 1.02 && !isPointInsideImage(e.clientX, e.clientY)) {
+      onClose();
+    }
+  };
+
   if (photos.length === 0) return null;
 
   const backdropAlpha = clamp(0.96 - dismissY / 380, 0.4, 0.96);
@@ -451,7 +550,7 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[80] flex flex-col select-none"
+      className="fixed inset-0 z-[80] overflow-hidden select-none"
       style={{
         backgroundColor: `rgba(12, 10, 9, ${backdropAlpha})`,
         touchAction: 'none',
@@ -460,9 +559,37 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
       aria-modal="true"
       aria-label="Просмотр фото"
     >
-      {/* Верхняя панель с safe-area */}
+      {/* Область фотографии на весь экран */}
       <div
-        className="relative z-20 flex items-center justify-between px-4 pb-2"
+        ref={stageRef}
+        className={`absolute inset-0 flex items-center justify-center overflow-hidden ${isZoomed ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'}`}
+        onMouseDown={handleMouseDown}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
+        onMouseLeave={handleMouseUp}
+        onDoubleClick={handleDoubleClick}
+        onClick={handleStageClick}
+      >
+        <img
+          ref={imgRef}
+          src={currentPhoto}
+          alt={photos.length > 1 ? `${alt} (${currentIndex + 1} из ${photos.length})` : alt}
+          draggable={false}
+          className="w-full h-full object-contain pointer-events-none select-none"
+          style={{
+            transform: `translate3d(${tx + swipeX}px, ${ty + dismissY}px, 0) scale(${scale})`,
+            transformOrigin: 'center center',
+            transition: isInteracting ? 'none' : 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
+            willChange: 'transform',
+          }}
+        />
+      </div>
+
+      {/* Верхняя панель поверх фото с safe-area */}
+      <div
+        className={`absolute inset-x-0 top-0 z-20 flex items-center justify-between px-4 pb-6 bg-gradient-to-b from-black/60 via-black/30 to-transparent transition-opacity duration-200 ${
+          showChrome ? 'opacity-100' : 'opacity-0 pointer-events-none'
+        }`}
         style={{
           paddingTop:
             'calc(var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px)) + var(--tg-content-safe-area-inset-top, 0px) + 10px)',
@@ -506,34 +633,11 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
         </div>
       </div>
 
-      {/* Область фотографии с зумом и панорамированием */}
+      {/* Нижняя панель поверх фото с безопасным отступом */}
       <div
-        ref={stageRef}
-        className={`relative flex-1 flex items-center justify-center overflow-hidden ${isZoomed ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'}`}
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-        onMouseLeave={handleMouseUp}
-        onDoubleClick={handleDoubleClick}
-      >
-        <img
-          ref={imgRef}
-          src={currentPhoto}
-          alt={photos.length > 1 ? `${alt} (${currentIndex + 1} из ${photos.length})` : alt}
-          draggable={false}
-          className="max-w-full max-h-full object-contain pointer-events-none select-none"
-          style={{
-            transform: `translate3d(${tx + swipeX}px, ${ty + dismissY}px, 0) scale(${scale})`,
-            transformOrigin: 'center center',
-            transition: isInteracting ? 'none' : 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
-            willChange: 'transform',
-          }}
-        />
-      </div>
-
-      {/* Нижняя панель навигации и подсказка */}
-      <div
-        className="relative z-20 flex flex-col items-center gap-2 px-4 pt-2"
+        className={`absolute inset-x-0 bottom-0 z-20 flex flex-col items-center gap-2 px-4 pt-6 bg-gradient-to-t from-black/55 via-black/25 to-transparent transition-opacity duration-200 ${
+          showChrome ? 'opacity-100' : 'opacity-0 pointer-events-none'
+        }`}
         style={{
           paddingBottom: 'max(16px, var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))',
         }}
@@ -576,7 +680,11 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
         )}
 
         {!isZoomed && (
-          <p className="text-micro text-white/60 text-center">
+          <p
+            className={`text-micro text-white/75 text-center transition-opacity duration-300 ${
+              showHint ? 'opacity-100' : 'opacity-0 pointer-events-none h-0 overflow-hidden'
+            }`}
+          >
             Разведи пальцы или нажми дважды, чтобы приблизить
           </p>
         )}

@@ -1,6 +1,6 @@
 import { useAnalyticsView } from '../../analytics/hooks';
 import { AnalyticsElement } from '../../analytics/contract';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { thumb } from '../../utils/thumb';
 import { MapPin, Navigation, CalendarPlus, BookOpen, Loader2, Trash2, Bookmark, BookmarkCheck, Star, Clock, Phone, Globe, ChevronRight, Sparkles } from 'lucide-react';
 import { WishSummaryItem, PlaceItem, PlaceTipItem, PLACE_MOODS, PLACE_PRICES, placeTypeEmoji, formatRatingCount, KIDS_LEVELS, AppEvent, JoinOptions, eventCategoryOf } from '../../types';
@@ -8,6 +8,7 @@ import { api, serverUrl } from '../../services/api';
 import { telegramService } from '../../services/telegram';
 import { BottomSheet } from '../ui/BottomSheet';
 import { EventDetails, relativeDay } from '../common/EventDetails';
+import { PhotoLightbox } from '../common/PhotoLightbox';
 import { formatEventDate } from '../../screens/MapScreen';
 import { priceShort } from '../../texts/meetups';
 import { WishSheet, DELICATE_KINDS } from '../common/WishSheet';
@@ -121,6 +122,8 @@ export const PlaceSheet: React.FC<{
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [photoIndex, setPhotoIndex] = useState(0);
+  const [photoViewerIndex, setPhotoViewerIndex] = useState<number | null>(null);
+  const galleryRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     api
@@ -194,15 +197,33 @@ export const PlaceSheet: React.FC<{
       {place.photos.length > 0 && (
         <div className="relative -mx-5">
           <div
+            ref={galleryRef}
             className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar"
             onScroll={(e) => {
               const el = e.currentTarget;
               setPhotoIndex(Math.round(el.scrollLeft / el.clientWidth));
             }}
           >
-            {place.photos.map((photo) => (
+            {place.photos.map((photo, i) => (
               <div key={photo} className="w-full shrink-0 snap-center px-5">
-                <img src={serverUrl(photo)} alt={place.name} className="w-full aspect-[4/3] object-cover bg-zine-card rounded-zine" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    telegramService.haptic('light');
+                    setPhotoViewerIndex(i);
+                  }}
+                  onTouchStart={(e) => {
+                    if (e.touches.length >= 2) {
+                      e.stopPropagation();
+                      telegramService.haptic('light');
+                      setPhotoViewerIndex(i);
+                    }
+                  }}
+                  aria-label={`Открыть фото ${i + 1}`}
+                  className="block w-full aspect-[4/3] bg-zine-card rounded-zine overflow-hidden cursor-zoom-in active:scale-[0.99] transition-transform"
+                >
+                  <img src={serverUrl(photo)} alt={place.name} className="w-full h-full object-cover" />
+                </button>
               </div>
             ))}
           </div>
@@ -214,6 +235,20 @@ export const PlaceSheet: React.FC<{
             </div>
           )}
         </div>
+      )}
+
+      {place.photos.length > 0 && photoViewerIndex !== null && (
+        <PhotoLightbox
+          photos={place.photos.map(serverUrl)}
+          index={photoViewerIndex}
+          alt={place.name}
+          onIndexChange={(i) => {
+            setPhotoIndex(i);
+            const el = galleryRef.current;
+            if (el) el.scrollTo({ left: i * el.clientWidth, behavior: 'auto' });
+          }}
+          onClose={() => setPhotoViewerIndex(null)}
+        />
       )}
 
       {/* Тип · рейтинг (ведёт к отзывам на Яндекс Картах) */}

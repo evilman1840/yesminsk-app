@@ -243,6 +243,13 @@ export const EventDetails: React.FC<{
                 telegramService.haptic('light');
                 setPhotoViewerIndex(i);
               }}
+              onTouchStart={(e) => {
+                if (e.touches.length >= 2) {
+                  e.stopPropagation();
+                  telegramService.haptic('light');
+                  setPhotoViewerIndex(i);
+                }
+              }}
               aria-label={`Открыть фото ${i + 1}`}
               className={`${event.photos!.length > 1 ? 'w-[85%]' : 'w-full'} shrink-0 snap-start aspect-[4/3] rounded-zine bg-zine-card overflow-hidden cursor-zoom-in active:scale-[0.99] transition-transform`}
             >

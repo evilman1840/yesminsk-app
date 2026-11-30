@@ -13,6 +13,7 @@ import { DirectChatRulesSheet } from '../components/common/DirectChatSheet';
 import { goalFilterItems } from '../components/ui/GoalChips';
 import { SwipeReel } from '../components/ui/SwipeReel';
 import { photoSrc } from '../components/common/PhotoPicker';
+import { PhotoLightbox } from '../components/common/PhotoLightbox';
 import { USERNAME_TEXTS } from '../texts/profile';
 import { PHOTO_TEXTS } from '../texts/photos';
 import { FEED_TEXTS } from '../texts/feed';
@@ -565,6 +566,7 @@ export const PersonReel: React.FC<{
   // Главное фото и ещё до 5
   const gallery = [user.avatarUrl, ...(user.photos || []).map(photoSrc)];
   const [photoIndex, setPhotoIndex] = useState(0);
+  const [photoOpen, setPhotoOpen] = useState(false);
   // Главное фото загрузилось — подгружаем только второе; остальные — когда начали листать.
   // Раньше качали все 5 фото каждой анкеты в ленте, даже если их не смотрели: лишний трафик
   const preloaded = useRef(0);
@@ -678,6 +680,14 @@ export const PersonReel: React.FC<{
           Сжимается первым (до 26%), чтобы кнопки внизу не срезались — в «На связи» их больше */}
       <div
         ref={seenRef}
+        onTouchStart={(e) => {
+          if (e.touches.length >= 2) {
+            e.stopPropagation();
+            preloadGallery();
+            telegramService.haptic('light');
+            setPhotoOpen(true);
+          }
+        }}
         className={`relative mx-3 flex-1 min-h-[26%] rounded-zine overflow-hidden bg-zine-card ${
           user.mutualSerious ? 'ring-2 ring-[#C77D86]' : ''
         }`}
@@ -709,6 +719,16 @@ export const PersonReel: React.FC<{
           <MeetupExperience user={user} onPhoto />
         </div>
       </div>
+
+      {photoOpen && (
+        <PhotoLightbox
+          photos={gallery.filter(Boolean)}
+          index={photoIndex}
+          alt={user.firstName}
+          onIndexChange={(i) => setPhotoIndex(i)}
+          onClose={() => setPhotoOpen(false)}
+        />
+      )}
 
       {/* Анкета на сплошном фоне; нажатие мимо кнопок — открыть целиком */}
       <div

@@ -68,7 +68,22 @@ export const NewsScreen: React.FC<{ news: NewsItem[]; isLoading: boolean; onOpen
               {item.photos.length > 0 && (
                 <div className={`grid gap-0.5 ${item.photos.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
                   {item.photos.map((photo, i) => (
-                    <button key={photo} onClick={() => { telegramService.haptic('light'); setOpenedPhoto({ photos: item.photos.map(serverUrl), index: i }); }} className="cursor-zoom-in">
+                    <button
+                      key={photo}
+                      type="button"
+                      onClick={() => {
+                        telegramService.haptic('light');
+                        setOpenedPhoto({ photos: item.photos.map(serverUrl), index: i });
+                      }}
+                      onTouchStart={(e) => {
+                        if (e.touches.length >= 2) {
+                          e.stopPropagation();
+                          telegramService.haptic('light');
+                          setOpenedPhoto({ photos: item.photos.map(serverUrl), index: i });
+                        }
+                      }}
+                      className="cursor-zoom-in"
+                    >
                       <img
                         src={serverUrl(photo)}
                         alt={`Фото ${i + 1}`}

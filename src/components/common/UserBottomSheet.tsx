@@ -54,14 +54,23 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({ user, myGoals,
   const gallery = [user.avatarUrl, ...(user.photos || []).map(photoSrc)];
   const [photoIndex, setPhotoIndex] = useState(0);
   const galleryRef = useRef<HTMLDivElement>(null);
-  // Тап по краю фото листает, как в сторис: слева — назад, справа — вперёд (по кругу)
+  // Тап по краю фото (25%) листает, по центру или при одном фото открывает на весь экран
   const onGalleryTap = (e: React.MouseEvent<HTMLDivElement>) => {
     const el = galleryRef.current;
-    if (!el || gallery.length < 2) return;
+    if (!el) return;
+    if (gallery.length < 2) {
+      telegramService.haptic('light');
+      setPhotoOpen(true);
+      return;
+    }
     const rect = el.getBoundingClientRect();
     const x = (e.clientX - rect.left) / rect.width;
-    const step = x < 0.35 ? -1 : x > 0.65 ? 1 : 0;
-    if (!step) return;
+    const step = x < 0.25 ? -1 : x > 0.75 ? 1 : 0;
+    if (!step) {
+      telegramService.haptic('light');
+      setPhotoOpen(true);
+      return;
+    }
     telegramService.haptic('selection');
     const next = (photoIndex + step + gallery.length) % gallery.length;
     el.scrollTo({ left: next * el.clientWidth, behavior: 'smooth' });
@@ -126,7 +135,14 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({ user, myGoals,
         <div
           ref={galleryRef}
           onClick={onGalleryTap}
-          className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar"
+          onTouchStart={(e) => {
+            if (e.touches.length >= 2) {
+              e.stopPropagation();
+              telegramService.haptic('light');
+              setPhotoOpen(true);
+            }
+          }}
+          className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar cursor-zoom-in"
           onScroll={(e) => setPhotoIndex(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}
         >
           {/* Без loading="lazy": в горизонтальной ленте «ленивые» фото начинают грузиться, только когда до них долистали */}
@@ -141,9 +157,8 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({ user, myGoals,
             ))}
           </div>
         )}
-        <div className="absolute top-4 left-3 right-3 flex items-start justify-between gap-2">
-          <div className="pointer-events-none">{isAvailableNow(user) ? <span className="inline-block px-3 py-1 rounded-full bg-zine-sage text-white text-sm2 font-bold">⚡ Могу сейчас</span> : user.isMatch ? <span className="inline-block px-3 py-1 rounded-full bg-zine-sage text-white text-sm2 font-bold">🤝 На связи</span> : user.likedMe ? <span className="inline-block px-3 py-1 rounded-full bg-zine-ink text-zine-paper text-sm2 font-bold">👋 Хочет пообщаться</span> : null}</div>
-          <button type="button" onClick={() => { telegramService.haptic('light'); setPhotoOpen(true); }} aria-label="Рассмотреть фото без подписей" className="w-11 h-11 shrink-0 rounded-full bg-black/40 text-white text-title">↗</button>
+        <div className="absolute top-4 left-3 right-3 flex items-start justify-between gap-2 pointer-events-none">
+          <div>{isAvailableNow(user) ? <span className="inline-block px-3 py-1 rounded-full bg-zine-sage text-white text-sm2 font-bold">⚡ Могу сейчас</span> : user.isMatch ? <span className="inline-block px-3 py-1 rounded-full bg-zine-sage text-white text-sm2 font-bold">🤝 На связи</span> : user.likedMe ? <span className="inline-block px-3 py-1 rounded-full bg-zine-ink text-zine-paper text-sm2 font-bold">👋 Хочет пообщаться</span> : null}</div>
         </div>
         <div className="absolute inset-x-0 bottom-0 px-4 pt-16 pb-4 bg-gradient-to-t from-black/80 via-black/40 to-transparent text-white pointer-events-none">
           {liveStatus && <div className="mb-2.5"><LiveStatusText status={liveStatus} onPhoto /></div>}
