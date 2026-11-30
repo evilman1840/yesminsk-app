@@ -936,6 +936,9 @@ export const App: React.FC = () => {
         setCurrentScreen(prev => (prev === 'main' ? 'places' : prev));
       }
       if (target.tab === 'feed') {
+        if (new URLSearchParams(window.location.search).get('from') === 'return_test') {
+          setFeedOpenTab({ tab: 'all', at: Date.now() });
+        }
         setCurrentScreen(prev => (prev === 'main' ? 'feed' : prev));
         fetchInbox();
       }
@@ -1145,8 +1148,11 @@ export const App: React.FC = () => {
       coordinates: coords
     }));
 
-    // После первой анкеты — на карту; при редактировании остаёмся в профиле
-    setCurrentScreen(prev => (prev === 'profile_create' ? 'main' : prev));
+    // После первой анкеты продолжаем путь по кнопке из тестового приглашения.
+    const launch = new URLSearchParams(window.location.search);
+    const tab = launch.get('tab');
+    const next = launch.get('from') === 'return_test' && (tab === 'feed' || tab === 'events') ? tab : 'main';
+    setCurrentScreen(prev => (prev === 'profile_create' ? next : prev));
     await fetchNearbyUsers();
   };
 
