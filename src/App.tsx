@@ -333,6 +333,7 @@ export const App: React.FC = () => {
   const [isMyAuthorsOpen, setIsMyAuthorsOpen] = useState(false);
   const [isMonthHostsOpen, setIsMonthHostsOpen] = useState(false);
   const [openMineAt, setOpenMineAt] = useState<number>(0);
+  const [openLikedAt, setOpenLikedAt] = useState<number>(0);
   const [followingCount, setFollowingCount] = useState<number>(0);
   const lastMainTabRef = useRef<TabId>('main');
 
@@ -1569,8 +1570,24 @@ export const App: React.FC = () => {
   // Все советы доступны в «Я → Подсказки»; снизу только одно предложение по ситуации.
   const hasOwnPhoto = isOwnPhoto(currentUser.avatarUrl);
   const meetupCallouts = pickMeetupCallouts(events, currentUser.telegramId, matches.map((m) => m.telegramId));
-  // Запись автора: нажимать нечего, только прочитать или закрыть. /tiptop — первой, /tip — в конце
-  const tipNotice: Notice | null = tip ? { id: `tip:${tip.id}`, kind: 'author', text: tip.text, hideDays: 1 } : null;
+  // Запись автора (/tiptop — первой, /tip — в конце): по нажатию открывает упомянутый раздел или «Новости проекта»
+  const openTipTarget = () => {
+    const t = tip?.text || '';
+    if (/новост/i.test(t)) return handleNavigate('news');
+    if (/подобрано|подборк/i.test(t)) {
+      fetchForYou();
+      setIsForYouOpen(true);
+      return;
+    }
+    if (/☰|меню/i.test(t)) return openActivity();
+    if (/игр/i.test(t)) return handleNavigate('games');
+    if (/люд/i.test(t)) return handleNavigate('feed');
+    if (/сходк/i.test(t)) return handleNavigate('events');
+    handleNavigate('news');
+  };
+  const tipNotice: Notice | null = tip
+    ? { id: `tip:${tip.id}`, kind: 'author', text: tip.text, action: '→', hideDays: 1, onClick: openTipTarget }
+    : null;
   const notices: Notice[] = [
     // Опрос автора — первым, пока не проголосовал (после голоса строка с лидером остаётся в шапке карты)
     poll && !poll.myVote && {
@@ -1982,6 +1999,7 @@ export const App: React.FC = () => {
                 initialEdit={pendingEdit}
                 onInitialEditUsed={() => setPendingEdit(null)}
                 openMineAt={openMineAt}
+                openLikedAt={openLikedAt}
                 onOpenWishKind={(kind, iWant) => setWishKind({ kind, iWant })}
                 onOpenWishPeople={(w) =>
                   setWishKind({
@@ -2327,11 +2345,18 @@ export const App: React.FC = () => {
             <ForYouSheet
               items={forYouItems}
               loading={forYouLoading}
+              onItemsChange={setForYouItems}
               onClose={() => {
                 setIsForYouOpen(false);
                 setForYouItems((prev) => prev.map((x) => ({ ...x, seen: true })));
               }}
               onOpenEvent={(ev) => setSharedEvent(ev)}
+              onOpenLikedEvents={() => {
+                setOpenLikedAt(Date.now());
+                handleNavigate('events');
+              }}
+              onEventHidden={(id) => setEvents((prev) => prev.filter((e) => String(e.id) !== id))}
+              onEventRestored={fetchEvents}
               onBrowseAll={() => handleNavigate('events')}
             />
           )}

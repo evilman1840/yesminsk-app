@@ -181,6 +181,7 @@ export interface EventsScreenProps {
   onInitialEditUsed?: () => void;
   onOpenWishKind?: (kind: string, includesMe: boolean) => void; // пилюля «☕ Кофе 30»: все, кто хочет этого в любое время
   openMineAt?: number; // переход из бокового меню в «⭐ Мои сходки»
+  openLikedAt?: number; // переход из «Подобрано для тебя» в «❤️ Лайки»
 }
 
 // 🏆 «Организаторы месяца»: открывал ли хоть раз (пока нет — кубок мигает)
@@ -220,7 +221,8 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   onOpenWishKind,
   initialEdit,
   onInitialEditUsed,
-  openMineAt
+  openMineAt,
+  openLikedAt
 }) => {
   // Телевизор сериала в шапке (пока только у админов); без него — шапка как была
   const tv = useSerialTv();
@@ -485,6 +487,13 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   useEffect(() => {
     if (openMineAt) openMine();
   }, [openMineAt]);
+  useEffect(() => {
+    if (!openLikedAt) return;
+    setOnlyMine(false);
+    setOnlyThreads(false);
+    setOnlyLiked(true);
+    setLikesRetry((r) => r + 1);
+  }, [openLikedAt]);
 
   const threadsTotalCount = events.filter(
     (e) => Boolean(e.external) && !notInterestedEvents.has(String(e.id)) && Number(e.creator?.telegramId) !== Number(currentUserId) && new Date(e.dateTime).getTime() > Date.now() - 30 * 60 * 1000

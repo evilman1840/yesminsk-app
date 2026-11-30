@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, ChevronRight, Loader2, MapPin, Sparkles } from 'lucide-react';
+import { Check, ChevronRight, EyeOff, Heart, Loader2, MapPin, RefreshCw, RotateCcw, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppEvent, DemandPreviewData, eventCategoryOf, ForYouItem, PayTo } from '../../types';
 import { api } from '../../services/api';
@@ -7,6 +7,8 @@ import { telegramService } from '../../services/telegram';
 import { BottomSheet } from '../ui/BottomSheet';
 import { priceLabel } from '../../texts/meetups';
 import { formatEventDate } from '../../screens/MapScreen';
+import { EVENT_UPDATED } from '../../context/eventUpdates';
+import { forgetNotInterestedEvent, markNotInterestedEvent } from '../../screens/EventsScreen';
 
 /**
  * 1. DemandMapBox - блок «Карта спроса + Умный сбор от бота» в форме создания любой новой сходки (первые 2 раза бесплатно по умолчанию).
@@ -303,82 +305,468 @@ export const HostSmartStatsCard: React.FC<{
   );
 };
 
+const SWIPE_THRESHOLD = 76;
+
+const ForYouSwipeCard: React.FC<{
+  item: ForYouItem;
+  onOpen: () => void;
+  onLike: () => void;
+  onHide: () => void;
+}> = ({ item, onOpen, onLike, onHide }) => {
+  const { event, reason } = item;
+  const cat = eventCategoryOf(event);
+  const startRef = useRef<{ x: number; y: number; at: number } | null>(null);
+  const draggingRef = useRef(false);
+  const justDraggedRef = useRef(false);
+  const exitingRef = useRef(false);
+  const [dx, setDx] = useState(0);
+  const [animated, setAnimated] = useState(true);
+
+  const triggerExit = (dir: 'left' | 'right') => {
+    if (exitingRef.current) return;
+    exitingRef.current = true;
+    telegramService.haptic(dir === 'right' ? 'success' : 'light');
+    setAnimated(true);
+    setDx((dir === 'right' ? 1 : -1) * Math.max(window.innerWidth, 420));
+    window.setTimeout(() => {
+      if (dir === 'right') onLike();
+      else onHide();
+    }, 190);
+  };
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (exitingRef.current) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('[data-no-swipe]')) return;
+    startRef.current = { x: e.clientX, y: e.clientY, at: Date.now() };
+    draggingRef.current = false;
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    if (!startRef.current || exitingRef.current) return;
+    const moveX = e.clientX - startRef.current.x;
+    const moveY = e.clientY - startRef.current.y;
+    if (!draggingRef.current) {
+      if (Math.abs(moveX) > 10 && Math.abs(moveX) > Math.abs(moveY) * 1.25) {
+        draggingRef.current = true;
+        setAnimated(false);
+        (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+      } else if (Math.abs(moveY) > 12) {
+        startRef.current = null;
+      }
+      return;
+    }
+    setDx(moveX);
+  };
+
+  const onPointerEnd = () => {
+    const started = startRef.current;
+    startRef.current = null;
+    if (!draggingRef.current || exitingRef.current) return;
+    draggingRef.current = false;
+    justDraggedRef.current = true;
+    window.setTimeout(() => {
+      justDraggedRef.current = false;
+    }, 80);
+
+    const elapsed = started ? Date.now() - started.at : 999;
+    const isFlick = Math.abs(dx) > 46 && elapsed < 240;
+    if (Math.abs(dx) >= SWIPE_THRESHOLD || isFlick) {
+      triggerExit(dx > 0 ? 'right' : 'left');
+    } else {
+      setAnimated(true);
+      setDx(0);
+    }
+  };
+
+  return (
+    <div className="relative rounded-zine overflow-hidden">
+      {/* Подложка направления свайпа */}
+      {dx !== 0 && (
+        <div
+          aria-hidden="true"
+          className={`absolute inset-0 rounded-zine flex items-center justify-between px-4 text-sm2 font-extrabold ${
+            dx > 0
+              ? 'bg-zine-terracotta/15 border border-zine-terracotta/40 text-zine-terracotta'
+              : 'bg-zine-card border border-zine-border text-zine-inkMuted'
+          }`}
+        >
+          <span className={dx > 0 ? 'opacity-100 flex items-center gap-1.5' : 'opacity-0'}>
+            <Heart size={18} className="fill-current" />
+            <span>В лайки</span>
+          </span>
+          <span className={dx < 0 ? 'opacity-100 flex items-center gap-1.5' : 'opacity-0'}>
+            <EyeOff size={18} />
+            <span>Скрыть</span>
+          </span>
+        </div>
+      )}
+
+      <div
+        role="button"
+        tabIndex={0}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
+        onClick={(e) => {
+          if (justDraggedRef.current || exitingRef.current) return;
+          if ((e.target as HTMLElement).closest('[data-no-swipe]')) return;
+          onOpen();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onOpen();
+          }
+        }}
+        style={{
+          transform: `translate3d(${dx}px, 0, 0) rotate(${dx / 32}deg)`,
+          transition: animated ? 'transform 0.22s ease-out' : 'none'
+        }}
+        className="relative w-full p-3.5 rounded-zine bg-zine-cardElevated border border-zine-border text-left flex items-start gap-3 touch-pan-y select-none cursor-pointer"
+      >
+        <span className="w-12 h-12 shrink-0 rounded-zine-sm bg-zine-card flex items-center justify-center text-[25px] leading-none" aria-hidden>
+          {cat.emoji}
+        </span>
+
+        <span className="min-w-0 flex-1">
+          <span className="inline-block px-2 py-0.5 rounded-full bg-zine-mustard/20 text-zine-mustardInk text-[12px] font-bold">
+            {reason}
+          </span>
+          <span className="mt-1 block font-serif font-bold text-body text-zine-ink leading-snug line-clamp-2">{event.title}</span>
+          <span className="mt-0.5 block text-cap font-semibold text-zine-terracotta">{formatEventDate(event.dateTime)}</span>
+          <span className="mt-0.5 flex items-center gap-1 text-cap text-zine-inkMuted">
+            <MapPin size={13} className="shrink-0" />
+            <span className="truncate">{event.locationName}</span>
+            <span className="shrink-0">· {priceLabel(event)}</span>
+          </span>
+        </span>
+
+        {/* Видимые кнопки действий, чтобы сразу было понятно и без свайпов */}
+        <div data-no-swipe className="shrink-0 flex flex-col items-center gap-1.5 ml-0.5">
+          <button
+            type="button"
+            aria-label="Сохранить встречу в лайки"
+            title="В лайки"
+            onClick={(e) => {
+              e.stopPropagation();
+              triggerExit('right');
+            }}
+            className="w-11 h-11 rounded-full bg-zine-terracotta/10 border border-zine-terracotta/30 text-zine-terracotta flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
+          >
+            <Heart size={18} />
+          </button>
+          <button
+            type="button"
+            aria-label="Скрыть встречу из подборки"
+            title="Скрыть"
+            onClick={(e) => {
+              e.stopPropagation();
+              triggerExit('left');
+            }}
+            className="w-11 h-11 rounded-full bg-zine-card border border-zine-border text-zine-inkMuted flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
+          >
+            <EyeOff size={17} />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export const ForYouSheet: React.FC<{
   items: ForYouItem[];
   loading: boolean;
+  onItemsChange?: (items: ForYouItem[]) => void;
   onOpenEvent: (event: AppEvent) => void;
+  onOpenLikedEvents?: () => void;
+  onEventHidden?: (eventId: string) => void;
+  onEventRestored?: () => void;
   onBrowseAll: () => void;
   onClose: () => void;
-}> = ({ items, loading, onOpenEvent, onBrowseAll, onClose }) => {
+}> = ({
+  items,
+  loading,
+  onItemsChange,
+  onOpenEvent,
+  onOpenLikedEvents,
+  onEventHidden,
+  onEventRestored,
+  onBrowseAll,
+  onClose
+}) => {
+  const [localItems, setLocalItems] = useState<ForYouItem[]>(items);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [noMoreLeft, setNoMoreLeft] = useState(false);
+  const [likedBanner, setLikedBanner] = useState<string | null>(null);
+  const [undoState, setUndoState] = useState<{ item: ForYouItem; index: number; secondsLeft: number } | null>(null);
+  const seenIdsRef = useRef<Set<string>>(new Set(items.map((x) => String(x.event.id))));
+  const undoTimerRef = useRef<number | null>(null);
+  const undoTickRef = useRef<number | null>(null);
+  const likedTimerRef = useRef<number | null>(null);
+
   useEffect(() => {
-    if (items.length > 0) api.markForYouSeen();
-  }, [items.length]);
+    setLocalItems(items);
+    for (const x of items) seenIdsRef.current.add(String(x.event.id));
+  }, [items]);
+
+  useEffect(() => {
+    if (localItems.length > 0) api.markForYouSeen();
+  }, [localItems.length]);
+
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+      if (undoTickRef.current) window.clearInterval(undoTickRef.current);
+      if (likedTimerRef.current) window.clearTimeout(likedTimerRef.current);
+    };
+  }, []);
+
+  const updateList = (next: ForYouItem[]) => {
+    setLocalItems(next);
+    onItemsChange?.(next);
+  };
+
+  const clearUndoTimers = () => {
+    if (undoTimerRef.current) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    if (undoTickRef.current) {
+      window.clearInterval(undoTickRef.current);
+      undoTickRef.current = null;
+    }
+  };
+
+  const handleLikeCard = (item: ForYouItem) => {
+    const id = String(item.event.id);
+    seenIdsRef.current.add(id);
+    const next = localItems.filter((x) => String(x.event.id) !== id);
+    updateList(next);
+
+    setLikedBanner(item.event.title);
+    if (likedTimerRef.current) window.clearTimeout(likedTimerRef.current);
+    likedTimerRef.current = window.setTimeout(() => setLikedBanner(null), 5000);
+
+    api
+      .sendForYouFeedback(id, 'like')
+      .then((res) => {
+        const likesCount = res.likesCount ?? (item.event.likesCount || 0) + 1;
+        window.dispatchEvent(
+          new CustomEvent(EVENT_UPDATED, {
+            detail: { id, isLiked: true, likesCount }
+          })
+        );
+      })
+      .catch(() => {
+        toast.error('Не получилось сохранить лайк, попробуй ещё раз');
+      });
+  };
+
+  const handleHideCard = (item: ForYouItem, index: number) => {
+    const id = String(item.event.id);
+    seenIdsRef.current.add(id);
+    const next = localItems.filter((x) => String(x.event.id) !== id);
+    updateList(next);
+    markNotInterestedEvent(id);
+    onEventHidden?.(id);
+
+    clearUndoTimers();
+    setUndoState({ item, index, secondsLeft: 3 });
+    undoTickRef.current = window.setInterval(() => {
+      setUndoState((prev) => (prev && prev.secondsLeft > 1 ? { ...prev, secondsLeft: prev.secondsLeft - 1 } : prev));
+    }, 1000);
+    undoTimerRef.current = window.setTimeout(() => {
+      clearUndoTimers();
+      setUndoState(null);
+    }, 3300);
+
+    api.sendForYouFeedback(id, 'hide').catch(() => {});
+  };
+
+  const handleUndoHide = () => {
+    if (!undoState) return;
+    const { item, index } = undoState;
+    const id = String(item.event.id);
+    clearUndoTimers();
+    setUndoState(null);
+    telegramService.haptic('success');
+
+    forgetNotInterestedEvent(id);
+    const restored = [...localItems];
+    restored.splice(Math.min(index, restored.length), 0, item);
+    updateList(restored);
+    onEventRestored?.();
+
+    api.sendForYouFeedback(id, 'undo_hide').catch(() => {});
+  };
+
+  const handleLoadMore = async () => {
+    if (loadingMore) return;
+    setLoadingMore(true);
+    setNoMoreLeft(false);
+    telegramService.haptic('selection');
+    try {
+      const res = await api.getForYouEvents({
+        more: true,
+        excludeIds: [...seenIdsRef.current]
+      });
+      if (res.items.length > 0) {
+        for (const x of res.items) seenIdsRef.current.add(String(x.event.id));
+        const existingIds = new Set(localItems.map((x) => String(x.event.id)));
+        const fresh = res.items.filter((x) => !existingIds.has(String(x.event.id)));
+        updateList([...localItems, ...fresh]);
+        telegramService.haptic('success');
+      } else {
+        setNoMoreLeft(true);
+      }
+    } catch {
+      toast.error('Не получилось загрузить ещё встречи');
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   return (
     <BottomSheet title="Подобрано для тебя" onClose={onClose}>
       <p className="text-sm2 text-zine-inkMuted">
-        Встречи по Минску под твои интересы, любимых ведущих и комфортный бюджет из анкеты.
+        Встречи по Минску под твои интересы, любимых ведущих и комфортный бюджет. Твои лайки и скрытия делают следующие подборки точнее.
       </p>
+
+      {/* Понятная подсказка про свайпы и кнопки */}
+      <div className="mt-2.5 px-3 py-2 rounded-zine-sm bg-zine-card border border-zine-border flex items-center justify-between gap-2 text-xs font-semibold text-zine-inkMuted">
+        <span className="flex items-center gap-1">
+          <EyeOff size={14} className="shrink-0" />
+          <span>Влево - скрыть</span>
+        </span>
+        <span className="text-zine-border">·</span>
+        <span className="flex items-center gap-1 text-zine-terracotta">
+          <Heart size={14} className="shrink-0" />
+          <span>Вправо - в лайки</span>
+        </span>
+      </div>
+
+      {/* Плашка отмены случайного скрытия (3 секунды) */}
+      {undoState && (
+        <div
+          role="status"
+          className="mt-3 p-3 rounded-zine-sm bg-zine-ink text-zine-paper flex items-center justify-between gap-2.5"
+        >
+          <span className="min-w-0 text-xs font-semibold truncate">
+            🙈 Скрыто: {undoState.item.event.title}
+          </span>
+          <button
+            type="button"
+            onClick={handleUndoHide}
+            className="shrink-0 min-h-[36px] px-3 rounded-full bg-zine-terracotta text-white text-xs font-extrabold inline-flex items-center gap-1 active:scale-95 transition-transform cursor-pointer"
+          >
+            <RotateCcw size={13} />
+            <span>Отменить ({undoState.secondsLeft}с)</span>
+          </button>
+        </div>
+      )}
+
+      {/* Сообщение после свайпа вправо / лайка */}
+      {likedBanner && !undoState && (
+        <div
+          role="status"
+          className="mt-3 p-3 rounded-zine-sm bg-zine-sage/15 border border-zine-sage/40 flex items-center justify-between gap-2.5"
+        >
+          <span className="min-w-0 text-xs font-bold text-zine-ink leading-snug">
+            ❤️ Добавили в твой раздел лайков сходок!
+          </span>
+          {onOpenLikedEvents && (
+            <button
+              type="button"
+              onClick={() => {
+                telegramService.haptic('selection');
+                onClose();
+                onOpenLikedEvents();
+              }}
+              className="shrink-0 min-h-[36px] px-3 rounded-full bg-zine-cardElevated border border-zine-border text-xs font-extrabold text-zine-terracotta inline-flex items-center gap-1 active:scale-95 transition-transform cursor-pointer"
+            >
+              <span>К лайкам ❤️</span>
+              <ChevronRight size={14} />
+            </button>
+          )}
+        </div>
+      )}
 
       {loading ? (
         <div className="mt-4 space-y-3" role="status" aria-label="Загружаем персональную подборку">
           <div className="h-24 rounded-zine bg-zine-card animate-pulse" />
           <div className="h-24 rounded-zine bg-zine-card animate-pulse" />
         </div>
-      ) : items.length === 0 ? (
-        <div className="py-8 text-center">
+      ) : localItems.length === 0 ? (
+        <div className="py-7 text-center">
           <div className="text-[42px] mb-2">🎯</div>
-          <p className="font-serif font-bold text-lead text-zine-ink">Пока новых персональных находок нет</p>
-          <p className="mt-1.5 text-sm2 text-zine-inkMuted">
-            Как только появится встреча точно под твою анкету или от любимого автора, она сразу появится здесь.
+          <p className="font-serif font-bold text-lead text-zine-ink">
+            {noMoreLeft ? 'Все подходящие встречи на ближайшие дни просмотрены' : 'Эту порцию встреч ты уже разобрал'}
           </p>
-          <button
-            type="button"
-            onClick={() => {
-              telegramService.haptic('selection');
-              onClose();
-              onBrowseAll();
-            }}
-            className="mt-4 min-h-[48px] px-6 rounded-full bg-zine-terracotta text-white text-body font-bold cursor-pointer active:scale-[0.98] transition-transform"
-          >
-            Посмотреть все сходки
-          </button>
+          <p className="mt-1.5 text-sm2 text-zine-inkMuted">
+            {noMoreLeft
+              ? 'Загляни в общую ленту сходок или в сохранённые лайки ❤️ - как только появятся новые встречи, подберём ещё.'
+              : 'Нажми кнопку ниже, чтобы подобрать ещё подходящих встреч по Минску, или открой всю ленту.'}
+          </p>
+          <div className="mt-4 flex flex-col gap-2.5">
+            {!noMoreLeft && (
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={handleLoadMore}
+                className="w-full min-h-[48px] px-5 rounded-full bg-zine-terracotta text-white text-body font-bold inline-flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-transform disabled:opacity-60"
+              >
+                {loadingMore ? <Loader2 size={18} className="animate-spin" /> : <RefreshCw size={18} />}
+                <span>Подобрать мне ещё</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                telegramService.haptic('selection');
+                onClose();
+                onBrowseAll();
+              }}
+              className="w-full min-h-[48px] px-5 rounded-full bg-zine-card border border-zine-border text-body font-bold text-zine-ink cursor-pointer active:scale-[0.98] transition-transform"
+            >
+              Посмотреть все сходки
+            </button>
+          </div>
         </div>
       ) : (
-        <div className="mt-4 space-y-2.5">
-          {items.map(({ event, reason }) => {
-            const cat = eventCategoryOf(event);
-            return (
-              <button
-                key={event.id}
-                type="button"
-                onClick={() => {
-                  telegramService.haptic('selection');
-                  api.markForYouOpened(event.id);
-                  onClose();
-                  onOpenEvent(event);
-                }}
-                className="w-full p-3.5 rounded-zine bg-zine-cardElevated border border-zine-border text-left flex items-start gap-3 active:scale-[0.99] transition-transform cursor-pointer"
-              >
-                <span className="w-12 h-12 shrink-0 rounded-zine-sm bg-zine-card flex items-center justify-center text-[25px] leading-none" aria-hidden>
-                  {cat.emoji}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="inline-block px-2 py-0.5 rounded-full bg-zine-mustard/20 text-zine-mustardInk text-[12px] font-bold">
-                    {reason}
-                  </span>
-                  <span className="mt-1 block font-serif font-bold text-body text-zine-ink leading-snug line-clamp-2">{event.title}</span>
-                  <span className="mt-0.5 block text-cap font-semibold text-zine-terracotta">{formatEventDate(event.dateTime)}</span>
-                  <span className="mt-0.5 flex items-center gap-1 text-cap text-zine-inkMuted">
-                    <MapPin size={13} className="shrink-0" />
-                    <span className="truncate">{event.locationName}</span>
-                    <span className="shrink-0">· {priceLabel(event)}</span>
-                  </span>
-                </span>
-                <ChevronRight size={18} className="mt-3 shrink-0 text-zine-inkMuted" />
-              </button>
-            );
-          })}
+        <div className="mt-3.5 space-y-2.5">
+          {localItems.map((item, idx) => (
+            <ForYouSwipeCard
+              key={item.event.id}
+              item={item}
+              onOpen={() => {
+                telegramService.haptic('selection');
+                api.markForYouOpened(item.event.id);
+                onClose();
+                onOpenEvent(item.event);
+              }}
+              onLike={() => handleLikeCard(item)}
+              onHide={() => handleHideCard(item, idx)}
+            />
+          ))}
+
+          <div className="pt-2 space-y-2">
+            {noMoreLeft && (
+              <p className="text-center text-xs text-zine-inkMuted">
+                Пока показали все самые подходящие встречи на ближайшие дни 🤗
+              </p>
+            )}
+            <button
+              type="button"
+              disabled={loadingMore}
+              onClick={handleLoadMore}
+              className="w-full min-h-[48px] px-4 rounded-zine-sm bg-zine-card border-2 border-zine-border text-sm2 font-bold text-zine-ink flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer disabled:opacity-60"
+            >
+              {loadingMore ? <Loader2 size={18} className="animate-spin" /> : <Sparkles size={17} className="text-zine-terracotta" />}
+              <span>Подобрать мне ещё</span>
+            </button>
+          </div>
         </div>
       )}
     </BottomSheet>

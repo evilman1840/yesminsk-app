@@ -717,8 +717,23 @@ class ApiService {
   }
 
   // Персональная полка «🎯 Подобрано под твои интересы»
-  async getForYouEvents(): Promise<{ items: ForYouItem[]; unseenCount: number }> {
-    return this.request('/smart-gather/for-you', {}, true);
+  async getForYouEvents(opts?: { more?: boolean; excludeIds?: string[] }): Promise<{ items: ForYouItem[]; unseenCount: number }> {
+    const q = new URLSearchParams();
+    if (opts?.more) q.set('more', '1');
+    if (opts?.excludeIds?.length) q.set('exclude', opts.excludeIds.slice(0, 100).join(','));
+    const qs = q.toString() ? `?${q.toString()}` : '';
+    return this.request(`/smart-gather/for-you${qs}`, {}, true);
+  }
+
+  async sendForYouFeedback(
+    eventId: string,
+    action: 'like' | 'hide' | 'undo_hide'
+  ): Promise<{ ok: boolean; isLiked?: boolean; likesCount?: number; hidden?: boolean }> {
+    return this.request(
+      `/smart-gather/${encodeURIComponent(eventId)}/feedback`,
+      { method: 'POST', body: JSON.stringify({ action }) },
+      true
+    );
   }
 
   markForYouSeen(): void {

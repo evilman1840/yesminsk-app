@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { useReducedMotion } from 'framer-motion';
+import './NoticeBar.css';
 import { telegramService } from '../../services/telegram';
 import { NOTICE_TEXTS as T } from '../../texts/notices';
 import { AnalyticsNotice } from '../../analytics/contract';
@@ -45,6 +47,56 @@ function useNoticeExposure(notice: Notice | undefined, placement: 'bottom' | 'he
   return ref;
 }
 
+const NoticeMarqueeText: React.FC<{ text: string; className?: string }> = ({ text, className = '' }) => {
+  const reducedMotion = useReducedMotion();
+  const boxRef = useRef<HTMLSpanElement>(null);
+  const measureRef = useRef<HTMLSpanElement>(null);
+  const [overflowPx, setOverflowPx] = useState(0);
+
+  useEffect(() => {
+    const box = boxRef.current;
+    const measure = measureRef.current;
+    if (!box || !measure) return;
+    const update = () => {
+      const boxW = box.clientWidth;
+      const textW = measure.scrollWidth;
+      setOverflowPx(textW > boxW + 4 ? textW : 0);
+    };
+    update();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+    ro?.observe(box);
+    return () => ro?.disconnect();
+  }, [text]);
+
+  if (reducedMotion) {
+    return <span className={`block whitespace-normal leading-snug ${className}`}>{text}</span>;
+  }
+
+  const durationSec = overflowPx > 0 ? Math.max(9, Math.round((overflowPx + 48) / 34)) : 0;
+
+  return (
+    <span
+      ref={boxRef}
+      className={`relative block min-w-0 ${overflowPx > 0 ? 'zine-notice-marquee-viewport' : 'overflow-hidden'} ${className}`}
+    >
+      {/* Невидимый эталон ширины текста в одну строку */}
+      <span ref={measureRef} aria-hidden="true" className="pointer-events-none invisible fixed left-0 top-0 whitespace-nowrap">
+        {text}
+      </span>
+      {overflowPx > 0 ? (
+        <span className="zine-notice-marquee-track whitespace-nowrap" style={{ animationDuration: `${durationSec}s` }}>
+          <span>{text}</span>
+          <span aria-hidden="true" className="px-5 text-zine-inkMuted">•</span>
+          <span aria-hidden="true">{text}</span>
+          <span aria-hidden="true" className="px-5 text-zine-inkMuted">•</span>
+        </span>
+      ) : (
+        <span className="block truncate">{text}</span>
+      )}
+    </span>
+  );
+};
+
 /** One contextual suggestion. Closing frees the whole slot until tomorrow. */
 export const NoticeBar: React.FC<{ notices: Notice[] }> = ({ notices }) => {
   const [state, setState] = useState(readNoticeState);
@@ -57,25 +109,26 @@ export const NoticeBar: React.FC<{ notices: Notice[] }> = ({ notices }) => {
   }, [state.snoozedUntil]);
   if (!notice) return null;
   const hide = () => setState(dismissNotice(notice.id, notice.hideDays));
+  const actionLabel = notice.action || (notice.onClick ? '→' : undefined);
   return (
     <div ref={ref} className="shrink-0 px-3 pt-1.5 pb-1 bg-zine-paper" aria-label="Подсказка">
       <div className="flex items-center rounded-zine-sm bg-zine-card border border-zine-border">
-        <button type="button" aria-label={`${notice.text}${notice.action ? ` ${notice.action}` : ''}`} onClick={() => {
+        <button type="button" aria-label={`${notice.text}${actionLabel ? ` ${actionLabel}` : ''}`} onClick={() => {
           if (!notice.onClick) return;
           track('gulyai_notice_clicked', { notice_kind: notice.kind, notice_placement: 'bottom' });
           telegramService.haptic('selection'); hide(); notice.onClick(true);
         }} disabled={!notice.onClick}
-          className="flex-1 min-w-0 min-h-11 pl-3.5 py-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-left text-sm2 font-semibold text-zine-ink disabled:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-zine-terracotta">
+          className="flex-1 min-w-0 min-h-11 pl-3.5 pr-1.5 py-2 flex items-center gap-2 text-left text-sm2 font-semibold text-zine-ink active:scale-[0.99] transition-transform cursor-pointer disabled:cursor-default disabled:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-zine-terracotta">
           {notice.headline ? <span className="flex-1 min-w-0">
-            <span className="block truncate">{notice.headline}</span>
-            <span className="block truncate text-cap font-normal text-zine-inkMuted">{notice.detail}</span>
-          </span> : <span className="flex-1 min-w-[150px] line-clamp-2">{notice.text}</span>}
-          {notice.action && <span aria-hidden="true" className="shrink-0 text-zine-terracotta whitespace-nowrap">{notice.headline ? '→' : notice.action}</span>}
+            <NoticeMarqueeText text={notice.headline} />
+            {notice.detail && <span className="block truncate text-cap font-normal text-zine-inkMuted">{notice.detail}</span>}
+          </span> : <span className="flex-1 min-w-0"><NoticeMarqueeText text={notice.text} /></span>}
+          {actionLabel && <span aria-hidden="true" className="shrink-0 text-zine-terracotta font-bold whitespace-nowrap">{notice.headline ? '→' : actionLabel}</span>}
         </button>
         <button type="button" onClick={() => {
           track('gulyai_notice_dismissed', { notice_kind: notice.kind, notice_placement: 'bottom' });
           telegramService.haptic('light'); hide(); notice.onDismiss?.();
-        }} aria-label={T.closeUntilTomorrow} className="w-11 h-11 shrink-0 flex items-center justify-center text-zine-inkMuted rounded-zine-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-zine-terracotta">
+        }} aria-label={T.closeUntilTomorrow} className="w-11 h-11 shrink-0 flex items-center justify-center text-zine-inkMuted rounded-zine-sm cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-zine-terracotta">
           <X size={18} />
         </button>
       </div>
