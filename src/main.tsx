@@ -63,6 +63,9 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).get('preview') =
 } else if (import.meta.env.DEV && new URLSearchParams(location.search).get('preview') === 'threads') {
   // ?preview=threads — карточки внешних встреч из Threads и «Забрать встречу себе»
   import('./dev/ThreadsEventPreview').then(({ ThreadsEventPreview }) => root.render(<ThreadsEventPreview />));
+} else if (import.meta.env.DEV && new URLSearchParams(location.search).get('preview') === 'create-meetup') {
+  // ?preview=create-meetup — обновлённый UI/UX создания Сходки (Шаг 1, Своя идея, По шаблону)
+  import('./dev/CreateMeetupPreview').then(({ CreateMeetupPreview }) => root.render(<CreateMeetupPreview />));
 } else {
   root.render(
     <React.StrictMode>

@@ -32,8 +32,10 @@ export const DemandMapBox: React.FC<{
 }> = ({ category, isPaid, payTo, donation, price, dateTime, mode, scope, onChangeMode, onChangeScope, onPickArea }) => {
   const [data, setData] = useState<DemandPreviewData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [expanded, setExpanded] = useState(false);
   const userTouchedMode = useRef(false);
   const isCommercialFixed = Boolean(isPaid && payTo === 'host' && !donation);
+  const isOpen = expanded || isCommercialFixed;
 
   useEffect(() => {
     let active = true;
@@ -68,144 +70,166 @@ export const DemandMapBox: React.FC<{
   }, [category, isPaid, payTo, donation, price, dateTime, isCommercialFixed]);
 
   const trialsLeft = data?.freeTrialsLeft ?? 2;
+  const subSummary =
+    mode === 'basic'
+      ? isCommercialFixed
+        ? 'Размещение в ленте и на Карте (0 р.)'
+        : 'Обычный сбор по району (0 р.)'
+      : trialsLeft > 0
+        ? `Умный сбор включён бесплатно (${trialsLeft} из 2)`
+        : 'Запрос на Умный сбор уйдёт Мише';
 
   return (
-    <div className="p-4 rounded-zine border-2 border-dashed border-zine-mustard/75 bg-zine-mustard/10 space-y-3">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <p className="text-body font-bold text-zine-ink flex items-center gap-1.5">
-            <span aria-hidden>🎯</span>
-            <span>Карта спроса и Умный сбор</span>
-          </p>
-          <p className="mt-0.5 text-cap text-zine-inkMuted">
-            {isPaid
-              ? 'Живые люди в ГУЛЯЙ за последние 7-14 дней, которым подходят твоя тема и цена'
-              : 'Живые люди в ГУЛЯЙ за последние 7-14 дней, которым интересна твоя тема'}
-          </p>
+    <div className="p-3.5 rounded-zine border border-dashed border-zine-mustard/80 bg-zine-mustard/10 space-y-3">
+      <div className="flex items-center justify-between gap-2.5">
+        <div className="min-w-0 flex-1">
+          {loading && !data ? (
+            <div className="space-y-1.5 py-0.5">
+              <div className="h-4 w-4/5 rounded-full bg-zine-card animate-pulse" />
+              <div className="h-3.5 w-3/5 rounded-full bg-zine-card animate-pulse" />
+            </div>
+          ) : (
+            <>
+              <p className="text-sm2 font-bold text-zine-ink leading-snug">
+                🎯{' '}
+                {data && data.total > 0 ? (
+                  <>
+                    Позовём ~<span className="text-zine-terracotta tabular-nums">{data.total}</span> чел. по интересам
+                  </>
+                ) : (
+                  'Бережно позовём людей по интересам'
+                )}
+              </p>
+              <p className="mt-0.5 text-xs text-zine-inkMuted leading-snug">{subSummary}</p>
+            </>
+          )}
         </div>
+        {!isCommercialFixed && (
+          <button
+            type="button"
+            onClick={() => {
+              telegramService.haptic('selection');
+              setExpanded((v) => !v);
+            }}
+            className="shrink-0 min-h-[38px] px-3 rounded-full bg-zine-cardElevated border border-zine-border text-xs font-bold text-zine-ink active:scale-95 transition-transform cursor-pointer"
+          >
+            {isOpen ? 'Свернуть ▴' : 'Настроить ▾'}
+          </button>
+        )}
       </div>
 
-      {loading && !data ? (
-        <div className="space-y-2 py-1">
-          <div className="h-9 rounded-zine-sm bg-zine-card animate-pulse" />
-          <div className="h-7 w-3/4 rounded-full bg-zine-card animate-pulse" />
-        </div>
-      ) : data ? (
-        <>
-          <div className="p-3 rounded-zine-sm bg-zine-cardElevated border border-zine-border flex items-center justify-between gap-2">
-            <div>
-              <p className="text-sm2 font-bold text-zine-ink">
-                Подходят сейчас: <span className="text-zine-terracotta tabular-nums">{data.total}</span> чел.
-              </p>
+      {isOpen && (
+        <div className="pt-2.5 border-t border-zine-border/70 space-y-3">
+          {data && (
+            <>
               <p className="text-cap text-zine-inkMuted">
-                🔥 За 7 дней: {data.active7d} · 🌤 За 8-14 дней: {data.active14d}
-                {data.followersCount > 0 ? ` · 🔔 Твои подписчики: ${data.followersCount}` : ''}
+                🔥 Активны за 7 дней: {data.active7d} · 🌤 за 8-14 дней: {data.active14d}
+                {data.followersCount > 0 ? ` · 🔔 Подписчики: ${data.followersCount}` : ''}
               </p>
-            </div>
-          </div>
 
-          {data.topAreas.length > 0 && (
-            <div>
-              <p className="text-cap font-semibold text-zine-inkMuted mb-1.5">📍 Где им удобнее всего собираться:</p>
-              <div className="flex flex-wrap gap-1.5">
-                {data.topAreas.map((a) => (
+              {data.topAreas.length > 0 && (
+                <div>
+                  <p className="text-cap font-semibold text-zine-inkMuted mb-1.5">📍 Где им удобнее собираться:</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {data.topAreas.map((a) => (
+                      <button
+                        type="button"
+                        key={a.area}
+                        onClick={() => {
+                          if (!onPickArea) return;
+                          telegramService.haptic('selection');
+                          onPickArea(a.area);
+                        }}
+                        className={`h-8 px-2.5 rounded-full bg-zine-cardElevated border border-zine-border text-cap font-semibold text-zine-ink flex items-center gap-1 ${
+                          onPickArea ? 'active:scale-95 transition-transform cursor-pointer' : ''
+                        }`}
+                      >
+                        <span>{a.area}</span>
+                        <span className="text-zine-terracotta font-bold tabular-nums">{a.count}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => {
+                userTouchedMode.current = true;
+                telegramService.haptic('selection');
+                onChangeMode('smart');
+              }}
+              className={`w-full p-3 rounded-zine-sm border-2 text-left transition-colors cursor-pointer ${
+                mode === 'smart' ? 'border-zine-terracotta bg-zine-terracotta/10' : 'border-zine-border bg-zine-cardElevated'
+              }`}
+            >
+              <span className="flex items-center justify-between gap-2">
+                <span className="text-sm2 font-bold text-zine-ink">
+                  {trialsLeft > 0 ? `🎁 Умный сбор от бота (бесплатно, ${trialsLeft} из 2)` : '🎯 Запросить Умный сбор от бота'}
+                </span>
+                {mode === 'smart' && <Check size={18} strokeWidth={3} className="shrink-0 text-zine-terracotta" />}
+              </span>
+              <span className="block mt-0.5 text-cap text-zine-inkMuted">
+                {trialsLeft > 0
+                  ? 'Добавим встречу в подборки и раздел «Для тебя» ребятам под твою тему.'
+                  : 'Сходка сразу появится в ленте, а запрос подключить Умный сбор уйдёт Мише.'}
+              </span>
+            </button>
+
+            {mode === 'smart' && (
+              <div className="flex gap-2">
+                {(
+                  [
+                    ['city', '🏙 Весь Минск'],
+                    ['area', '📍 Только рядом']
+                  ] as const
+                ).map(([id, label]) => (
                   <button
                     type="button"
-                    key={a.area}
+                    key={id}
                     onClick={() => {
-                      if (!onPickArea) return;
                       telegramService.haptic('selection');
-                      onPickArea(a.area);
+                      onChangeScope(id);
                     }}
-                    className={`h-8 px-2.5 rounded-full bg-zine-cardElevated border border-zine-border text-cap font-semibold text-zine-ink flex items-center gap-1 ${
-                      onPickArea ? 'active:scale-95 transition-transform cursor-pointer' : ''
+                    className={`flex-1 min-h-[42px] px-2.5 rounded-full border text-cap font-bold cursor-pointer transition-colors ${
+                      scope === id ? 'border-zine-ink bg-zine-ink text-zine-paper' : 'border-zine-border bg-zine-cardElevated text-zine-inkMuted'
                     }`}
                   >
-                    <span>{a.area}</span>
-                    <span className="text-zine-terracotta font-bold tabular-nums">{a.count}</span>
+                    {label}
                   </button>
                 ))}
               </div>
-            </div>
-          )}
-        </>
-      ) : null}
+            )}
 
-      <div className="pt-1 space-y-2">
-        <p className="text-cap font-bold text-zine-ink">Как позвать участников:</p>
-        <button
-          type="button"
-          onClick={() => {
-            userTouchedMode.current = true;
-            telegramService.haptic('selection');
-            onChangeMode('smart');
-          }}
-          className={`w-full p-3 rounded-zine-sm border-2 text-left transition-colors cursor-pointer ${
-            mode === 'smart' ? 'border-zine-terracotta bg-zine-terracotta/10' : 'border-zine-border bg-zine-cardElevated'
-          }`}
-        >
-          <span className="flex items-center justify-between gap-2">
-            <span className="text-sm2 font-bold text-zine-ink">
-              {trialsLeft > 0 ? `🎁 Умный сбор от бота (бесплатно, ${trialsLeft} из 2)` : '🎯 Запросить Умный сбор от бота'}
-            </span>
-            {mode === 'smart' && <Check size={18} strokeWidth={3} className="shrink-0 text-zine-terracotta" />}
-          </span>
-          <span className="block mt-1 text-cap text-zine-inkMuted">
-            {trialsLeft > 0
-              ? 'Подберём активных ребят по Минску под твою тему и бережно добавим встречу в их подборки и раздел «Для тебя».'
-              : 'Две бесплатные пробы уже использованы. Сходка сразу появится в приложении, а запрос подключить Умный сбор уйдёт Мише.'}
-          </span>
-        </button>
-
-        {mode === 'smart' && (
-          <div className="flex gap-2">
-            {(
-              [
-                ['city', '🏙 Весь Минск по интересам'],
-                ['area', '📍 Только рядом с местом']
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                type="button"
-                key={id}
-                onClick={() => {
-                  telegramService.haptic('selection');
-                  onChangeScope(id);
-                }}
-                className={`flex-1 min-h-[40px] px-2.5 rounded-full border text-cap font-bold cursor-pointer transition-colors ${
-                  scope === id ? 'border-zine-ink bg-zine-ink text-zine-paper' : 'border-zine-border bg-zine-cardElevated text-zine-inkMuted'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+            <button
+              type="button"
+              onClick={() => {
+                userTouchedMode.current = true;
+                telegramService.haptic('selection');
+                onChangeMode('basic');
+              }}
+              className={`w-full p-3 rounded-zine-sm border-2 text-left transition-colors cursor-pointer ${
+                mode === 'basic' ? 'border-zine-ink bg-zine-card' : 'border-zine-border bg-zine-cardElevated'
+              }`}
+            >
+              <span className="flex items-center justify-between gap-2">
+                <span className="text-sm2 font-bold text-zine-ink">
+                  {isCommercialFixed ? 'Бесплатно в ленте и на Карте (0 р.)' : 'Обычный сбор по району (0 р.)'}
+                </span>
+                {mode === 'basic' && <Check size={18} strokeWidth={3} className="shrink-0 text-zine-ink" />}
+              </span>
+              <span className="block mt-0.5 text-cap text-zine-inkMuted">
+                {isCommercialFixed
+                  ? 'Карточка, запись и чат участников без рассылки по базе'
+                  : 'Карточка в ленте и приглашения соседям рядом (не тратит пробный сбор)'}
+              </span>
+            </button>
           </div>
-        )}
-
-        <button
-          type="button"
-          onClick={() => {
-            userTouchedMode.current = true;
-            telegramService.haptic('selection');
-            onChangeMode('basic');
-          }}
-          className={`w-full p-3 rounded-zine-sm border-2 text-left transition-colors cursor-pointer ${
-            mode === 'basic' ? 'border-zine-ink bg-zine-card' : 'border-zine-border bg-zine-cardElevated'
-          }`}
-        >
-          <span className="flex items-center justify-between gap-2">
-            <span className="text-sm2 font-bold text-zine-ink">
-              {isCommercialFixed ? 'Бесплатно в ленте и на Карте (0 р.)' : 'Обычный сбор по району (0 р.)'}
-            </span>
-            {mode === 'basic' && <Check size={18} strokeWidth={3} className="shrink-0 text-zine-ink" />}
-          </span>
-          <span className="block mt-0.5 text-cap text-zine-inkMuted">
-            {isCommercialFixed
-              ? 'Карточка, запись, чат участников и прямая ссылка без рассылки приглашений по базе'
-              : 'Карточка в ленте и на Карте + обычные приглашения соседям рядом (не тратит пробный Умный сбор)'}
-          </span>
-        </button>
-      </div>
+        </div>
+      )}
     </div>
   );
 };

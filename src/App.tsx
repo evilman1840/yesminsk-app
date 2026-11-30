@@ -2032,6 +2032,7 @@ export const App: React.FC = () => {
                 places={places}
                 myCoords={currentUser.coordinates}
                 myGender={currentUser.gender}
+                myHostedCount={currentUser.hostedCount}
                 initialWish={pendingWish}
                 onInitialWishUsed={() => setPendingWish(null)}
                 onInitialCreateUsed={() => setPendingCreate(null)}

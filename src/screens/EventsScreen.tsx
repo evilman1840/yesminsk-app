@@ -3,7 +3,7 @@ import { NavDrawerSlot } from '../components/common/AppNavOverlays';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { thumb, NO_PHOTO } from '../utils/thumb';
 import { Plus, Check, Loader2, Edit2, Trash2, Repeat2, Navigation, MapPinned, Share2, ChevronRight, EyeOff, SlidersHorizontal, X, MapPin } from 'lucide-react';
-import { AppEvent, AudienceGender, audienceLabel, EventCategory, EVENT_CATEGORIES_CONFIG, EVENT_CATEGORY_ROWS, LEGACY_CATEGORIES, isLegacyCategory, eventCategoryOf, isGathering, isUnclaimedExternal, EventTag, EVENT_TAGS, JoinOptions, EventWhen, EVENT_WHEN, matchesWhen, EventPayload, EventTemplate, TemplateField, CUSTOM_TEMPLATE, SUPPORT_RULES, MeetupCreateRequest, MeetupPlace, MeetupFormSource, PlaceItem, WishSummaryItem, WishWindow, MeetupStats, PayTo } from '../types';
+import { AppEvent, AudienceGender, audienceLabel, EventCategory, EVENT_CATEGORIES_CONFIG, LEGACY_CATEGORIES, isLegacyCategory, eventCategoryOf, isGathering, isUnclaimedExternal, EventTag, EVENT_TAGS, JoinOptions, EventWhen, EVENT_WHEN, matchesWhen, EventPayload, EventTemplate, TemplateField, CUSTOM_TEMPLATE, SUPPORT_RULES, MeetupCreateRequest, MeetupPlace, MeetupFormSource, PlaceItem, WishSummaryItem, WishWindow, MeetupStats, PayTo } from '../types';
 import { telegramService } from '../services/telegram';
 import { api } from '../services/api';
 import { BottomSheet } from '../components/ui/BottomSheet';
@@ -174,6 +174,7 @@ export interface EventsScreenProps {
   places?: PlaceItem[]; // для «Хочу сходить»: выбор места
   myCoords?: [number, number]; // точка из анкеты [lat, lng]: расстояние до мест в форме сходки
   myGender?: string; // свой пол: «только девушки / мужчины» можно выбрать только свой
+  myHostedCount?: number; // сколько состоявшихся сходок уже провёл(а) — опытным памятку новичка не показываем
   initialWish?: { placeId?: string; mine?: boolean; kind?: string } | null; // открыть «Хочу сходить» сразу (из сообщения бота; mine — к «Моим желаниям»)
   onInitialWishUsed?: () => void;
   onOpenWishPeople?: (item: WishSummaryItem) => void; // «76 человек хотят на кофе»: список людей, 👋 и «Позвать в компанию»
@@ -186,6 +187,12 @@ export interface EventsScreenProps {
 
 // 🏆 «Организаторы месяца»: открывал ли хоть раз (пока нет — кубок мигает)
 const HOSTS_SEEN_KEY = 'yesminsk_hosts_seen';
+const CREATE_HOW_HIDDEN_KEY = 'yesminsk_create_how_hidden';
+
+// Порядок шаблонов по реальному спросу из базы (подстраховка, если на сервере ещё старый порядок)
+const DEMAND_TEMPLATE_ORDER = ['walk', 'coffee', 'boardgames', 'cinema', 'sport', 'learn', 'relax', 'support', 'expo', 'skiing'];
+const PRIMARY_CUSTOM_CATEGORIES: EventCategory[] = ['walk', 'cafe', 'boardgames', 'sport', 'learn', 'trip_outdoors'];
+const EXTRA_CUSTOM_CATEGORIES: EventCategory[] = ['cinema', 'relax', 'support', 'exhibition', 'bar', 'restaurant', 'museum'];
 // Баннер «Хочу сходить»: из скольких лучших желаний показываем по очереди и насколько поднимаем ближайшие
 const BAR_WISHES = 4;
 // Подсказка у звезды «Мои»: сколько раз показали и когда (чтобы не больше двух раз)
@@ -215,6 +222,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   places = [],
   myCoords,
   myGender,
+  myHostedCount,
   initialWish,
   onInitialWishUsed,
   onOpenWishPeople,
@@ -409,6 +417,18 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   const topWish = barWishes.length < 2 || barTurn % 2 === 0 ? barWishes[0] : barWishes[1 + (Math.floor(barTurn / 2) % (barWishes.length - 1))];
   const [price, setPrice] = useState('');
   const [isPhotoUploading, setIsPhotoUploading] = useState(false);
+  const [showMoreTemplates, setShowMoreTemplates] = useState(false);
+  const [isTemplateTextOpen, setIsTemplateTextOpen] = useState(false);
+  const [isCustomMoreCatsOpen, setIsCustomMoreCatsOpen] = useState(false);
+  const [isCustomSeatsInput, setIsCustomSeatsInput] = useState(false);
+  const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
+  const [howHidden, setHowHidden] = useState(() => {
+    try {
+      return localStorage.getItem(CREATE_HOW_HIDDEN_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   // Последние название и описание, которые заполнил шаблон: пока человек их не правил, обновляем вместе с полями
   const autoText = useRef<{ title: string; description: string }>({ title: '', description: '' });
   const template = templates?.find((t) => t.key === templateKey) || null;
@@ -420,9 +440,6 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   }, []);
   const formRef = useRef<HTMLFormElement>(null);
   const formErrorRef = useRef<HTMLDivElement>(null);
-  // «Своя идея»: после выбора сразу показываем, что будем делать, а не верх формы
-  const categoryRef = useRef<HTMLDivElement>(null);
-  const scrollToCategory = useRef(false);
 
   // «Опубликовать» — нативная MainButton; requestSubmit запускает и проверку required-полей
   const hasNativeSubmit = useMainButton({
@@ -432,14 +449,6 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     active: isModalOpen && !isMapPickerOpen && formStep === 'form'
   });
   useClosingConfirmation(isModalOpen && Boolean(title.trim() || description.trim()));
-
-  // Выбрали «Свою идею» — прокручиваем к выбору типа, когда шторка формы доехала
-  useEffect(() => {
-    if (!isModalOpen || formStep !== 'form' || !scrollToCategory.current) return;
-    scrollToCategory.current = false;
-    const t = setTimeout(() => categoryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 250);
-    return () => clearTimeout(t);
-  }, [isModalOpen, formStep]);
 
   // Ошибка формы вверху шторки — прокручиваем к ней, кнопка-то внизу
   useEffect(() => {
@@ -616,8 +625,14 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   };
 
   const closeModal = () => {
-    // Закрыли новую сходку, не опубликовав: где именно
-    if (!editingEventId && formSession.current && !formSession.current.done) track('closed', { closedAt: formStep, missing: formStep === 'form' ? missingFields() : undefined });
+    // Закрыли новую сходку, не опубликовав: где именно и на каком шаблоне
+    if (!editingEventId && formSession.current && !formSession.current.done) {
+      track('closed', {
+        closedAt: formStep,
+        template: templateKey || undefined,
+        missing: formStep === 'form' ? missingFields() : undefined
+      });
+    }
     formSession.current = null;
     setIsModalOpen(false);
   };
@@ -632,6 +647,12 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     setDurationMinutes(0);
     setPhotos([]);
     setIsPhotoUploading(false);
+    setShowMoreTemplates(false);
+    setIsTemplateTextOpen(false);
+    setIsCustomMoreCatsOpen(false);
+    setIsCustomSeatsInput(false);
+    setIsAdvancedOpen(false);
+    setSeatsBumped(false);
     setIsPaid(false);
     setPayTo('venue');
     setDonation(false);
@@ -653,7 +674,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     setWelcomesSolo(false);
     setTitle('');
     setDescription('');
-    const startCategory = presetCategory || 'cafe';
+    const startCategory = presetCategory || 'other';
     setCategory(startCategory);
     setCustomCategory('');
     setLocationName(place?.name || '');
@@ -729,6 +750,11 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     setWelcomesSolo(Boolean(ev.welcomesSolo));
     setPrice(ev.price ? String(ev.price).replace('.', ',') : '');
     setIsPhotoUploading(false);
+    setIsTemplateTextOpen(Boolean(ev.templateId && ev.templateId !== CUSTOM_TEMPLATE));
+    setIsCustomMoreCatsOpen(false);
+    setIsCustomSeatsInput(false);
+    setIsAdvancedOpen(false);
+    setSeatsBumped(false);
     autoText.current = { title: ev.title || '', description: ev.description || '' };
     setFormStep('form');
     setFormError(null);
@@ -760,19 +786,24 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     }
   };
 
-  // Выбрали шаблон — заполняем форму за человека
+  // Выбрали шаблон — заполняем форму за человека (всегда с самого верха шторки, без прыжков скролла)
   const applyTemplate = (tpl: EventTemplate, presetExtras?: Record<string, string>) => {
     telegramService.haptic('selection');
     if (!editingEventId) track('template', { template: tpl.key });
     setTemplateKey(tpl.key);
     setFormError(null);
+    setIsTemplateTextOpen(false);
+    setIsCustomMoreCatsOpen(false);
+    setIsCustomSeatsInput(false);
+    setIsAdvancedOpen(false);
+    setSeatsBumped(false);
     if (tpl.key === CUSTOM_TEMPLATE) {
-      scrollToCategory.current = true;
       setExtras({});
       setDurationMinutes(0);
       setTitle('');
       setDescription('');
-      setCategory('cafe');
+      setCategory('other');
+      setCustomCategory('');
       setTags([]);
       setMaxParticipants('0');
       setIsPaid(false);
@@ -914,13 +945,16 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   // Ошибка формы: показываем и записываем в воронку (чтобы понять, где бросают)
   const failForm = (text: string, error: string) => {
     setFormError(text);
-    if (!editingEventId) track('error', { error, missing: missingFields() });
+    if (!editingEventId) track('error', { error, template: templateKey || undefined, missing: missingFields() });
   };
 
   const handleSubmitForm = async (e: React.FormEvent) => {
     e.preventDefault();
     const missing = missingFields().filter((f) => f !== 'templateField');
     if (missing.length) {
+      if (isTemplateForm && (missing.includes('title') || missing.includes('description'))) {
+        setIsTemplateTextOpen(true);
+      }
       failForm(M.missingFields(missing.map((f) => M.fieldNames[f]).join(', ')), 'required');
       return;
     }
@@ -1441,663 +1475,1016 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
       )}
 
       {/* Создание / редактирование сходки: сначала выбор идеи, потом заполненная форма */}
-      {isModalOpen && formStep === 'pick' && templates && (
-        <BottomSheet title={M.pickTitle} onClose={closeModal}>
-          <p className="text-body text-zine-inkMuted">{M.pickHint}</p>
-          {placeLabel && <p className="mt-2 text-sm2 font-semibold text-zine-ink truncate">📍 {M.pickForPlace(placeLabel)}</p>}
-          <div className="mt-4 grid grid-cols-2 gap-2">
-            {templatesForPlace(templates, pickPlaceType)
-              .filter((t) => t.key !== CUSTOM_TEMPLATE)
-              .map((t) => (
-                <button
-                  type="button"
-                  key={t.key}
-                  onClick={() => applyTemplate(t)}
-                  className="min-h-[104px] p-3 rounded-zine-sm bg-zine-card text-left flex flex-col gap-1.5 active:scale-[0.97] transition-transform cursor-pointer"
-                >
-                  <span className="text-[30px] leading-none">{t.emoji}</span>
-                  <span className="text-body font-bold text-zine-ink leading-tight">{t.name}</span>
-                  <span className="mt-auto text-cap text-zine-inkMuted">
-                    {[t.seats ? `${t.seats} ${plural(t.seats, 'место', 'места', 'мест')}` : '', t.durationMinutes ? M.duration(t.durationMinutes) : ''].filter(Boolean).join(' · ')}
-                  </span>
-                </button>
-              ))}
-          </div>
-          {templates
-            .filter((t) => t.key === CUSTOM_TEMPLATE)
-            .map((t) => (
-              <button
-                type="button"
-                key={t.key}
-                onClick={() => applyTemplate(t)}
-                className="mt-2 w-full p-3 rounded-zine-sm border-2 border-dashed border-zine-border flex items-center gap-3 text-left active:scale-[0.99] transition-transform cursor-pointer"
-              >
-                <span className="text-[26px] leading-none">{t.emoji}</span>
-                <span>
-                  <span className="block text-body font-bold text-zine-ink">{t.name}</span>
-                  <span className="block text-cap text-zine-inkMuted">{M.customHint}</span>
-                </span>
-              </button>
-            ))}
-        </BottomSheet>
-      )}
+      {isModalOpen && formStep === 'pick' && templates && (() => {
+        const rawRegular = templatesForPlace(templates, pickPlaceType).filter((t) => t.key !== CUSTOM_TEMPLATE);
+        // Если на сервере ещё прежний порядок (кофе, горнолыжка), сортируем по реальному спросу на клиенте
+        const needsClientSort = rawRegular[0]?.key === 'coffee' && rawRegular[1]?.key === 'skiing';
+        const regularTemplates = needsClientSort
+          ? [...rawRegular].sort((a, b) => {
+              const ia = DEMAND_TEMPLATE_ORDER.indexOf(a.key);
+              const ib = DEMAND_TEMPLATE_ORDER.indexOf(b.key);
+              return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+            })
+          : rawRegular;
+        const topTemplates = regularTemplates.slice(0, 6);
+        const extraTemplates = regularTemplates.slice(6);
+        const customTpl = templates.find((t) => t.key === CUSTOM_TEMPLATE) || null;
+        const isExperiencedHost = Boolean(
+          (myHostedCount && myHostedCount > 0) ||
+          pastMine.length > 0 ||
+          events.some((e) => Number(e.creator?.telegramId) === Number(currentUserId))
+        );
+        const showNoviceCard = !howHidden && !isExperiencedHost;
 
-      {isModalOpen && formStep === 'form' && (
-        <BottomSheet title={editingEventId ? M.editMeetup : isRepeat ? M.repeatMeetup : M.newMeetup} onClose={closeModal}>
-          {/* noValidate: вместо всплывашек браузера (в Telegram их часто не видно) — наша подсказка, что именно не заполнено */}
-          <form ref={formRef} onSubmit={handleSubmitForm} noValidate className="space-y-5">
-            {formError && (
-              <div ref={formErrorRef} className="p-3 rounded-zine-sm bg-zine-danger/10 text-zine-danger text-sm2 font-semibold">{formError}</div>
-            )}
+        return (
+          <BottomSheet key="create-pick" title={M.pickTitle} onClose={closeModal}>
+            <div className="space-y-3.5">
+              {placeLabel && <p className="text-sm2 font-semibold text-zine-ink truncate">📍 {M.pickForPlace(placeLabel)}</p>}
 
-            {isRepeat && !editingEventId && <p className="p-3 rounded-zine-sm bg-zine-sage/15 text-sm2 font-semibold text-zine-ink">🔁 {M.repeatHint}</p>}
-
-            {/* «Позвать в компанию»: кого бот пригласит после публикации */}
-            {!editingEventId && invite.length > 0 && (
-              <div className="p-3 rounded-zine-sm bg-zine-terracotta/10 flex items-start gap-2">
-                <p className="flex-1 min-w-0 text-sm2 font-semibold text-zine-ink">{WISH_TEXTS.inviteLine(invite.map((p) => p.name).join(', '))}</p>
-                <button type="button" onClick={() => setInvite([])} className="shrink-0 text-sm2 font-bold text-zine-terracotta cursor-pointer">
-                  {WISH_TEXTS.inviteRemove}
-                </button>
-              </div>
-            )}
-
-            {/* «👯 Пойдём вместе»: кого бот позовёт после публикации */}
-            {!editingEventId && buddy && (
-              <div className="p-3 rounded-zine-sm bg-zine-terracotta/10 flex items-start gap-2">
-                <p className="flex-1 min-w-0 text-sm2 font-semibold text-zine-ink">{BUDDY_TEXTS.formLine(buddy.name)}</p>
-                <button type="button" onClick={() => setBuddy(null)} className="shrink-0 text-sm2 font-bold text-zine-terracotta cursor-pointer">
-                  {BUDDY_TEXTS.formRemove}
-                </button>
-              </div>
-            )}
-
-            {/* Выбранный шаблон — можно сменить */}
-            {!editingEventId && !isRepeat && template && templates && templates.length > 0 && (
-              <div className="flex items-center gap-3 p-3 rounded-zine-sm bg-zine-card">
-                <span className="text-[26px] leading-none">{template.emoji}</span>
-                <span className="flex-1 min-w-0 text-body font-bold text-zine-ink truncate">{template.name}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    telegramService.haptic('selection');
-                    setFormStep('pick');
-                  }}
-                  className="h-9 px-3.5 shrink-0 rounded-full bg-zine-cardElevated text-sm2 font-semibold text-zine-terracotta cursor-pointer"
-                >
-                  {M.changeTemplate}
-                </button>
-              </div>
-            )}
-
-            <Field label={M.whenLabel}>
-              <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-5 px-5 mb-2">
-                {quickTimes().map((q) => {
-                  const value = toLocalInput(q.date);
-                  return (
-                    <button
-                      type="button"
-                      key={q.id}
-                      onClick={() => {
-                        telegramService.haptic('selection');
-                        setDateTime(value);
-                      }}
-                      className={`h-10 px-3.5 shrink-0 rounded-full border-2 text-sm2 font-semibold whitespace-nowrap cursor-pointer transition-colors ${
-                        dateTime === value ? 'border-zine-terracotta bg-zine-terracotta/10 text-zine-terracotta' : 'border-zine-border bg-zine-cardElevated text-zine-ink'
-                      }`}
-                    >
-                      {q.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <input
-                type="datetime-local"
-                value={dateTime}
-                onChange={(e) => setDateTime(e.target.value)}
-                className="field"
-                required
-              />
-              <button
-                type="button"
-                role="switch"
-                aria-checked={isWeekly}
-                onClick={() => {
-                  telegramService.haptic('selection');
-                  setIsWeekly((v) => !v);
-                }}
-                className={`mt-2.5 w-full min-h-[52px] p-3 rounded-zine-sm border flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
-                  isWeekly ? 'bg-zine-sage/12 border-zine-sage/50' : 'bg-zine-card border-zine-border'
-                }`}
-              >
-                <span className="min-w-0">
-                  <span className="block text-sm2 font-bold text-zine-ink leading-snug">🔁 Проводить каждую неделю</span>
-                  <span className="block mt-0.5 text-xs text-zine-inkMuted leading-snug">
-                    {(() => {
-                      const d = dateTime ? new Date(dateTime) : null;
-                      const days: Record<number, string> = {
-                        0: 'Каждое воскресенье',
-                        1: 'Каждый понедельник',
-                        2: 'Каждый вторник',
-                        3: 'Каждую среду',
-                        4: 'Каждый четверг',
-                        5: 'Каждую пятницу',
-                        6: 'Каждую субботу'
-                      };
-                      const slot =
-                        d && !Number.isNaN(d.getTime())
-                          ? `${days[d.getDay()] || 'Каждую неделю'} в ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-                          : 'Каждую неделю в это же время';
-                      return isWeekly ? `${slot} · следующую дату подтвердишь в 1 тап в боте` : slot;
-                    })()}
-                  </span>
-                </span>
-                <span
-                  className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-extrabold ${
-                    isWeekly ? 'bg-zine-sage text-white' : 'bg-zine-cardElevated border border-zine-border text-zine-inkMuted'
-                  }`}
-                >
-                  {isWeekly ? 'Вкл' : 'Выкл'}
-                </span>
-              </button>
-            </Field>
-
-            <Field label="Где встречаемся?">
-              {/* Сначала готовые места — одним нажатием, без ввода адреса: подходящие из «Мест», потом популярные точки Минска */}
-              {placeChips.length > 0 && (
-              <>
-              <p className="mb-1.5 text-cap font-semibold text-zine-inkMuted">{M.pickPlaceHint}</p>
-              <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-5 px-5 mb-3">
-                {/* «Пока не знаю где» — первым: внизу под адресом его никто не находил (0 сходок за 5 дней) */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    telegramService.haptic('selection');
-                    setIsAreaPickerOpen((v) => !v);
-                  }}
-                  className={`h-10 px-3.5 shrink-0 rounded-full border-2 border-dashed text-sm2 whitespace-nowrap cursor-pointer transition-colors ${
-                    isAreaPickerOpen || placeLabel === M.areaOnlyLabel
-                      ? 'border-zine-terracotta bg-zine-terracotta/10 text-zine-terracotta font-semibold'
-                      : 'border-zine-border bg-zine-cardElevated text-zine-ink'
-                  }`}
-                >
-                  {M.areaChip}
-                </button>
-                {placeChips.map((chip) => {
-                  const active = chip.placeId ? placeId === chip.placeId : !placeId && locationName === chip.name;
-                  return (
-                    <button
-                      type="button"
-                      key={chip.key}
-                      onClick={() => {
-                        telegramService.haptic('selection');
-                        setLocationName(chip.text);
-                        setCustomCoords(chip.coords);
-                        setPlaceLabel(chip.name);
-                        setPlaceNotFound(false);
-                        setIsPickedOnMap(Boolean(chip.placeId));
-                        setPlaceId(chip.placeId);
-                        setIsAreaPickerOpen(false);
-                        setFormError(null);
-                      }}
-                      className={`h-10 px-3.5 shrink-0 rounded-full border-2 text-sm2 whitespace-nowrap cursor-pointer transition-colors ${
-                        active ? 'border-zine-terracotta bg-zine-terracotta/10 text-zine-terracotta font-semibold' : 'border-zine-border bg-zine-cardElevated text-zine-ink'
-                      }`}
-                    >
-                      {chip.placeId ? '📍 ' : ''}{chip.name}
-                      {whereLine(chip.coords) && <span className={`font-normal ${active ? '' : 'text-zine-inkMuted'}`}> · {whereLine(chip.coords)}</span>}
-                    </button>
-                  );
-                })}
-              </div>
-              {areaPicker}
-              </>
-              )}
-
-              <input
-                type="text"
-                value={locationName}
-                onChange={(e) => {
-                  setLocationName(e.target.value);
-                  if (isPickedOnMap) return; // точка уже стоит — текст лишь уточняет её
-                  // Сбрасываем старую точку, чтобы адрес определился заново
-                  setCustomCoords(null);
-                  setPlaceLabel(null);
-                  setPlaceNotFound(false);
-                  setPlaceId(null);
-                }}
-                onBlur={() => {
-                  if (locationName.trim() && !customCoords) {
-                    handleGeocodeAddress(locationName.trim());
-                  }
-                }}
-                placeholder={M.addressPlaceholder}
-                className={`field ${formError && !locationName.trim() ? 'ring-2 ring-zine-danger/60' : ''}`}
-                required
-              />
-
-              <div className="grid grid-cols-2 gap-2 mt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    telegramService.haptic('selection');
-                    setIsMapPickerOpen(true);
-                  }}
-                  className="h-11 rounded-zine-sm bg-zine-card text-zine-ink text-sm2 font-semibold flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  {isGeocoding ? <Loader2 size={18} className="animate-spin" /> : <MapPinned size={18} />}
-                  <span>Указать на карте</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleGetGPS}
-                  disabled={isLocating}
-                  className="h-11 rounded-zine-sm bg-zine-card text-zine-ink text-sm2 font-semibold flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  {isLocating ? <Loader2 size={18} className="animate-spin" /> : <Navigation size={18} />}
-                  <span>Я сейчас здесь</span>
-                </button>
-              </div>
-
-              {/* Точного места нет — только район: сходку можно опубликовать сразу, а место решить с теми, кто запишется.
-                  Есть ряд готовых мест — этот вариант первым в ряду («🤔 Решим вместе»), отдельная кнопка не нужна */}
-              {placeChips.length === 0 && !customCoords && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    telegramService.haptic('selection');
-                    setIsAreaPickerOpen((v) => !v);
-                  }}
-                  className="mt-2 w-full h-11 rounded-zine-sm border-2 border-dashed border-zine-border text-sm2 font-semibold text-zine-ink cursor-pointer"
-                >
-                  {M.areaOnlyBtn}
-                </button>
-              )}
-              {placeChips.length === 0 && areaPicker}
-
-              {customCoords && placeLabel && !isGeocoding && (
-                <div className="mt-2 p-3 rounded-zine-sm bg-zine-sage/15 flex items-center gap-3 text-zine-ink">
-                  <MapPinned size={20} className="text-zine-sage shrink-0" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-body font-bold truncate">{placeLabel}</span>
-                    {(areaOf(customCoords) || me) && (
-                      <span className="block text-sm2 text-zine-inkMuted">
-                        {[areaOf(customCoords), me ? M.fromYou(formatDistance(distanceMeters(me, customCoords)) || '') : null].filter(Boolean).join(' · ')}
-                      </span>
-                    )}
-                  </span>
+              {showNoviceCard && (
+                <div className="relative p-3.5 pr-11 rounded-zine bg-zine-card border border-zine-border">
                   <button
                     type="button"
+                    aria-label="Скрыть подсказку"
                     onClick={() => {
-                      telegramService.haptic('selection');
-                      setLocationName('');
-                      setCustomCoords(null);
-                      setPlaceLabel(null);
-                      setPlaceId(null);
-                      setIsPickedOnMap(false);
+                      telegramService.haptic('light');
+                      setHowHidden(true);
+                      try {
+                        localStorage.setItem(CREATE_HOW_HIDDEN_KEY, '1');
+                      } catch {}
                     }}
-                    className="h-9 px-3 shrink-0 rounded-full bg-zine-cardElevated text-sm2 font-semibold text-zine-terracotta cursor-pointer"
+                    className="absolute top-1.5 right-1.5 w-11 h-11 rounded-full text-zine-inkMuted flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
                   >
-                    {M.placeChange}
+                    <X size={18} />
+                  </button>
+                  <p className="font-hand text-[22px] leading-none text-zine-terracotta mb-1.5">{M.howItWorksTitle}</p>
+                  <ol className="space-y-1 text-cap text-zine-ink">
+                    {M.howItWorksSteps.map((stepText, idx) => (
+                      <li key={idx} className="flex items-start gap-2">
+                        <span className="font-extrabold text-zine-terracotta tabular-nums">{idx + 1}.</span>
+                        <span>{stepText}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+
+              {/* Карточка-герой «Своя идея» наверху (выбирают 36% организаторов) */}
+              {customTpl && (
+                <button
+                  type="button"
+                  onClick={() => applyTemplate(customTpl)}
+                  className="w-full p-4 rounded-zine border-2 border-zine-terracotta/35 bg-zine-terracotta/10 flex items-center gap-3.5 text-left active:scale-[0.98] transition-transform cursor-pointer"
+                >
+                  <span className="w-12 h-12 shrink-0 rounded-zine-sm bg-zine-terracotta text-white text-[26px] leading-none flex items-center justify-center shadow-zine-sm" aria-hidden>
+                    ✨
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="flex items-center gap-2">
+                      <span className="font-serif font-bold text-lead text-zine-ink leading-tight">{customTpl.name}</span>
+                      <span className="px-2 py-0.5 rounded-full bg-zine-terracotta text-white text-xs font-extrabold leading-tight">
+                        {M.customBadge}
+                      </span>
+                    </span>
+                    <span className="block mt-1 text-cap text-zine-inkMuted leading-snug">{M.customHint}</span>
+                  </span>
+                  <ChevronRight size={20} className="shrink-0 text-zine-terracotta" />
+                </button>
+              )}
+
+              {/* Топ-6 шаблонов по реальному спросу — помещаются на экран без скролла */}
+              {topTemplates.length > 0 && (
+                <div>
+                  <p className="mb-2 px-0.5 text-cap font-bold text-zine-inkMuted">{M.templatesSubtitle}</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {topTemplates.map((t) => {
+                      const shortMeta = t.seats
+                        ? `${t.seats} ${plural(t.seats, 'место', 'места', 'мест')}`
+                        : t.durationMinutes
+                          ? M.duration(t.durationMinutes)
+                          : '';
+                      return (
+                        <button
+                          type="button"
+                          key={t.key}
+                          onClick={() => applyTemplate(t)}
+                          className="min-h-[88px] p-3 rounded-zine-sm bg-zine-card border border-zine-border text-left flex flex-col justify-between gap-2 active:scale-[0.98] transition-transform cursor-pointer"
+                        >
+                          <span className="w-full flex items-center justify-between gap-1">
+                            <span className="text-[26px] leading-none">{t.emoji}</span>
+                            {shortMeta && <span className="text-xs font-semibold text-zine-inkMuted">{shortMeta}</span>}
+                          </span>
+                          <span className="text-sm2 font-bold text-zine-ink leading-tight">{t.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {extraTemplates.length > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        aria-expanded={showMoreTemplates}
+                        onClick={() => {
+                          telegramService.haptic('selection');
+                          setShowMoreTemplates((v) => !v);
+                        }}
+                        className="mt-2.5 w-full min-h-[44px] px-3 rounded-zine-sm border border-zine-border bg-zine-cardElevated text-cap font-bold text-zine-inkMuted flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform cursor-pointer"
+                      >
+                        <span>{showMoreTemplates ? M.lessTemplates : M.moreTemplates(extraTemplates.length)}</span>
+                        <span aria-hidden>{showMoreTemplates ? '▴' : '▾'}</span>
+                      </button>
+
+                      {showMoreTemplates && (
+                        <div className="mt-2 grid grid-cols-2 gap-2">
+                          {extraTemplates.map((t) => (
+                            <button
+                              type="button"
+                              key={t.key}
+                              onClick={() => applyTemplate(t)}
+                              className="min-h-[56px] p-3 rounded-zine-sm bg-zine-card border border-zine-border text-left flex items-center gap-2.5 active:scale-[0.98] transition-transform cursor-pointer"
+                            >
+                              <span className="text-[22px] leading-none shrink-0">{t.emoji}</span>
+                              <span className="text-sm2 font-bold text-zine-ink leading-tight">{t.name}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          </BottomSheet>
+        );
+      })()}
+
+      {isModalOpen && formStep === 'form' && (() => {
+        const hasPairSeatsHint = Boolean(template?.fields.some((f) => f.options?.some((o) => o.seatsHint && o.value === extras[f.key])));
+        const quickSeatValues = hasPairSeatsHint ? ['2', '4', '6', '0'] : ['4', '6', '8', '0'];
+        const isCustomSeatValue = !quickSeatValues.includes(maxParticipants);
+        const visibleCustomCategories: EventCategory[] = [
+          ...PRIMARY_CUSTOM_CATEGORIES,
+          ...(!isCustomMoreCatsOpen && EXTRA_CUSTOM_CATEGORIES.includes(category) ? [category] : []),
+          ...(isCustomMoreCatsOpen ? EXTRA_CUSTOM_CATEGORIES : [])
+        ];
+        const audSummary = audienceLabel({
+          audienceGender,
+          ageMin: ageMin ? Number(ageMin) : null,
+          ageMax: ageMax ? Number(ageMax) : null
+        });
+        const advParts: string[] = [
+          byRequest ? '📝 По записи' : 'Свободная запись',
+          audSummary || 'Для всех'
+        ];
+        if (tags.length) advParts.push(tags.map((t) => `${EVENT_TAGS[t].emoji} ${EVENT_TAGS[t].label}`).join(', '));
+        if (welcomesSolo) advParts.push('🤝 Встречу новичков');
+        if (isWeekly) advParts.push('🔁 Каждую неделю');
+        const advancedSummary = advParts.join(' · ');
+
+        const sheetTitle = editingEventId
+          ? M.editMeetup
+          : isRepeat
+            ? M.repeatMeetup
+            : isTemplateForm
+              ? M.templateMeetup
+              : M.newMeetup;
+
+        return (
+          <BottomSheet
+            key="create-form"
+            title={sheetTitle}
+            onClose={closeModal}
+            footer={
+              !hasNativeSubmit ? (
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => formRef.current?.requestSubmit()}
+                  className="w-full h-12 rounded-zine-sm bg-zine-terracotta active:bg-zine-terracottaHover text-white text-body font-bold flex items-center justify-center gap-2 shadow-zine-sm active:scale-[0.98] transition-transform cursor-pointer"
+                >
+                  {isSubmitting ? <Loader2 size={20} className="animate-spin" /> : editingEventId ? 'Сохранить' : 'Опубликовать сходку'}
+                </button>
+              ) : undefined
+            }
+          >
+            {/* noValidate: вместо всплывашек браузера (в Telegram их часто не видно) — наша подсказка, что именно не заполнено */}
+            <form ref={formRef} onSubmit={handleSubmitForm} noValidate className="space-y-4">
+              {formError && (
+                <div ref={formErrorRef} className="p-3 rounded-zine-sm bg-zine-danger/10 text-zine-danger text-sm2 font-semibold">{formError}</div>
+              )}
+
+              {isRepeat && !editingEventId && <p className="p-3 rounded-zine-sm bg-zine-sage/15 text-sm2 font-semibold text-zine-ink">🔁 {M.repeatHint}</p>}
+
+              {/* «Позвать в компанию»: кого бот пригласит после публикации */}
+              {!editingEventId && invite.length > 0 && (
+                <div className="p-3 rounded-zine-sm bg-zine-terracotta/10 flex items-start gap-2">
+                  <p className="flex-1 min-w-0 text-sm2 font-semibold text-zine-ink">{WISH_TEXTS.inviteLine(invite.map((p) => p.name).join(', '))}</p>
+                  <button type="button" onClick={() => setInvite([])} className="shrink-0 min-h-[36px] px-2 text-sm2 font-bold text-zine-terracotta cursor-pointer">
+                    {WISH_TEXTS.inviteRemove}
                   </button>
                 </div>
               )}
-              {placeNotFound && !isGeocoding && (
-                <p className="mt-2 p-3 rounded-zine-sm bg-zine-danger/10 text-sm2 text-zine-ink">
-                  Не нашли такой адрес. Напиши улицу и номер дома, например «Юрово-Завальная 15», или нажми «Указать на карте» и тапни нужное место.
-                </p>
+
+              {/* «👯 Пойдём вместе»: кого бот позовёт после публикации */}
+              {!editingEventId && buddy && (
+                <div className="p-3 rounded-zine-sm bg-zine-terracotta/10 flex items-start gap-2">
+                  <p className="flex-1 min-w-0 text-sm2 font-semibold text-zine-ink">{BUDDY_TEXTS.formLine(buddy.name)}</p>
+                  <button type="button" onClick={() => setBuddy(null)} className="shrink-0 min-h-[36px] px-2 text-sm2 font-bold text-zine-terracotta cursor-pointer">
+                    {BUDDY_TEXTS.formRemove}
+                  </button>
+                </div>
               )}
-            </Field>
 
-            {/* Доп. поля шаблона: фильм, вид спорта, уровень, что взять, стоимость */}
-            {template?.fields.map((field) => (
-              <TemplateFieldInput key={field.key} field={field} extras={extras} onChange={updateExtra} />
-            ))}
+              {/* ================= БЛОК 1: ЧТО СОБИРАЕМ (с самого верха, без прыжков скролла) ================= */}
+              {isTemplateForm && template ? (
+                <div className="p-3.5 rounded-zine bg-zine-card border border-zine-border space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="text-[28px] leading-none shrink-0">{template.emoji}</span>
+                      <div className="min-w-0">
+                        <p className="font-serif font-bold text-body text-zine-ink leading-tight truncate">{title || template.name}</p>
+                        <p className="mt-0.5 text-xs font-semibold text-zine-inkMuted">
+                          {[
+                            maxParticipants !== '0' && Number(maxParticipants) > 0
+                              ? `${maxParticipants} ${plural(Number(maxParticipants), 'место', 'места', 'мест')}`
+                              : M.seatsUnlimited,
+                            isPaid ? (payTo === 'host' ? M.priceHost : M.priceVenue) : M.priceFree
+                          ].join(' · ')}
+                        </p>
+                      </div>
+                    </div>
+                    {!editingEventId && !isRepeat && templates && templates.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          telegramService.haptic('selection');
+                          setFormStep('pick');
+                        }}
+                        className="min-h-[38px] px-3 shrink-0 rounded-full bg-zine-cardElevated border border-zine-border text-cap font-bold text-zine-terracotta active:scale-95 transition-transform cursor-pointer"
+                      >
+                        {M.changeTemplate}
+                      </button>
+                    )}
+                  </div>
 
-            <Field label="Как назовём?">
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Прогулка по Осмоловке с кофе"
-                className={`field ${formError && !title.trim() ? 'ring-2 ring-zine-danger/60' : ''}`}
-                required
-              />
-            </Field>
+                  {!isTemplateTextOpen && description && (
+                    <p className="text-cap text-zine-inkMuted leading-snug line-clamp-2">{description}</p>
+                  )}
 
-            {!isTemplateForm && (
-              <div ref={categoryRef} className="scroll-mt-2">
-              <Field label="Что будем делать?">
-                {/* Чипы по рядам: ряд — одна группа, всё видно сразу; «Своя идея» — отдельным рядом. У выбранного вместо значка галочка */}
-                <div className="flex flex-col gap-2">
-                  {[...EVENT_CATEGORY_ROWS, ['other'] as EventCategory[]].map((row, i) => (
-                    <div key={i} className="flex flex-wrap gap-1.5">
-                      {row.map((cat) => {
-                        const cfg = EVENT_CATEGORIES_CONFIG[cat];
-                        const isSelected = category === cat;
-                        const isOwn = cat === 'other';
+                  {/* Доп. поля шаблона: фильм, вид спорта, уровень, что взять */}
+                  {template.fields.length > 0 && (
+                    <div className="pt-1 space-y-3">
+                      {template.fields.map((field) => (
+                        <TemplateFieldInput key={field.key} field={field} extras={extras} onChange={updateExtra} />
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="pt-0.5 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        telegramService.haptic('selection');
+                        setIsTemplateTextOpen((v) => !v);
+                      }}
+                      className="min-h-[38px] px-3 rounded-full bg-zine-cardElevated border border-zine-border text-xs font-bold text-zine-terracotta active:scale-95 transition-transform cursor-pointer"
+                    >
+                      {isTemplateTextOpen ? M.hideTemplateText : M.editTemplateText}
+                    </button>
+                  </div>
+
+                  {isTemplateTextOpen && (
+                    <div className="pt-1 space-y-2.5">
+                      <input
+                        type="text"
+                        value={title}
+                        onChange={(e) => setTitle(e.target.value)}
+                        placeholder={M.customTitlePlaceholder}
+                        className={`field ${formError && !title.trim() ? 'ring-2 ring-zine-danger/60' : ''}`}
+                        required
+                      />
+                      <textarea
+                        value={description}
+                        onChange={(e) => setDescription(e.target.value)}
+                        rows={3}
+                        placeholder={M.shortDescPlaceholder}
+                        className={`field ${formError && !description.trim() ? 'ring-2 ring-zine-danger/60' : ''}`}
+                        required
+                      />
+                    </div>
+                  )}
+
+                  <PhotoPicker
+                    value={photos}
+                    onChange={setPhotos}
+                    onBusyChange={setIsPhotoUploading}
+                    compactEmptyLabel={M.addCoverBtnShort}
+                    compactEmptySub={M.addCoverOptional}
+                  />
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {!editingEventId && !isRepeat && templates && templates.length > 0 && (
+                    <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-zine-sm bg-zine-terracotta/10 border border-zine-terracotta/30">
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span className="text-lg leading-none" aria-hidden>✨</span>
+                        <span className="text-sm2 font-bold text-zine-ink truncate">{template?.name || 'Своя идея'}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          telegramService.haptic('selection');
+                          setFormStep('pick');
+                        }}
+                        className="min-h-[38px] px-3 shrink-0 rounded-full bg-zine-cardElevated text-cap font-bold text-zine-terracotta active:scale-95 transition-transform cursor-pointer"
+                      >
+                        {M.backToTemplates}
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="p-3.5 rounded-zine bg-zine-card border border-zine-border space-y-3">
+                    <div>
+                      <label className="block mb-1.5 text-sm2 font-bold text-zine-ink">1. {M.customWhatTitle}</label>
+                      <input
+                        type="text"
+                        value={title}
+                        onChange={(e) => setTitle(e.target.value)}
+                        placeholder={M.customTitlePlaceholder}
+                        className={`field ${formError && !title.trim() ? 'ring-2 ring-zine-danger/60' : ''}`}
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <p className="mb-1.5 text-cap font-semibold text-zine-inkMuted">{M.customTopicLabel}</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          aria-pressed={category === 'other'}
+                          onClick={() => {
+                            telegramService.haptic('selection');
+                            setCategory('other');
+                          }}
+                          className={`min-h-[40px] px-3 rounded-full border-2 inline-flex items-center gap-1 text-cap font-bold transition-colors active:scale-[0.98] cursor-pointer ${
+                            category === 'other'
+                              ? 'border-zine-terracotta bg-zine-terracotta text-white'
+                              : 'border-dashed border-zine-border bg-zine-cardElevated text-zine-ink'
+                          }`}
+                        >
+                          {category === 'other' ? <Check size={16} strokeWidth={3} /> : <span aria-hidden>✨</span>}
+                          <span>{M.customOwnChip}</span>
+                        </button>
+
+                        {visibleCustomCategories.map((cat) => {
+                          const cfg = EVENT_CATEGORIES_CONFIG[cat];
+                          const isSelected = category === cat;
+                          return (
+                            <button
+                              type="button"
+                              key={cat}
+                              aria-pressed={isSelected}
+                              onClick={() => {
+                                telegramService.haptic('selection');
+                                setCategory(cat);
+                                if (cat === 'support' && (maxParticipants === '0' || !maxParticipants)) setMaxParticipants('6');
+                              }}
+                              className={`min-h-[40px] px-3 rounded-full border inline-flex items-center gap-1 text-cap font-semibold transition-colors active:scale-[0.98] cursor-pointer ${
+                                isSelected
+                                  ? 'border-2 border-zine-terracotta bg-zine-terracotta text-white font-bold'
+                                  : 'border-zine-border bg-zine-cardElevated text-zine-ink'
+                              }`}
+                            >
+                              {isSelected ? <Check size={16} strokeWidth={3} /> : <span aria-hidden>{cfg.emoji}</span>}
+                              <span>{cfg.label}</span>
+                            </button>
+                          );
+                        })}
+
+                        <button
+                          type="button"
+                          aria-expanded={isCustomMoreCatsOpen}
+                          onClick={() => {
+                            telegramService.haptic('selection');
+                            setIsCustomMoreCatsOpen((v) => !v);
+                          }}
+                          className="min-h-[40px] px-3 rounded-full border border-zine-border bg-zine-cardElevated text-cap font-bold text-zine-inkMuted active:scale-[0.98] transition-transform cursor-pointer"
+                        >
+                          {isCustomMoreCatsOpen ? M.lessCategories : M.moreCategories}
+                        </button>
+                      </div>
+
+                      {category === 'other' && (
+                        <div className="mt-2 space-y-1.5">
+                          <input
+                            type="text"
+                            value={customCategory}
+                            onChange={(e) => setCustomCategory(e.target.value.slice(0, 30))}
+                            placeholder={M.customBadgePlaceholder}
+                            className={`field ${formError && !customCategory.trim() ? 'ring-2 ring-zine-danger/60' : ''}`}
+                          />
+                          <div className="flex gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+                            {M.customQuickIdeas.map((idea) => (
+                              <button
+                                type="button"
+                                key={idea.badge}
+                                onClick={() => {
+                                  telegramService.haptic('selection');
+                                  setCustomCategory(idea.badge);
+                                  if (!title.trim()) setTitle(idea.sampleTitle);
+                                }}
+                                className={`min-h-[36px] px-2.5 shrink-0 rounded-full border text-xs font-semibold flex items-center gap-1 whitespace-nowrap active:scale-95 transition-transform cursor-pointer ${
+                                  customCategory === idea.badge
+                                    ? 'border-zine-terracotta bg-zine-terracotta/10 text-zine-terracotta font-bold'
+                                    : 'border-zine-border bg-zine-cardElevated text-zine-inkMuted'
+                                }`}
+                              >
+                                <span aria-hidden>{idea.emoji}</span>
+                                <span>{idea.label}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div>
+                      <textarea
+                        value={description}
+                        onChange={(e) => setDescription(e.target.value)}
+                        rows={2}
+                        placeholder={M.shortDescPlaceholder}
+                        className={`field ${formError && !description.trim() ? 'ring-2 ring-zine-danger/60' : ''}`}
+                        required
+                      />
+                    </div>
+
+                    <PhotoPicker
+                      value={photos}
+                      onChange={setPhotos}
+                      onBusyChange={setIsPhotoUploading}
+                      compactEmptyLabel={M.addCoverBtn}
+                      compactEmptySub={M.addCoverOptional}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* «Поныть»: правила встречи и телефон доверия подключаются сами */}
+              {category === 'support' && (
+                <div className="p-3.5 rounded-zine bg-zine-blush/15 space-y-1.5">
+                  <p className="text-sm2 font-bold text-zine-ink">{M.supportRulesTitle}</p>
+                  <ul className="space-y-1">
+                    {SUPPORT_RULES.map((r) => (
+                      <li key={r} className="text-cap text-zine-ink">
+                        • {r}
+                      </li>
+                    ))}
+                  </ul>
+                  <HelpLine className="mt-2" />
+                </div>
+              )}
+
+              {/* ================= БЛОК 2: КОГДА ================= */}
+              <div className="p-3.5 rounded-zine bg-zine-card border border-zine-border overflow-hidden space-y-2.5">
+                <label className="block text-sm2 font-bold text-zine-ink">
+                  {isTemplateForm ? '1.' : '2.'} {M.whenLabel}
+                </label>
+                <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-3.5 px-3.5">
+                  {quickTimes().map((q) => {
+                    const value = toLocalInput(q.date);
+                    return (
+                      <button
+                        type="button"
+                        key={q.id}
+                        onClick={() => {
+                          telegramService.haptic('selection');
+                          setDateTime(value);
+                        }}
+                        className={`min-h-[40px] px-3 shrink-0 rounded-full border-2 text-cap font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                          dateTime === value ? 'border-zine-terracotta bg-zine-terracotta/10 text-zine-terracotta font-bold' : 'border-zine-border bg-zine-cardElevated text-zine-ink'
+                        }`}
+                      >
+                        {q.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <input
+                  type="datetime-local"
+                  value={dateTime}
+                  onChange={(e) => setDateTime(e.target.value)}
+                  className="field"
+                  required
+                />
+              </div>
+
+              {/* ================= БЛОК 3: ГДЕ ВСТРЕЧАЕМСЯ ================= */}
+              <div className="p-3.5 rounded-zine bg-zine-card border border-zine-border overflow-hidden space-y-2.5">
+                <label className="block text-sm2 font-bold text-zine-ink">
+                  {isTemplateForm ? '2.' : '3.'} Где встречаемся?
+                </label>
+
+                {placeChips.length > 0 && (
+                  <>
+                    <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-3.5 px-3.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          telegramService.haptic('selection');
+                          setIsAreaPickerOpen((v) => !v);
+                        }}
+                        className={`min-h-[40px] px-3 shrink-0 rounded-full border-2 border-dashed text-cap whitespace-nowrap cursor-pointer transition-colors ${
+                          isAreaPickerOpen || placeLabel === M.areaOnlyLabel
+                            ? 'border-zine-terracotta bg-zine-terracotta/10 text-zine-terracotta font-bold'
+                            : 'border-zine-terracotta/40 bg-zine-cardElevated text-zine-terracotta font-semibold'
+                        }`}
+                      >
+                        {M.areaChip}
+                      </button>
+                      {placeChips.map((chip) => {
+                        const active = chip.placeId ? placeId === chip.placeId : !placeId && locationName === chip.name;
                         return (
                           <button
                             type="button"
-                            key={cat}
-                            aria-pressed={isSelected}
+                            key={chip.key}
                             onClick={() => {
                               telegramService.haptic('selection');
-                              setCategory(cat);
-                              // «Поныть» — маленькой группой, чтобы каждый успел выговориться
-                              if (cat === 'support' && (maxParticipants === '0' || !maxParticipants)) setMaxParticipants('6');
+                              setLocationName(chip.text);
+                              setCustomCoords(chip.coords);
+                              setPlaceLabel(chip.name);
+                              setPlaceNotFound(false);
+                              setIsPickedOnMap(Boolean(chip.placeId));
+                              setPlaceId(chip.placeId);
+                              setIsAreaPickerOpen(false);
+                              setFormError(null);
                             }}
-                            className={`h-11 pl-2 pr-2.5 rounded-full border-2 inline-flex items-center gap-1 text-sm2 font-semibold transition-colors cursor-pointer ${
-                              isSelected
-                                ? 'border-zine-terracotta bg-zine-terracotta text-white'
-                                : `${isOwn ? 'border-dashed' : ''} border-zine-border bg-zine-cardElevated text-zine-ink`
+                            className={`min-h-[40px] px-3 shrink-0 rounded-full border-2 text-cap whitespace-nowrap cursor-pointer transition-colors ${
+                              active ? 'border-zine-terracotta bg-zine-terracotta/10 text-zine-terracotta font-bold' : 'border-zine-border bg-zine-cardElevated text-zine-ink font-semibold'
                             }`}
                           >
-                            {isSelected ? <Check size={18} strokeWidth={3} /> : <span className="text-[17px] leading-none">{cfg.emoji}</span>}
-                            {cfg.label}
+                            {chip.placeId ? '📍 ' : ''}{chip.name}
+                            {whereLine(chip.coords) && <span className={`font-normal ${active ? '' : 'text-zine-inkMuted'}`}> · {whereLine(chip.coords)}</span>}
                           </button>
                         );
                       })}
                     </div>
-                  ))}
-                </div>
-                {category === 'other' && (
-                  <input
-                    type="text"
-                    value={customCategory}
-                    onChange={(e) => setCustomCategory(e.target.value.slice(0, 30))}
-                    placeholder="Караоке, йога в парке, квиз…"
-                    className="field mt-2"
-                    autoFocus
-                  />
+                    {areaPicker}
+                  </>
                 )}
-              </Field>
-              </div>
-            )}
 
-            <Field label="Пару слов о встрече">
-              <textarea
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                rows={3}
-                placeholder="Какой план, кого ждём, что взять с собой"
-                className={`field ${formError && !description.trim() ? 'ring-2 ring-zine-danger/60' : ''}`}
-                required
-              />
-            </Field>
-
-            <Field label={PHOTO_TEXTS.eventLabel}>
-              <PhotoPicker value={photos} onChange={setPhotos} onBusyChange={setIsPhotoUploading} />
-              <p className="mt-1.5 text-cap text-zine-inkMuted">{PHOTO_TEXTS.eventHint(5)}</p>
-            </Field>
-
-            {/* «Поныть»: правила встречи и телефон доверия подключаются сами */}
-            {category === 'support' && (
-              <div className="p-4 rounded-zine-sm bg-zine-blush/15">
-                <p className="text-body font-bold text-zine-ink">{M.supportRulesTitle}</p>
-                <ul className="mt-1.5 space-y-1">
-                  {SUPPORT_RULES.map((r) => (
-                    <li key={r} className="text-sm2 text-zine-ink">
-                      • {r}
-                    </li>
-                  ))}
-                </ul>
-                {tags.includes('empaths') && <p className="mt-2 text-sm2 text-zine-inkMuted">🫶 {M.empathsDefaultHint}</p>}
-                <HelpLine className="mt-3" />
-              </div>
-            )}
-
-            <Field label="Сколько мест?">
-              <div className="flex items-center gap-3">
                 <input
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  value={maxParticipants === '0' ? '' : maxParticipants}
-                  onChange={(e) => setMaxParticipants(String(Math.max(0, Math.floor(Number(e.target.value) || 0))))}
-                  // 1 место — сходка сразу полная: организатор занимает его сам
-                  onBlur={() => maxParticipants === '1' && (setMaxParticipants('2'), setSeatsBumped(true))}
-                  placeholder="Без ограничений"
-                  className="field flex-1"
+                  type="text"
+                  value={locationName}
+                  onChange={(e) => {
+                    setLocationName(e.target.value);
+                    if (isPickedOnMap) return;
+                    setCustomCoords(null);
+                    setPlaceLabel(null);
+                    setPlaceNotFound(false);
+                    setPlaceId(null);
+                  }}
+                  onBlur={() => {
+                    if (locationName.trim() && !customCoords) {
+                      handleGeocodeAddress(locationName.trim());
+                    }
+                  }}
+                  placeholder={M.addressPlaceholder}
+                  className={`field ${formError && !locationName.trim() ? 'ring-2 ring-zine-danger/60' : ''}`}
+                  required
                 />
-              </div>
-              <p className="mt-1.5 text-cap text-zine-inkMuted">Вместе с тобой и гостями участников. Пусто: сколько угодно</p>
-              {seatsBumped && <p className="mt-1.5 text-cap font-semibold text-zine-terracotta">{M.seatsMinTwo}</p>}
-              {template?.fields.some((f) => f.options?.some((o) => o.seatsHint && o.value === extras[f.key])) && (
-                <p className="mt-1.5 text-cap font-semibold text-zine-ink">💡 {M.seatsHintPair}</p>
-              )}
-            </Field>
 
-            {/* «По записи»: организатор подтверждает каждого, сам отменить подтверждённую запись нельзя */}
-            <Field label={M.byRequestLabel}>
-              <div className="flex gap-2">
-                {[false, true].map((on) => (
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    key={String(on)}
                     onClick={() => {
                       telegramService.haptic('selection');
-                      setByRequest(on);
+                      setIsMapPickerOpen(true);
                     }}
-                    className={`h-11 px-4 rounded-full border-2 text-sm2 font-semibold cursor-pointer transition-colors ${
-                      byRequest === on ? 'border-zine-terracotta bg-zine-terracotta/10 text-zine-terracotta' : 'border-zine-border bg-zine-cardElevated text-zine-ink'
-                    }`}
+                    className="min-h-[44px] rounded-zine-sm bg-zine-cardElevated border border-zine-border text-zine-ink text-cap font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform cursor-pointer"
                   >
-                    {on ? M.byRequestOn : M.byRequestOff}
+                    {isGeocoding ? <Loader2 size={16} className="animate-spin" /> : <MapPinned size={16} />}
+                    <span>Указать на карте</span>
                   </button>
-                ))}
-              </div>
-              <p className="mt-1.5 text-cap text-zine-inkMuted">{byRequest ? (editingEventId ? M.byRequestEditHint : M.byRequestHint) : M.byRequestOffHint}</p>
-            </Field>
-
-            <Field label={M.priceLabel}>
-              {/* Бесплатно / кассе или кафе / мне (организатору): три равные кнопки в ряд, значок над словом */}
-              <div className="grid grid-cols-3 gap-2" role="group" aria-label={M.priceLabel}>
-                {([
-                  ['free', M.priceFree],
-                  ['venue', M.priceVenue],
-                  ['host', M.priceHost]
-                ] as const).map(([kind, label]) => {
-                  const active = kind === 'free' ? !isPaid : isPaid && payTo === kind;
-                  const [emoji, ...words] = label.split(' ');
-                  return (
-                    <button
-                      type="button"
-                      key={kind}
-                      aria-pressed={active}
-                      onClick={() => {
-                        telegramService.haptic('selection');
-                        setIsPaid(kind !== 'free');
-                        if (kind !== 'free') setPayTo(kind);
-                      }}
-                      className={`py-2 px-1 rounded-zine-sm border-2 flex flex-col items-center gap-0.5 cursor-pointer transition-colors ${
-                        active ? 'border-zine-terracotta bg-zine-terracotta/10' : 'border-zine-border bg-zine-cardElevated'
-                      }`}
-                    >
-                      <span className="text-[22px] leading-none">{emoji}</span>
-                      <span className={`text-sm2 leading-tight text-center font-semibold ${active ? 'text-zine-terracotta' : 'text-zine-ink'}`}>{words.join(' ')}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              {isPaid && payTo === 'host' && (
-                <div className="flex gap-2 mt-2">
-                  {[false, true].map((don) => (
-                    <button
-                      type="button"
-                      key={String(don)}
-                      onClick={() => {
-                        telegramService.haptic('selection');
-                        setDonation(don);
-                      }}
-                      className={`h-10 px-4 rounded-full border-2 text-sm2 font-semibold cursor-pointer transition-colors ${
-                        donation === don ? 'border-zine-terracotta bg-zine-terracotta/10 text-zine-terracotta' : 'border-zine-border bg-zine-cardElevated text-zine-ink'
-                      }`}
-                    >
-                      {don ? M.priceHostDonation : M.priceHostFixed}
-                    </button>
-                  ))}
+                  <button
+                    type="button"
+                    onClick={handleGetGPS}
+                    disabled={isLocating}
+                    className="min-h-[44px] rounded-zine-sm bg-zine-cardElevated border border-zine-border text-zine-ink text-cap font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform cursor-pointer"
+                  >
+                    {isLocating ? <Loader2 size={16} className="animate-spin" /> : <Navigation size={16} />}
+                    <span>Я сейчас здесь</span>
+                  </button>
                 </div>
-              )}
-              {isPaid && (
-                <>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    value={price}
-                    onChange={(e) => setPrice(e.target.value.replace(/[^\d.,]/g, '').slice(0, 7))}
-                    placeholder={payTo === 'venue' ? M.priceAmountPlaceholder : donation ? M.priceDonationAmountPlaceholder : M.priceHostAmountPlaceholder}
-                    className="field mt-2"
-                  />
-                  {payTo === 'host' && (
+
+                {placeChips.length === 0 && !customCoords && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      telegramService.haptic('selection');
+                      setIsAreaPickerOpen((v) => !v);
+                    }}
+                    className="w-full min-h-[44px] rounded-zine-sm border-2 border-dashed border-zine-border text-cap font-semibold text-zine-ink cursor-pointer"
+                  >
+                    {M.areaOnlyBtn}
+                  </button>
+                )}
+                {placeChips.length === 0 && areaPicker}
+
+                {customCoords && placeLabel && !isGeocoding && (
+                  <div className="p-3 rounded-zine-sm bg-zine-sage/15 flex items-center gap-2.5 text-zine-ink">
+                    <MapPinned size={18} className="text-zine-sage shrink-0" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm2 font-bold truncate">{placeLabel}</span>
+                      {(areaOf(customCoords) || me) && (
+                        <span className="block text-xs text-zine-inkMuted">
+                          {[areaOf(customCoords), me ? M.fromYou(formatDistance(distanceMeters(me, customCoords)) || '') : null].filter(Boolean).join(' · ')}
+                        </span>
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        telegramService.haptic('selection');
+                        setLocationName('');
+                        setCustomCoords(null);
+                        setPlaceLabel(null);
+                        setPlaceId(null);
+                        setIsPickedOnMap(false);
+                      }}
+                      className="min-h-[36px] px-3 shrink-0 rounded-full bg-zine-cardElevated text-cap font-bold text-zine-terracotta cursor-pointer"
+                    >
+                      {M.placeChange}
+                    </button>
+                  </div>
+                )}
+                {placeNotFound && !isGeocoding && (
+                  <p className="p-3 rounded-zine-sm bg-zine-danger/10 text-cap text-zine-ink">
+                    Не нашли такой адрес. Напиши улицу и дом или нажми «Указать на карте».
+                  </p>
+                )}
+              </div>
+
+              {/* ================= БЛОК 4: КОМПАНИЯ И УЧАСТИЕ (в одной компактной карточке) ================= */}
+              <div className="p-3.5 rounded-zine bg-zine-card border border-zine-border space-y-3.5">
+                <div>
+                  <label className="block mb-2 text-sm2 font-bold text-zine-ink">{M.seatsLabel}</label>
+                  <div className="flex items-center gap-1.5">
+                    {quickSeatValues.map((val) => {
+                      const active = !isCustomSeatsInput && maxParticipants === val;
+                      const isZero = val === '0';
+                      return (
+                        <button
+                          type="button"
+                          key={val}
+                          onClick={() => {
+                            telegramService.haptic('selection');
+                            setIsCustomSeatsInput(false);
+                            setSeatsBumped(false);
+                            setMaxParticipants(val);
+                          }}
+                          className={`min-h-[44px] ${isZero ? 'flex-1 px-2 whitespace-nowrap' : 'w-11 shrink-0'} rounded-zine-sm border text-xs font-bold leading-tight flex items-center justify-center transition-colors active:scale-[0.97] cursor-pointer ${
+                            active
+                              ? 'border-2 border-zine-terracotta bg-zine-terracotta/10 text-zine-terracotta font-extrabold'
+                              : 'border-zine-border bg-zine-cardElevated text-zine-ink'
+                          }`}
+                        >
+                          {isZero ? M.seatsUnlimited : val}
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        telegramService.haptic('selection');
+                        setIsCustomSeatsInput((v) => !v);
+                      }}
+                      className={`min-h-[44px] px-2.5 shrink-0 whitespace-nowrap rounded-zine-sm border text-xs font-bold leading-tight flex items-center justify-center transition-colors active:scale-[0.97] cursor-pointer ${
+                        isCustomSeatsInput || isCustomSeatValue
+                          ? 'border-2 border-zine-terracotta bg-zine-terracotta/10 text-zine-terracotta font-extrabold'
+                          : 'border-zine-border bg-zine-cardElevated text-zine-inkMuted'
+                      }`}
+                    >
+                      {isCustomSeatValue && Number(maxParticipants) > 0 ? `${maxParticipants} ✎` : M.seatsCustom}
+                    </button>
+                  </div>
+
+                  {isCustomSeatsInput && (
                     <input
-                      type="text"
-                      value={payFor}
-                      onChange={(e) => setPayFor(e.target.value.slice(0, 60))}
-                      placeholder={M.priceForPlaceholder}
+                      type="number"
+                      inputMode="numeric"
+                      min={2}
+                      value={maxParticipants === '0' ? '' : maxParticipants}
+                      onChange={(e) => setMaxParticipants(String(Math.max(0, Math.floor(Number(e.target.value) || 0))))}
+                      onBlur={() => maxParticipants === '1' && (setMaxParticipants('2'), setSeatsBumped(true))}
+                      placeholder={M.seatsCustomPlaceholder}
                       className="field mt-2"
                     />
                   )}
-                  <p className="mt-1.5 text-cap text-zine-inkMuted">
-                    {payTo === 'venue' ? M.priceVenueHint : donation ? M.priceDonationHint : M.priceHostHint}
-                  </p>
-                </>
+                  {seatsBumped && <p className="mt-1.5 text-xs font-semibold text-zine-terracotta">{M.seatsMinTwo}</p>}
+                  {hasPairSeatsHint && <p className="mt-1.5 text-xs font-semibold text-zine-inkMuted">💡 {M.seatsHintPair}</p>}
+                </div>
+
+                <div className="pt-3 border-t border-zine-border">
+                  <label className="block mb-2 text-sm2 font-bold text-zine-ink">{M.priceLabel}</label>
+                  <div className="grid grid-cols-3 gap-1.5" role="group" aria-label={M.priceLabel}>
+                    {([
+                      ['free', M.priceFree],
+                      ['venue', M.priceVenue],
+                      ['host', M.priceHost]
+                    ] as const).map(([kind, label]) => {
+                      const active = kind === 'free' ? !isPaid : isPaid && payTo === kind;
+                      const [emoji, ...words] = label.split(' ');
+                      return (
+                        <button
+                          type="button"
+                          key={kind}
+                          aria-pressed={active}
+                          onClick={() => {
+                            telegramService.haptic('selection');
+                            setIsPaid(kind !== 'free');
+                            if (kind !== 'free') setPayTo(kind);
+                          }}
+                          className={`min-h-[52px] py-1.5 px-1 rounded-zine-sm border flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-[0.98] cursor-pointer ${
+                            active
+                              ? 'border-2 border-zine-terracotta bg-zine-terracotta/10 text-zine-terracotta'
+                              : 'border-zine-border bg-zine-cardElevated text-zine-ink'
+                          }`}
+                        >
+                          <span className="text-[19px] leading-none" aria-hidden>{emoji}</span>
+                          <span className={`text-xs leading-tight text-center whitespace-nowrap ${active ? 'font-extrabold' : 'font-semibold'}`}>
+                            {words.join(' ')}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {isPaid && payTo === 'host' && (
+                    <div className="flex gap-2 mt-2">
+                      {[false, true].map((don) => (
+                        <button
+                          type="button"
+                          key={String(don)}
+                          onClick={() => {
+                            telegramService.haptic('selection');
+                            setDonation(don);
+                          }}
+                          className={`min-h-[40px] px-4 rounded-full border-2 text-cap font-semibold cursor-pointer transition-colors ${
+                            donation === don ? 'border-zine-terracotta bg-zine-terracotta/10 text-zine-terracotta font-bold' : 'border-zine-border bg-zine-cardElevated text-zine-ink'
+                          }`}
+                        >
+                          {don ? M.priceHostDonation : M.priceHostFixed}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {isPaid && (
+                    <>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={price}
+                        onChange={(e) => setPrice(e.target.value.replace(/[^\d.,]/g, '').slice(0, 7))}
+                        placeholder={payTo === 'venue' ? M.priceAmountPlaceholder : donation ? M.priceDonationAmountPlaceholder : M.priceHostAmountPlaceholder}
+                        className="field mt-2"
+                      />
+                      {payTo === 'host' && (
+                        <input
+                          type="text"
+                          value={payFor}
+                          onChange={(e) => setPayFor(e.target.value.slice(0, 60))}
+                          placeholder={M.priceForPlaceholder}
+                          className="field mt-2"
+                        />
+                      )}
+                      <p className="mt-1.5 text-xs text-zine-inkMuted">
+                        {payTo === 'venue' ? M.priceVenueHint : donation ? M.priceDonationHint : M.priceHostHint}
+                      </p>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* ================= БЛОК 5: КОМПАКТНЫЙ УМНЫЙ СБОР ================= */}
+              {!editingEventId && (
+                <DemandMapBox
+                  category={category}
+                  isPaid={isPaid}
+                  payTo={payTo}
+                  donation={donation}
+                  price={price}
+                  dateTime={dateTime}
+                  mode={smartGatherMode}
+                  scope={smartGatherScope}
+                  onChangeMode={setSmartGatherMode}
+                  onChangeScope={setSmartGatherScope}
+                  onPickArea={(areaName) => {
+                    if (locationName.trim()) return;
+                    const found = AREA_CHOICES.find((a) => a.name === areaName);
+                    if (found) {
+                      setLocationName(found.name);
+                      setCustomCoords(found.coords);
+                      setPlaceLabel(M.areaOnlyLabel);
+                      setPlaceNotFound(false);
+                    }
+                  }}
+                />
               )}
-            </Field>
 
-            {!editingEventId && (
-              <DemandMapBox
-                category={category}
-                isPaid={isPaid}
-                payTo={payTo}
-                donation={donation}
-                price={price}
-                dateTime={dateTime}
-                mode={smartGatherMode}
-                scope={smartGatherScope}
-                onChangeMode={setSmartGatherMode}
-                onChangeScope={setSmartGatherScope}
-                onPickArea={(areaName) => {
-                  if (locationName.trim()) return;
-                  const found = AREA_CHOICES.find((a) => a.name === areaName);
-                  if (found) {
-                    setLocationName(found.name);
-                    setCustomCoords(found.coords);
-                    setPlaceLabel(M.areaOnlyLabel);
-                    setPlaceNotFound(false);
-                  }
-                }}
-              />
-            )}
-
-            <Field label="Для кого?">
-              <div className="flex flex-wrap gap-2">
-                {/* «Всех» — по умолчанию: без пометок */}
+              {/* ================= БЛОК 6: ДОПОЛНИТЕЛЬНЫЕ НАСТРОЙКИ (свёрнуты по умолчанию) ================= */}
+              <div className="rounded-zine bg-zine-card border border-zine-border overflow-hidden">
                 <button
                   type="button"
+                  aria-expanded={isAdvancedOpen}
                   onClick={() => {
                     telegramService.haptic('selection');
-                    setTags([]);
+                    setIsAdvancedOpen((v) => !v);
                   }}
-                  className={`h-11 px-4 rounded-full border-2 text-sm2 font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
-                    tags.length === 0 ? 'border-zine-terracotta bg-zine-terracotta/10 text-zine-terracotta' : 'border-zine-border bg-zine-cardElevated text-zine-ink'
-                  }`}
+                  className="w-full min-h-[56px] p-3.5 flex items-center justify-between gap-3 text-left active:bg-zine-ink/5 transition-colors cursor-pointer"
                 >
-                  🙌 Всех
-                </button>
-                {(Object.keys(EVENT_TAGS) as EventTag[]).map((t) => {
-                  const isOn = tags.includes(t);
-                  return (
-                    <button
-                      type="button"
-                      key={t}
-                      onClick={() => {
-                        telegramService.haptic('selection');
-                        setTags(isOn ? tags.filter((x) => x !== t) : [...tags, t]);
-                      }}
-                      className={`h-11 px-4 rounded-full border-2 text-sm2 font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
-                        isOn ? 'border-zine-terracotta bg-zine-terracotta/10 text-zine-terracotta' : 'border-zine-border bg-zine-cardElevated text-zine-ink'
-                      }`}
-                    >
-                      {EVENT_TAGS[t].emoji} {EVENT_TAGS[t].label}
-                    </button>
-                  );
-                })}
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={welcomesSolo}
-                onClick={() => {
-                  telegramService.haptic('selection');
-                  setWelcomesSolo((v) => !v);
-                }}
-                className={`mt-2.5 w-full min-h-[52px] p-3 rounded-zine-sm border flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
-                  welcomesSolo ? 'bg-zine-sage/12 border-zine-sage/50' : 'bg-zine-card border-zine-border'
-                }`}
-              >
-                <span className="min-w-0">
-                  <span className="block text-sm2 font-bold text-zine-ink leading-snug">🤝 Встречу новичков на месте</span>
-                  <span className="block mt-0.5 text-xs text-zine-inkMuted leading-snug">
-                    Помогу освоиться тем, кто придёт без компании
+                  <span className="min-w-0">
+                    <span className="block text-sm2 font-bold text-zine-ink">{M.advancedTitle}</span>
+                    <span className="block mt-0.5 text-xs text-zine-inkMuted truncate">{advancedSummary}</span>
                   </span>
-                </span>
-                <span
-                  className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-extrabold ${
-                    welcomesSolo ? 'bg-zine-sage text-white' : 'bg-zine-cardElevated border border-zine-border text-zine-inkMuted'
-                  }`}
-                >
-                  {welcomesSolo ? 'Вкл' : 'Выкл'}
-                </span>
-              </button>
-            </Field>
+                  <ChevronRight
+                    size={18}
+                    className={`shrink-0 text-zine-inkMuted transition-transform ${isAdvancedOpen ? 'rotate-90' : ''}`}
+                  />
+                </button>
 
-            {/* Для кого по полу и возрасту — по желанию */}
-            <Field label={M.audienceGenderLabel}>
-              <div className="flex flex-wrap gap-2">
-                {(['all', ...(myGender === 'female' || myGender === 'male' ? [myGender] : [])] as AudienceGender[]).map((g) => (
-                  <button
-                    type="button"
-                    key={g}
-                    onClick={() => {
-                      telegramService.haptic('selection');
-                      setAudienceGender(g);
-                    }}
-                    className={`h-11 px-4 rounded-full border-2 text-sm2 font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
-                      audienceGender === g ? 'border-zine-terracotta bg-zine-terracotta/10 text-zine-terracotta' : 'border-zine-border bg-zine-cardElevated text-zine-ink'
-                    }`}
-                  >
-                    {g === 'female' ? M.audienceFemale : g === 'male' ? M.audienceMale : M.audienceAll}
-                  </button>
-                ))}
+                {isAdvancedOpen && (
+                  <div className="px-3.5 pb-3.5 pt-3 border-t border-zine-border space-y-4">
+                    <div>
+                      <p className="mb-2 text-cap font-bold text-zine-ink">{M.byRequestLabel}</p>
+                      <div className="flex gap-2">
+                        {[false, true].map((on) => (
+                          <button
+                            type="button"
+                            key={String(on)}
+                            onClick={() => {
+                              telegramService.haptic('selection');
+                              setByRequest(on);
+                            }}
+                            className={`min-h-[44px] px-4 rounded-full border-2 text-cap font-semibold cursor-pointer transition-colors ${
+                              byRequest === on ? 'border-zine-terracotta bg-zine-terracotta/10 text-zine-terracotta font-bold' : 'border-zine-border bg-zine-cardElevated text-zine-ink'
+                            }`}
+                          >
+                            {on ? M.byRequestOn : M.byRequestOff}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="mt-1.5 text-xs text-zine-inkMuted">{byRequest ? (editingEventId ? M.byRequestEditHint : M.byRequestHint) : M.byRequestOffHint}</p>
+                    </div>
+
+                    <div>
+                      <p className="mb-2 text-cap font-bold text-zine-ink">{M.audienceGenderLabel}</p>
+                      <div className="flex flex-wrap gap-2">
+                        {(['all', ...(myGender === 'female' || myGender === 'male' ? [myGender] : [])] as AudienceGender[]).map((g) => (
+                          <button
+                            type="button"
+                            key={g}
+                            onClick={() => {
+                              telegramService.haptic('selection');
+                              setAudienceGender(g);
+                            }}
+                            className={`min-h-[44px] px-4 rounded-full border-2 text-cap font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                              audienceGender === g ? 'border-zine-terracotta bg-zine-terracotta/10 text-zine-terracotta font-bold' : 'border-zine-border bg-zine-cardElevated text-zine-ink'
+                            }`}
+                          >
+                            {g === 'female' ? M.audienceFemale : g === 'male' ? M.audienceMale : M.audienceAll}
+                          </button>
+                        ))}
+                      </div>
+                      {myGender !== 'female' && myGender !== 'male' && <p className="mt-1.5 text-xs text-zine-inkMuted">{M.audienceNoGender}</p>}
+                    </div>
+
+                    <div>
+                      <p className="mb-2 text-cap font-bold text-zine-ink">{M.audienceAgeLabel}</p>
+                      <div className="flex items-center gap-2">
+                        <input type="number" inputMode="numeric" min={18} max={99} value={ageMin} onChange={(e) => setAgeMin(e.target.value.slice(0, 2))} placeholder={M.audienceAgeFrom} className="field" />
+                        <span className="text-zine-inkMuted">-</span>
+                        <input type="number" inputMode="numeric" min={18} max={99} value={ageMax} onChange={(e) => setAgeMax(e.target.value.slice(0, 2))} placeholder={M.audienceAgeTo} className="field" />
+                      </div>
+                      <p className="mt-1.5 text-xs text-zine-inkMuted">{M.audienceHint}</p>
+                    </div>
+
+                    <div>
+                      <p className="mb-2 text-cap font-bold text-zine-ink">Пометки для компании</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            telegramService.haptic('selection');
+                            setTags([]);
+                          }}
+                          className={`min-h-[42px] px-3.5 rounded-full border-2 text-cap font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                            tags.length === 0 ? 'border-zine-terracotta bg-zine-terracotta/10 text-zine-terracotta font-bold' : 'border-zine-border bg-zine-cardElevated text-zine-ink'
+                          }`}
+                        >
+                          🙌 Всех
+                        </button>
+                        {(Object.keys(EVENT_TAGS) as EventTag[]).map((t) => {
+                          const isOn = tags.includes(t);
+                          return (
+                            <button
+                              type="button"
+                              key={t}
+                              onClick={() => {
+                                telegramService.haptic('selection');
+                                setTags(isOn ? tags.filter((x) => x !== t) : [...tags, t]);
+                              }}
+                              className={`min-h-[42px] px-3.5 rounded-full border-2 text-cap font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                                isOn ? 'border-zine-terracotta bg-zine-terracotta/10 text-zine-terracotta font-bold' : 'border-zine-border bg-zine-cardElevated text-zine-ink'
+                              }`}
+                            >
+                              {EVENT_TAGS[t].emoji} {EVENT_TAGS[t].label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={welcomesSolo}
+                        onClick={() => {
+                          telegramService.haptic('selection');
+                          setWelcomesSolo((v) => !v);
+                        }}
+                        className={`w-full min-h-[52px] p-3 rounded-zine-sm border flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+                          welcomesSolo ? 'bg-zine-sage/12 border-zine-sage/50' : 'bg-zine-cardElevated border-zine-border'
+                        }`}
+                      >
+                        <span className="min-w-0">
+                          <span className="block text-cap font-bold text-zine-ink leading-snug">🤝 Встречу новичков на месте</span>
+                          <span className="block mt-0.5 text-xs text-zine-inkMuted leading-snug">Помогу освоиться тем, кто придёт без компании</span>
+                        </span>
+                        <span
+                          className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-extrabold ${
+                            welcomesSolo ? 'bg-zine-sage text-white' : 'bg-zine-card border border-zine-border text-zine-inkMuted'
+                          }`}
+                        >
+                          {welcomesSolo ? 'Вкл' : 'Выкл'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={isWeekly}
+                        onClick={() => {
+                          telegramService.haptic('selection');
+                          setIsWeekly((v) => !v);
+                        }}
+                        className={`w-full min-h-[52px] p-3 rounded-zine-sm border flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+                          isWeekly ? 'bg-zine-sage/12 border-zine-sage/50' : 'bg-zine-cardElevated border-zine-border'
+                        }`}
+                      >
+                        <span className="min-w-0">
+                          <span className="block text-cap font-bold text-zine-ink leading-snug">🔁 Проводить каждую неделю</span>
+                          <span className="block mt-0.5 text-xs text-zine-inkMuted leading-snug">
+                            {(() => {
+                              const d = dateTime ? new Date(dateTime) : null;
+                              const days: Record<number, string> = {
+                                0: 'Каждое воскресенье',
+                                1: 'Каждый понедельник',
+                                2: 'Каждый вторник',
+                                3: 'Каждую среду',
+                                4: 'Каждый четверг',
+                                5: 'Каждую пятницу',
+                                6: 'Каждую субботу'
+                              };
+                              const slot =
+                                d && !Number.isNaN(d.getTime())
+                                  ? `${days[d.getDay()] || 'Каждую неделю'} в ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+                                  : 'Каждую неделю в это же время';
+                              return isWeekly ? `${slot} · подтверждение в 1 тап в боте` : slot;
+                            })()}
+                          </span>
+                        </span>
+                        <span
+                          className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-extrabold ${
+                            isWeekly ? 'bg-zine-sage text-white' : 'bg-zine-card border border-zine-border text-zine-inkMuted'
+                          }`}
+                        >
+                          {isWeekly ? 'Вкл' : 'Выкл'}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
-              {myGender !== 'female' && myGender !== 'male' && <p className="mt-1.5 text-cap text-zine-inkMuted">{M.audienceNoGender}</p>}
-            </Field>
 
-            <Field label={M.audienceAgeLabel}>
-              <div className="flex items-center gap-2">
-                <input type="number" inputMode="numeric" min={18} max={99} value={ageMin} onChange={(e) => setAgeMin(e.target.value.slice(0, 2))} placeholder={M.audienceAgeFrom} className="field" />
-                <span className="text-zine-inkMuted">–</span>
-                <input type="number" inputMode="numeric" min={18} max={99} value={ageMax} onChange={(e) => setAgeMax(e.target.value.slice(0, 2))} placeholder={M.audienceAgeTo} className="field" />
-              </div>
-              <p className="mt-1.5 text-cap text-zine-inkMuted">{M.audienceHint}</p>
-            </Field>
-
-            {/* Где можно собираться — последним, прямо перед «Опубликовать» */}
-            <p className="p-3 rounded-zine-sm bg-zine-terracotta/10 text-sm2 text-zine-ink">⚖️ {M.legalVenueHint}</p>
-
-            {!hasNativeSubmit && (
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="w-full h-14 rounded-zine-sm bg-zine-terracotta active:bg-zine-terracottaHover text-white text-lead font-bold flex items-center justify-center gap-2 shadow-zine-sm active:scale-[0.99] transition-transform cursor-pointer"
-              >
-                {isSubmitting ? <Loader2 size={22} className="animate-spin" /> : editingEventId ? 'Сохранить' : 'Опубликовать'}
-              </button>
-            )}
-          </form>
-        </BottomSheet>
-      )}
+              {/* Спокойный финал прямо перед кнопкой публикации */}
+              <p className="px-1 text-xs text-zine-inkMuted text-center leading-relaxed">{M.legalVenueHint}</p>
+            </form>
+          </BottomSheet>
+        );
+      })()}
 
       {isWishOpen && (
         <WishSheet
