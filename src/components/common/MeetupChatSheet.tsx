@@ -8,6 +8,8 @@ import { useOpenUser } from '../../context/openUser';
 import { thumb } from '../../utils/thumb';
 import { BottomSheet } from '../ui/BottomSheet';
 import { ReportSheet } from './ReportSheet';
+import { ChatDonateEnvelope, ChatDonateSheet } from './ChatDonatePrompt';
+import { canShowChatDonate, getChatDonateVariant } from '../../utils/chatDonate';
 
 type Props = {
   eventId: string;
@@ -115,6 +117,9 @@ function ChatView({ eventId, kind, eventTitle, askerId, avatars, onClose, onChoo
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [reporting, setReporting] = useState<MeetupChatMessage | null>(null);
+  const [donateSheetOpen, setDonateSheetOpen] = useState(false);
+  const [donateDismissed, setDonateDismissed] = useState(false);
+  const [donateVariant] = useState(() => getChatDonateVariant(telegramService.getUser()?.id));
   const [activeMessageId, setActiveMessageId] = useState<string | null>(null);
   const [replyingTo, setReplyingTo] = useState<MeetupChatMessage | null>(null);
   const [reactingKey, setReactingKey] = useState<string | null>(null);
@@ -279,6 +284,7 @@ function ChatView({ eventId, kind, eventTitle, askerId, avatars, onClose, onChoo
   const recentIds = new Set(thread?.messages.map((m) => m.id));
   const messages = thread ? [...older.filter((m) => !recentIds.has(m.id)), ...thread.messages] : [];
   const avatarOf = (userId?: number, direct?: string) => direct || (userId ? avatars?.[userId] : undefined);
+  const showDonate = !donateDismissed && canShowChatDonate('meetup', messages, !thread?.canSend || Boolean(data?.chatPaused) || Boolean(reporting));
 
   return <>
     <BottomSheet
@@ -286,6 +292,17 @@ function ChatView({ eventId, kind, eventTitle, askerId, avatars, onClose, onChoo
       onClose={onClose}
       footer={thread?.canSend ? (
         <form onSubmit={send}>
+          {showDonate && donateVariant === 'docked_sheet' && (
+            <div className="mb-2">
+              <ChatDonateEnvelope
+                kind="meetup"
+                variant={donateVariant}
+                compact
+                onOpen={() => setDonateSheetOpen(true)}
+                onLater={() => setDonateDismissed(true)}
+              />
+            </div>
+          )}
           {sendError && <p role="alert" className="mb-2 text-sm2 font-semibold text-zine-danger">{sendError}</p>}
           {replyingTo && (
             <div className="mb-2 flex items-center justify-between gap-2 rounded-r-zine-sm border-l-2 border-zine-terracotta bg-zine-card px-3 py-1.5">
@@ -677,10 +694,26 @@ function ChatView({ eventId, kind, eventTitle, askerId, avatars, onClose, onChoo
               })}
             </div>
           )}
+          {showDonate && donateVariant === 'inline_sheet' && (
+            <ChatDonateEnvelope
+              kind="meetup"
+              variant={donateVariant}
+              onOpen={() => setDonateSheetOpen(true)}
+              onLater={() => setDonateDismissed(true)}
+            />
+          )}
           <div ref={bottom} />
         </>}
       </div>
     </BottomSheet>
+    {donateSheetOpen && (
+      <ChatDonateSheet
+        kind="meetup"
+        variant={donateVariant}
+        onClose={() => setDonateSheetOpen(false)}
+        onSnoozed={() => setDonateDismissed(true)}
+      />
+    )}
     {reporting && (
       <ReportSheet
         targetType="user"

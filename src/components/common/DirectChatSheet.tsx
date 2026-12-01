@@ -10,6 +10,8 @@ import { useOpenUser } from '../../context/openUser';
 import { thumb } from '../../utils/thumb';
 import { BottomSheet } from '../ui/BottomSheet';
 import { ReportSheet } from './ReportSheet';
+import { ChatDonateEnvelope, ChatDonateSheet } from './ChatDonatePrompt';
+import { canShowChatDonate, getChatDonateVariant } from '../../utils/chatDonate';
 import { CoinFlip } from './CoinFlip';
 import { coinSeen, markCoinSeen } from './ConnectSheets';
 import { HELLO_TEXTS as H } from '../../texts/hello';
@@ -128,6 +130,9 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
   const [confirmBlock, setConfirmBlock] = useState(false);
   const [blocking, setBlocking] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [donateSheetOpen, setDonateSheetOpen] = useState(false);
+  const [donateDismissed, setDonateDismissed] = useState(false);
+  const [donateVariant] = useState(() => getChatDonateVariant(telegramService.getUser()?.id));
   const [animateCoin] = useState(() => !coinSeen(peerId));
 
   const openUser = useOpenUser();
@@ -336,6 +341,8 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
   const messages = data ? [...older.filter((m) => !recentIds.has(m.id)), ...data.messages] : [];
   const ttlDays = data?.expiresInDays || 7;
 
+  const showDonate = !donateDismissed && canShowChatDonate('direct', messages, !data?.canSend || safetyOpen || reportOpen);
+
   return (
     <>
       <BottomSheet
@@ -344,6 +351,17 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
         footer={
           data?.canSend ? (
             <form onSubmit={handleSubmit}>
+              {showDonate && donateVariant === 'docked_sheet' && (
+                <div className="mb-2">
+                  <ChatDonateEnvelope
+                    kind="direct"
+                    variant={donateVariant}
+                    compact
+                    onOpen={() => setDonateSheetOpen(true)}
+                    onLater={() => setDonateDismissed(true)}
+                  />
+                </div>
+              )}
               {sendError && (
                 <p role="alert" className="mb-2 text-sm2 font-semibold text-zine-danger">
                   {sendError}
@@ -832,9 +850,26 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
               })}
             </div>
           )}
+          {showDonate && donateVariant === 'inline_sheet' && (
+            <ChatDonateEnvelope
+              kind="direct"
+              variant={donateVariant}
+              onOpen={() => setDonateSheetOpen(true)}
+              onLater={() => setDonateDismissed(true)}
+            />
+          )}
           <div ref={bottom} />
         </div>
       </BottomSheet>
+
+      {donateSheetOpen && (
+        <ChatDonateSheet
+          kind="direct"
+          variant={donateVariant}
+          onClose={() => setDonateSheetOpen(false)}
+          onSnoozed={() => setDonateDismissed(true)}
+        />
+      )}
 
       {reportOpen && (
         <ReportSheet
