@@ -111,6 +111,7 @@ export const EventDetails: React.FC<{
   const openUser = useOpenUser();
   const isAdmin = useIsAdmin();
   const [isAdminDeleteOpen, setIsAdminDeleteOpen] = useState(false);
+  const [isAdminSmartBusy, setIsAdminSmartBusy] = useState(false);
   const isCreator = Number(event.creator?.telegramId) === Number(telegramService.getUser()?.id);
   const [isDeleting, setIsDeleting] = useState(false);
   // Своя сходка: удалить отсюда же. Списки и открытые шторки уберут её по EVENT_DELETED.
@@ -775,6 +776,47 @@ export const EventDetails: React.FC<{
         <button onClick={() => setIsReportOpen(true)} className="mt-3 w-full h-10 text-sm2 text-zine-inkMuted cursor-pointer">
           Пожаловаться на сходку
         </button>
+      )}
+      {isAdmin && !isStarted && !unclaimedExt && (
+        <div className="mt-3 p-4 rounded-zine border border-zine-border bg-zine-cardElevated">
+          <p className="text-sm2 font-bold text-zine-ink">Админ · Умный сбор</p>
+          {event.smartGather?.approved ? (
+            <p className="mt-1 text-xs2 text-zine-inkMuted">
+              Подобрано: {event.smartGather.matchedCount || 0} · доставлено: {event.smartGather.deliveredCount || 0}
+            </p>
+          ) : (
+            <p className="mt-1 text-xs2 text-zine-inkMuted">
+              Запустить подбор активных минчан по теме и бюджету прямо сейчас.
+            </p>
+          )}
+          <button
+            type="button"
+            disabled={isAdminSmartBusy}
+            onClick={async () => {
+              setIsAdminSmartBusy(true);
+              telegramService.haptic('medium');
+              try {
+                const res = await api.adminRunSmartGather(event.id);
+                setLocalEvent(res.event);
+                window.dispatchEvent(new CustomEvent<AppEvent>(EVENT_UPDATED, { detail: res.event }));
+                telegramService.haptic('success');
+                toast.success(`Умный сбор запущен: подобрано ${res.matchedCount} чел.`);
+              } catch (err: any) {
+                telegramService.haptic('error');
+                toast.error(err?.message || 'Не получилось запустить Умный сбор');
+              } finally {
+                setIsAdminSmartBusy(false);
+              }
+            }}
+            className="mt-2.5 w-full min-h-[44px] px-4 rounded-zine-sm border border-zine-terracotta text-zine-terracotta text-sm2 font-semibold flex items-center justify-center active:scale-[0.98] transition-transform cursor-pointer disabled:opacity-60"
+          >
+            {isAdminSmartBusy
+              ? 'Запускаю Умный сбор…'
+              : event.smartGather?.approved
+                ? '🎯 Добрать ещё через Умный сбор'
+                : '🎯 Запустить Умный сбор'}
+          </button>
+        </div>
       )}
       {isAdmin && !isCreator && (
         <button onClick={() => setIsAdminDeleteOpen(true)} className="w-full h-10 text-sm2 font-semibold text-zine-danger cursor-pointer">

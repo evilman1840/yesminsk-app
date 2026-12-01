@@ -749,6 +749,11 @@ class ApiService {
     return this.request(`/smart-gather/${encodeURIComponent(eventId)}/request`, { method: 'POST' });
   }
 
+  // Админ принудительно запускает Умный сбор для сходки
+  async adminRunSmartGather(eventId: string): Promise<{ ok: boolean; matchedCount: number; event: AppEvent }> {
+    return this.request(`/smart-gather/${encodeURIComponent(eventId)}/admin-run`, { method: 'POST' });
+  }
+
   // Модератор удаляет чужую сходку; reason — его текст организатору
   async adminDeleteEvent(eventId: string, reason: string): Promise<{ success: boolean }> {
     return this.request(`/events/${eventId}/delete`, { method: 'POST', body: JSON.stringify({ reason }) });
