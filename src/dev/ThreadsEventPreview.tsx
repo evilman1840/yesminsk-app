@@ -2,6 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { Toaster } from 'sonner';
 import { EventsScreen } from '../screens/EventsScreen';
 import { ForYouSheet } from '../components/common/SmartGatherBlock';
+import { WarmNewspaperScreen } from '../components/common/WarmNewspaperScreen';
+import type { Questionnaire } from '../profile/questionnaire';
+import { QUESTIONNAIRE_VERSION } from '../profile/questionnaire';
 import { AppEvent, JoinOptions } from '../types';
 import { api } from '../services/api';
 import { EVENT_UPDATED } from '../context/eventUpdates';
@@ -128,6 +131,16 @@ Object.assign(api, {
   }),
   markForYouSeen: () => {},
   markForYouOpened: () => {},
+  sendForYouFeedback: async () => ({ ok: true, isLiked: true }),
+  saveSmartTaste: async (payload: { activities?: string[]; budget?: string[] }) => ({
+    ok: true,
+    saved: true,
+    questionnaire: {
+      version: QUESTIONNAIRE_VERSION,
+      activities: payload.activities || ['Настольные игры', 'Кофе и разговоры'],
+      budget: payload.budget || ['Больше 15, но не больше 35 BYN']
+    }
+  }),
   claimExternalEvent: async (eventId: string, handle?: string) => {
     await new Promise((r) => setTimeout(r, 250));
     const target = initialEvents.find((e) => e.id === eventId) || initialEvents[0];
@@ -145,6 +158,14 @@ export function ThreadsEventPreview() {
   const [events, setEvents] = useState<AppEvent[]>(initialEvents);
   const [width, setWidth] = useState(375);
   const [forYouOpen, setForYouOpen] = useState(false);
+  const [newspaperMode, setNewspaperMode] = useState(
+    () => new URLSearchParams(window.location.search).get('newspaper') === '1'
+  );
+  const [questionnaire, setQuestionnaire] = useState<Questionnaire>({
+    version: QUESTIONNAIRE_VERSION,
+    activities: ['Настольные игры', 'Кофе и разговоры'],
+    budget: ['Больше 15, но не больше 35 BYN']
+  });
 
   useEffect(() => {
     const update = (message: Event) => {
@@ -189,6 +210,15 @@ export function ThreadsEventPreview() {
         </button>
         <button
           type="button"
+          className={`min-h-11 px-3 rounded-zine-sm text-sm2 font-bold cursor-pointer ${
+            newspaperMode ? 'bg-zine-terracotta text-white' : 'bg-zine-terracotta/15 text-zine-terracotta'
+          }`}
+          onClick={() => setNewspaperMode((v) => !v)}
+        >
+          {newspaperMode ? '🗓 К ленте Сходок' : '🗞 Тёплая газета'}
+        </button>
+        <button
+          type="button"
           className="min-h-11 px-3 rounded-zine-sm bg-zine-mustard/20 text-zine-mustardInk text-sm2 font-bold cursor-pointer"
           onClick={() => setForYouOpen(true)}
         >
@@ -207,9 +237,42 @@ export function ThreadsEventPreview() {
           ))}
         </select>
       </div>
-      {/* Высота 565px точно повторяет рабочую область EventsScreen внутри Telegram (за вычетом шапки TG и нижнего меню вкладок) */}
-      <div style={{ width, maxWidth: '100%', height: 565 }} className="mx-auto border border-zine-border overflow-hidden">
-        <EventsScreen events={events} currentUserId={999001} onJoin={handleJoin} />
+      {/* В режиме «Тёплая газета» — полный экран 690px без меню и таббара */}
+      <div
+        style={{ width, maxWidth: '100%', height: newspaperMode ? 690 : 565 }}
+        className="mx-auto border border-zine-border overflow-hidden"
+      >
+        {newspaperMode ? (
+          <WarmNewspaperScreen
+            forYouItems={[
+              { event: events[0], reason: '🎲 Находка из Threads под твои интересы', seen: false },
+              { event: events[1], reason: '🎲 Тебе близки настольные игры', seen: false },
+              { event: events[2], reason: '☕ Уютный повод познакомиться', seen: false }
+            ]}
+            allEvents={events}
+            currentUserId={999001}
+            loading={false}
+            questionnaire={questionnaire}
+            onRetry={() => {}}
+            onSaveTaste={async (payload) => {
+              setQuestionnaire((prev) => ({
+                ...prev,
+                ...(payload.activities ? { activities: payload.activities } : {}),
+                ...(payload.budget ? { budget: payload.budget } : {})
+              }));
+            }}
+            onOpenEvent={() => {}}
+            onBrowseAll={() => setNewspaperMode(false)}
+          />
+        ) : (
+          <EventsScreen
+            events={events}
+            currentUserId={999001}
+            onJoin={handleJoin}
+            onOpenNewspaper={() => setNewspaperMode(true)}
+            forYouUnseenCount={2}
+          />
+        )}
       </div>
       {forYouOpen && (
         <ForYouSheet

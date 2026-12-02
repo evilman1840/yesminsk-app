@@ -51,6 +51,7 @@ import { TabBar, TabId } from './components/ui/TabBar';
 import { BottomSheet } from './components/ui/BottomSheet';
 import { EventDetails } from './components/common/EventDetails';
 import { ForYouSheet } from './components/common/SmartGatherBlock';
+import { WarmNewspaperScreen } from './components/common/WarmNewspaperScreen';
 import type { ForYouItem } from './types';
 import { MeetupChatSheet } from './components/common/MeetupChatSheet';
 import { DonateSheet } from './components/common/DonateSheet';
@@ -275,7 +276,9 @@ export const App: React.FC = () => {
   const [sharedEventClaim, setSharedEventClaim] = useState(false); // startapp=claim_<id>: сразу открыть «Забрать встречу себе»
   const [forYouItems, setForYouItems] = useState<ForYouItem[]>([]);
   const [forYouLoading, setForYouLoading] = useState(false);
+  const [forYouError, setForYouError] = useState(false);
   const [isForYouOpen, setIsForYouOpen] = useState(false);
+  const [isNewspaperMode, setIsNewspaperMode] = useState(true);
   const forYouLoadedOnceRef = useRef(false);
   const forYouActedRef = useRef<Set<string>>(new Set());
   const [goTogetherWith, setGoTogetherWith] = useState<UserProfile | null>(null); // «👯 Пойдём на сходку вместе» из «На связи»
@@ -630,8 +633,9 @@ export const App: React.FC = () => {
 
   const fetchForYou = useCallback(async () => {
     if (!forYouLoadedOnceRef.current) setForYouLoading(true);
+    setForYouError(false);
     try {
-      const res = await api.getForYouEvents();
+      const res = await api.getForYouEvents({ limit: 18 });
       forYouLoadedOnceRef.current = true;
       const cutoff = Date.now() - 30 * 60 * 1000;
       const fresh = (res.items || []).filter((x) => !forYouActedRef.current.has(String(x.event.id)));
@@ -655,7 +659,7 @@ export const App: React.FC = () => {
         return [...brandNew, ...kept];
       });
     } catch {
-      // тихо: персональная полка не должна мешать запуску
+      if (!forYouLoadedOnceRef.current) setForYouError(true);
     } finally {
       setForYouLoading(false);
     }
@@ -973,11 +977,13 @@ export const App: React.FC = () => {
       if (target.wishGroupId) setWishMembersGroup(target.wishGroupId);
       // «Хочу сходить» из сообщения бота: лента сходок и сразу шторка желаний
       if (target.want) {
+        setIsNewspaperMode(false);
         setPendingWish({ placeId: target.want.placeId });
         setCurrentScreen((prev) => (prev === 'main' ? 'events' : prev));
       }
       // «Собрать сходку» по ссылке: шаблон, время и место уже выбраны
       if (target.create) {
+        setIsNewspaperMode(false);
         const place = target.create.placeId ? loadedPlaces.find((p) => p.id === target.create!.placeId) : undefined;
         setPendingCreate({
           template: target.create.template,
@@ -990,10 +996,12 @@ export const App: React.FC = () => {
         setCurrentScreen((prev) => (prev === 'main' ? 'events' : prev));
       }
       if (target.forYou) {
-        setIsForYouOpen(true);
+        setIsNewspaperMode(true);
+        setCurrentScreen('events');
       }
       if (target.repeatEventId) {
         const openRepeat = (ev: AppEvent) => {
+          setIsNewspaperMode(false);
           setCurrentScreen('events');
           setPendingEdit({ ...ev, repeat: true, weekly: true });
         };
@@ -1616,7 +1624,8 @@ export const App: React.FC = () => {
     if (/новост/i.test(t)) return handleNavigate('news');
     if (/подобрано|подборк/i.test(t)) {
       fetchForYou();
-      setIsForYouOpen(true);
+      setIsNewspaperMode(true);
+      handleNavigate('events');
       return;
     }
     if (/☰|меню/i.test(t)) return openActivity();
@@ -1675,11 +1684,8 @@ export const App: React.FC = () => {
             hideDays: 2,
             onClick: () => {
               api.markForYouSeen();
-              if (forYouItems.length > 1) setIsForYouOpen(true);
-              else {
-                api.markForYouOpened(x.event.id);
-                setSharedEvent(x.event);
-              }
+              setIsNewspaperMode(true);
+              handleNavigate('events');
             }
           }))),
     // Сначала сходки из «На связи»; создание своей остаётся только в списке подсказок.
@@ -2018,65 +2024,102 @@ export const App: React.FC = () => {
             )}
 
             {currentScreen === 'events' && (
-              <EventsScreen
-                events={events}
-                currentUserId={currentUser.telegramId}
-                onCreateEvent={handleCreateEvent}
-                onUpdateEvent={handleUpdateEvent}
-                onDeleteEvent={handleDeleteEvent}
-                onJoin={handleJoinEvent}
-                onRefreshEvents={fetchEvents}
-                initialCreate={pendingCreate}
-                places={places}
-                myCoords={currentUser.coordinates}
-                myGender={currentUser.gender}
-                myHostedCount={currentUser.hostedCount}
-                initialWish={pendingWish}
-                onInitialWishUsed={() => setPendingWish(null)}
-                onInitialCreateUsed={() => setPendingCreate(null)}
-                initialEdit={pendingEdit}
-                onInitialEditUsed={() => setPendingEdit(null)}
-                openMineAt={openMineAt}
-                openLikedAt={openLikedAt}
-                onOpenWishKind={(kind, iWant) => setWishKind({ kind, iWant })}
-                onOpenWishPeople={(w) =>
-                  setWishKind({
-                    kind: w.kind,
-                    sport: w.sport || undefined,
-                    exact: { window: w.timeWindow, placeId: w.placeId, counter: wishCounter(w), includesMe: w.includesMe }
-                  })
-                }
-              />
+              isNewspaperMode && !pendingCreate && !pendingEdit && !pendingWish ? (
+                <WarmNewspaperScreen
+                  forYouItems={forYouItems}
+                  allEvents={events}
+                  currentUserId={currentUser.telegramId}
+                  loading={forYouLoading}
+                  error={forYouError}
+                  questionnaire={currentUser.questionnaire}
+                  onRetry={fetchForYou}
+                  onSaveTaste={async (payload) => {
+                    const saved = await api.saveSmartTaste(payload);
+                    if (saved.questionnaire) {
+                      setCurrentUser((prev) => ({ ...prev, questionnaire: saved.questionnaire }));
+                    }
+                    await fetchForYou();
+                  }}
+                  onOpenEvent={(ev) => {
+                    setSharedEvent(ev);
+                    setForYouItems((prev) => prev.map((x) => (String(x.event.id) === String(ev.id) ? { ...x, seen: true } : x)));
+                  }}
+                  onBrowseAll={() => {
+                    setIsNewspaperMode(false);
+                    setForYouItems((prev) => prev.map((x) => ({ ...x, seen: true })));
+                  }}
+                />
+              ) : (
+                <EventsScreen
+                  events={events}
+                  currentUserId={currentUser.telegramId}
+                  onCreateEvent={handleCreateEvent}
+                  onUpdateEvent={handleUpdateEvent}
+                  onDeleteEvent={handleDeleteEvent}
+                  onJoin={handleJoinEvent}
+                  onRefreshEvents={fetchEvents}
+                  initialCreate={pendingCreate}
+                  places={places}
+                  myCoords={currentUser.coordinates}
+                  myGender={currentUser.gender}
+                  myHostedCount={currentUser.hostedCount}
+                  initialWish={pendingWish}
+                  onInitialWishUsed={() => setPendingWish(null)}
+                  onInitialCreateUsed={() => setPendingCreate(null)}
+                  initialEdit={pendingEdit}
+                  onInitialEditUsed={() => setPendingEdit(null)}
+                  openMineAt={openMineAt}
+                  openLikedAt={openLikedAt}
+                  onOpenNewspaper={() => {
+                    fetchForYou();
+                    setIsNewspaperMode(true);
+                  }}
+                  forYouUnseenCount={forYouUnseenCount}
+                  onOpenWishKind={(kind, iWant) => setWishKind({ kind, iWant })}
+                  onOpenWishPeople={(w) =>
+                    setWishKind({
+                      kind: w.kind,
+                      sport: w.sport || undefined,
+                      exact: { window: w.timeWindow, placeId: w.placeId, counter: wishCounter(w), includesMe: w.includesMe }
+                    })
+                  }
+                />
+              )
             )}
           </div>
           </SerialTvProvider>
           </NavDrawerProvider>
 
-          {/* Над меню одно место: новая серия важнее подсказок; посмотрел или ✕ — подсказки возвращаются */}
-          {serialOn && isMainTab && serialResume && !serialResume.afterDonate ? (
-            <SerialResumeStrip
-              ep={serialResume.ep}
-              onOpen={() => {
-                setSerialPlaying({ ep: serialResume.ep, source: serialResume.source, frame: serialResume.frame });
-                setSerialResume(null);
-              }}
-              onClose={() => setSerialResume(null)}
-            />
-          ) : stripOn ? (
-            <SerialStrip serial={serial} onOpen={(ep) => setSerialPlaying({ ep, source: 'strip' })} />
-          ) : (
-            isMainTab && isMeLoaded && currentScreen !== 'games' && <NoticeBar notices={bottomNotices} />
-          )}
+          {/* На развороте «Тёплой газеты» скрываем и полосу подсказок, и нижний таббар (100% экрана под газету) */}
+          {!(currentScreen === 'events' && isNewspaperMode && !pendingCreate && !pendingEdit && !pendingWish) && (
+            <>
+              {/* Над меню одно место: новая серия важнее подсказок; посмотрел или ✕ — подсказки возвращаются */}
+              {serialOn && isMainTab && serialResume && !serialResume.afterDonate ? (
+                <SerialResumeStrip
+                  ep={serialResume.ep}
+                  onOpen={() => {
+                    setSerialPlaying({ ep: serialResume.ep, source: serialResume.source, frame: serialResume.frame });
+                    setSerialResume(null);
+                  }}
+                  onClose={() => setSerialResume(null)}
+                />
+              ) : stripOn ? (
+                <SerialStrip serial={serial} onOpen={(ep) => setSerialPlaying({ ep, source: 'strip' })} />
+              ) : (
+                isMainTab && isMeLoaded && currentScreen !== 'games' && <NoticeBar notices={bottomNotices} />
+              )}
 
-          {isMainTab && (
-            <TabBar
-              current={currentScreen as TabId}
-              onNavigate={handleNavigate}
-              badges={{ feed: likedMe.length + unreadChatsCount, events: currentScreen === 'events' ? 0 : newEventsCount, news: currentScreen === 'news' ? 0 : unreadNews }}
-              highlight="events"
-              nudge={gamesNudge ? 'games' : undefined}
-              hidden={gamesOpen ? [] : ['games']}
-            />
+              {isMainTab && (
+                <TabBar
+                  current={currentScreen as TabId}
+                  onNavigate={handleNavigate}
+                  badges={{ feed: likedMe.length + unreadChatsCount, events: currentScreen === 'events' ? 0 : newEventsCount, news: currentScreen === 'news' ? 0 : unreadNews }}
+                  highlight="events"
+                  nudge={gamesNudge ? 'games' : undefined}
+                  hidden={gamesOpen ? [] : ['games']}
+                />
+              )}
+            </>
           )}
 
           {sharedEvent && isTab && !matchPopupUser && (
@@ -2298,7 +2341,11 @@ export const App: React.FC = () => {
             myEventsCount={myUpcomingEventsCount}
             followingCount={followingCount}
             myWishesCount={wishSummary.filter((w) => w.includesMe).length}
-            onOpenForYou={() => setIsForYouOpen(true)}
+            onOpenForYou={() => {
+              fetchForYou();
+              setIsNewspaperMode(true);
+              handleNavigate('events');
+            }}
             onOpenLikes={() => {
               setFeedOpenTab({ tab: 'likes', at: Date.now() });
               handleNavigate('feed');
@@ -2309,11 +2356,13 @@ export const App: React.FC = () => {
             }}
             onOpenNews={() => handleNavigate('news')}
             onOpenMyEvents={() => {
+              setIsNewspaperMode(false);
               setOpenMineAt(Date.now());
               handleNavigate('events');
             }}
             onOpenMyAuthors={() => setIsMyAuthorsOpen(true)}
             onOpenMyWishes={() => {
+              setIsNewspaperMode(false);
               setPendingWish({ mine: true });
               handleNavigate('events');
             }}

@@ -716,13 +716,19 @@ class ApiService {
     return this.request(`/smart-gather/demand?${q.toString()}`, {}, true);
   }
 
-  // Персональная полка «🎯 Подобрано под твои интересы»
-  async getForYouEvents(opts?: { more?: boolean; excludeIds?: string[] }): Promise<{ items: ForYouItem[]; unseenCount: number }> {
+  // Персональная полка «🎯 Подобрано под твои интересы» и выпуск «Тёплой газеты»
+  async getForYouEvents(opts?: { more?: boolean; excludeIds?: string[]; limit?: number }): Promise<{ items: ForYouItem[]; unseenCount: number }> {
     const q = new URLSearchParams();
     if (opts?.more) q.set('more', '1');
+    if (opts?.limit) q.set('limit', String(opts.limit));
     if (opts?.excludeIds?.length) q.set('exclude', opts.excludeIds.slice(0, 100).join(','));
     const qs = q.toString() ? `?${q.toString()}` : '';
     return this.request(`/smart-gather/for-you${qs}`, {}, true);
+  }
+
+  // Быстрое сохранение тем и бюджета прямо из «Тёплой газеты»
+  async saveSmartTaste(payload: { activities?: string[]; budget?: string[] }): Promise<{ ok: boolean; saved?: boolean; questionnaire?: Questionnaire }> {
+    return this.request('/smart-gather/taste', { method: 'POST', body: JSON.stringify(payload) });
   }
 
   async sendForYouFeedback(

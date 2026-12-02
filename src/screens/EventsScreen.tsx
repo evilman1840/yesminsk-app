@@ -183,6 +183,8 @@ export interface EventsScreenProps {
   onOpenWishKind?: (kind: string, includesMe: boolean) => void; // пилюля «☕ Кофе 30»: все, кто хочет этого в любое время
   openMineAt?: number; // переход из бокового меню в «⭐ Мои сходки»
   openLikedAt?: number; // переход из «Подобрано для тебя» в «❤️ Лайки»
+  onOpenNewspaper?: () => void; // возврат в полноэкранную «Тёплую газету · для тебя»
+  forYouUnseenCount?: number;
 }
 
 // 🏆 «Организаторы месяца»: открывал ли хоть раз (пока нет — кубок мигает)
@@ -230,7 +232,9 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   initialEdit,
   onInitialEditUsed,
   openMineAt,
-  openLikedAt
+  openLikedAt,
+  onOpenNewspaper,
+  forYouUnseenCount = 0
 }) => {
   // Телевизор сериала в шапке (пока только у админов); без него — шапка как была
   const tv = useSerialTv();
@@ -1137,6 +1141,23 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                 className={`shrink-0 w-11 h-11 rounded-full flex items-center justify-center active:scale-[0.98] transition-transform ${onlyLiked ? 'bg-zine-terracotta text-white' : 'text-zine-terracotta'}`}>
                 <Heart size={21} fill={onlyLiked ? 'currentColor' : 'none'} />
               </button>
+              {onOpenNewspaper && (
+                <button
+                  type="button"
+                  aria-label="Открыть Тёплую газету для тебя"
+                  onClick={() => {
+                    telegramService.haptic('selection');
+                    onOpenNewspaper();
+                  }}
+                  className="relative shrink-0 h-11 px-2.5 rounded-full bg-zine-terracotta/12 text-zine-terracotta text-[13px] font-bold flex items-center gap-1 active:scale-[0.98] transition-transform cursor-pointer"
+                >
+                  <span aria-hidden>🗞</span>
+                  <span className="whitespace-nowrap">Для тебя</span>
+                  {forYouUnseenCount > 0 && (
+                    <span className="w-2 h-2 rounded-full bg-zine-terracotta" aria-hidden />
+                  )}
+                </button>
+              )}
               {EVENT_WHEN.slice(0, 1).map(([id, label]) => (
                 <button
                   key={id}
