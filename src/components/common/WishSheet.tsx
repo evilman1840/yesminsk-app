@@ -428,7 +428,7 @@ export const WishSheet: React.FC<{
               <h4 className="text-sm2 font-bold text-zine-ink">{T.othersTitle}</h4>
               <p className="mb-2 text-cap text-zine-inkMuted">{T.othersHint}</p>
               <div className="space-y-2">
-                {others.slice(0, 6).map((s) => (
+                {others.map((s) => (
                   <button
                     type="button"
                     key={`${s.kind}-${s.sport}-${s.timeWindow}-${s.placeId}`}
