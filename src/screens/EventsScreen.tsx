@@ -247,6 +247,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   const [onlyMine, setOnlyMine] = useState(false); // «⭐ Мои»: собираю или иду
   const [onlyLiked, setOnlyLiked] = useState(false);
   const [onlyThreads, setOnlyThreads] = useState(false); // «@ Из Threads»: городские находки из Threads
+  const [onlyFree, setOnlyFree] = useState(false); // «💚 Бесплатно»: только бесплатные сходки
   const [likedEvents, setLikedEvents] = useState<AppEvent[]>([]);
   const [likesLoading, setLikesLoading] = useState(false);
   const [likesError, setLikesError] = useState(false);
@@ -504,6 +505,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     if (!openLikedAt) return;
     setOnlyMine(false);
     setOnlyThreads(false);
+    setOnlyFree(false);
     setOnlyLiked(true);
     setLikesRetry((r) => r + 1);
   }, [openLikedAt]);
@@ -512,13 +514,17 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     (e) => Boolean(e.external) && !notInterestedEvents.has(String(e.id)) && Number(e.creator?.telegramId) !== Number(currentUserId) && new Date(e.dateTime).getTime() > Date.now() - 30 * 60 * 1000
   ).length;
 
+  const freeTotalCount = events.filter(
+    (e) => !e.isPaid && !notInterestedEvents.has(String(e.id)) && Number(e.creator?.telegramId) !== Number(currentUserId) && new Date(e.dateTime).getTime() > Date.now() - 30 * 60 * 1000
+  ).length;
+
   const filteredEvents = (onlyLiked ? likedEvents : selectedCategory === 'all'
     ? events
     : selectedCategory === 'kids'
     ? events.filter((e) => e.tags?.includes('kids'))
     : events.filter((e) => e.category === selectedCategory)
   )
-    .filter((e) => !notInterestedEvents.has(String(e.id)) && (!onlyThreads || Boolean(e.external)) && (onlyLiked || matchesWhen(e.dateTime, eventWhen)))
+    .filter((e) => !notInterestedEvents.has(String(e.id)) && (!onlyThreads || Boolean(e.external)) && (!onlyFree || !e.isPaid) && (onlyLiked || matchesWhen(e.dateTime, eventWhen)))
     // «⭐ Мои»: что я собираю и куда иду. Во «Все» своих не показываем — они в «Мои»
     .filter((e) => {
       const mine = Number(e.creator?.telegramId) === Number(currentUserId);
@@ -1078,7 +1084,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
 
   const categoryItems = [['all', 'Все', ''], ...categoryIds.map((c) => [c, EVENT_CATEGORIES_CONFIG[c].label, EVENT_CATEGORIES_CONFIG[c].emoji]), ['kids', 'С детьми', '👶']] as [EventCategory | 'all' | 'kids', string, string][];
   const activeCategory = selectedCategory !== 'all' ? categoryItems.find(([id]) => id === selectedCategory) : undefined;
-  const activeFilters = Number(selectedCategory !== 'all') + Number(onlyThreads);
+  const activeFilters = Number(selectedCategory !== 'all') + Number(onlyThreads) + Number(onlyFree);
   // «Хочу сходить» в одно нажатие: виды желаний чипами, у каждого — сколько людей уже хотят (кроме меня; «поныть» без счётчика)
   const wishKinds = (templates || []).filter((t) => t.key !== CUSTOM_TEMPLATE && t.wishPhrase);
   // Разные люди, а не сумма по «когда» и местам: того, кто хочет на кофе и на неделе, и в выходные, считаем один раз
@@ -1088,6 +1094,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   const emptyWishWindow: WishWindow | null = eventWhen === 'all' ? null : eventWhen;
   // Выбранное в шторке — чипами под шапкой, крестик сбрасывает
   const activeChips = [
+    onlyFree && { key: 'free', label: '💚 Бесплатно', onClear: () => setOnlyFree(false) },
     onlyThreads && { key: 'threads', label: `@ ${M.externalFilterChip}`, onClear: () => setOnlyThreads(false) },
     activeCategory && { key: 'cat', label: `${activeCategory[2]} ${activeCategory[1]}`.trim(), onClear: () => setSelectedCategory('all') }
   ].filter(Boolean) as { key: string; label: string; onClear: () => void }[];
@@ -1166,15 +1173,35 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                     setOnlyMine(false);
                     setOnlyLiked(false);
                     setOnlyThreads(false);
+                    setOnlyFree(false);
                     setEventWhen(id);
                   }}
                   className={`shrink-0 min-w-11 h-11 px-2 rounded-full text-[14px] font-bold flex items-center justify-center transition-all cursor-pointer ${
-                    !onlyMine && !onlyLiked && !onlyThreads && eventWhen === id ? 'bg-zine-ink text-zine-paper' : 'text-zine-inkMuted'
+                    !onlyMine && !onlyLiked && !onlyThreads && !onlyFree && eventWhen === id ? 'bg-zine-ink text-zine-paper' : 'text-zine-inkMuted'
                   }`}
                 >
                   <span className="truncate">{label}</span>
                 </button>
               ))}
+              <button
+                type="button"
+                aria-label="Бесплатные сходки"
+                aria-pressed={onlyFree}
+                onClick={() => {
+                  telegramService.haptic('selection');
+                  setOnlyMine(false);
+                  setOnlyLiked(false);
+                  setMineHint(false);
+                  setOnlyFree((v) => !v);
+                }}
+                className={`shrink-0 h-11 px-2.5 rounded-full text-[13px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                  onlyFree
+                    ? 'bg-zine-sage text-white'
+                    : 'bg-zine-sage/15 text-zine-sage'
+                }`}
+              >
+                <span className="whitespace-nowrap">💚 Бесплатно{freeTotalCount > 0 ? ` · ${freeTotalCount}` : ''}</span>
+              </button>
               <button
                 type="button"
                 aria-label={M.externalFilterChip}
@@ -1419,6 +1446,22 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
 
       {isFiltersOpen && (
         <BottomSheet title="Фильтры" onClose={() => setIsFiltersOpen(false)}>
+          <p className="mb-2.5 text-body font-bold text-zine-ink">Стоимость</p>
+          <div className="mb-5 flex flex-wrap gap-2">
+            <FilterChip active={!onlyFree} onClick={() => setOnlyFree(false)}>
+              <span>Любая</span>
+            </FilterChip>
+            <FilterChip
+              active={onlyFree}
+              onClick={() => {
+                setOnlyMine(false);
+                setOnlyLiked(false);
+                setOnlyFree((v) => !v);
+              }}
+            >
+              <span>💚 Бесплатно{freeTotalCount > 0 ? ` (${freeTotalCount})` : ''}</span>
+            </FilterChip>
+          </div>
           <p className="mb-2.5 text-body font-bold text-zine-ink">{M.externalFilterTitle}</p>
           <div className="mb-5 flex flex-wrap gap-2">
             <FilterChip active={!onlyThreads} onClick={() => setOnlyThreads(false)}>
@@ -1446,6 +1489,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                       (e) =>
                         !notInterestedEvents.has(String(e.id)) &&
                         (!onlyThreads || Boolean(e.external)) &&
+                        (!onlyFree || !e.isPaid) &&
                         matchesWhen(e.dateTime, eventWhen) &&
                         Number(e.creator?.telegramId) !== Number(currentUserId) &&
                         new Date(e.dateTime).getTime() > Date.now() - 30 * 60 * 1000 &&

@@ -141,7 +141,8 @@ export const WarmNewspaperScreen: React.FC<{
     return allEvents.filter((e) => new Date(e.dateTime).getTime() > cut);
   }, [allEvents]);
 
-  // Собираем полный газетный выпуск: сначала персональные находки SmartGather, затем живые сходки по Минску
+  // Собираем полный газетный выпуск: сначала персональные находки SmartGather, затем ВСЕ остальные живые сходки Минска
+  // (чтобы фильтр «💚 Бесплатно» и «@ Threads» всегда находил все подходящие встречи города без обрезки)
   const newspaperItems = useMemo<ForYouItem[]>(() => {
     const map = new Map<string, ForYouItem>();
     for (const item of forYouItems) {
@@ -149,25 +150,23 @@ export const WarmNewspaperScreen: React.FC<{
       map.set(String(item.event.id), item);
     }
 
-    if (map.size < 14) {
-      for (const ev of upcomingEvents) {
-        if (map.size >= 16) break;
-        const id = String(ev.id);
-        if (map.has(id)) continue;
-        if (ev.isJoined) continue;
-        if (currentUserId && Number(ev.creator?.telegramId) === Number(currentUserId)) continue;
-        const cat = eventCategoryOf(ev);
-        const fallbackReason = ev.external
-          ? 'Находка из Threads в Минске'
+    for (const ev of upcomingEvents) {
+      const id = String(ev.id);
+      if (map.has(id)) continue;
+      if (currentUserId && Number(ev.creator?.telegramId) === Number(currentUserId)) continue;
+      const cat = eventCategoryOf(ev);
+      const fallbackReason = ev.external
+        ? 'Находка из Threads в Минске'
+        : !ev.isPaid
+          ? '💚 Бесплатная встреча в Минске'
           : ev.welcomesSolo
             ? '🤝 Рады новичкам, встретят на месте'
             : `${cat.emoji} Живая встреча в Минске`;
-        map.set(id, {
-          event: ev,
-          reason: ev.smartReason || fallbackReason,
-          seen: true
-        });
-      }
+      map.set(id, {
+        event: ev,
+        reason: ev.smartReason || fallbackReason,
+        seen: true
+      });
     }
 
     return Array.from(map.values());
@@ -452,7 +451,7 @@ export const WarmNewspaperScreen: React.FC<{
               }}
               className="shrink-0 min-h-[38px] px-3 rounded-full bg-zine-card border border-zine-border text-[12px] font-bold text-zine-ink flex items-center gap-1 active:scale-[0.98] transition-transform cursor-pointer"
             >
-              <span>Все {upcomingEvents.length > 0 ? `${upcomingEvents.length} ` : ''}сходки</span>
+              <span>Карточками{upcomingEvents.length > 0 ? ` · ${upcomingEvents.length}` : ''}</span>
               <span aria-hidden>→</span>
             </button>
           </div>
@@ -828,11 +827,33 @@ export const WarmNewspaperScreen: React.FC<{
                 </div>
               </section>
             )}
+
+            {/* Понятный финал выпуска: видно, что есть и привычная лента с меню, «Хочу» и «Собрать» */}
+            <div className="px-3 pt-4">
+              <div className="p-4 rounded-zine border border-zine-border bg-zine-card text-center space-y-2">
+                <p className="font-serif text-[15px] font-bold text-zine-ink">
+                  Хочешь листать сходки по одной или собрать свою?
+                </p>
+                <p className="text-[12px] text-zine-inkMuted">
+                  В обычной ленте доступны фильтры по дням, «Хочу сходить» и кнопка «+ Собрать».
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    telegramService.haptic('selection');
+                    onBrowseAll();
+                  }}
+                  className="mt-1 min-h-[44px] px-5 rounded-full bg-zine-terracotta text-white text-sm2 font-bold active:scale-[0.98] transition-transform cursor-pointer"
+                >
+                  Открыть ленту карточек ({upcomingEvents.length})
+                </button>
+              </div>
+            </div>
           </>
         )}
       </div>
 
-      {/* Плавающая кнопка перехода ко всем сходкам (с учётом Safe Area снизу) */}
+      {/* Плавающая кнопка перехода к привычной ленте карточек и нижнему меню */}
       <div
         className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center px-4"
         style={{
@@ -847,7 +868,7 @@ export const WarmNewspaperScreen: React.FC<{
           }}
           className="pointer-events-auto min-h-[44px] px-5 rounded-full bg-zine-ink text-zine-paper border border-zine-border shadow-zine-float text-sm2 font-bold flex items-center gap-2 active:scale-[0.98] transition-transform cursor-pointer"
         >
-          <span>🗓 Листать все {upcomingEvents.length > 0 ? `${upcomingEvents.length} ` : ''}сходки</span>
+          <span>🗓 Лента по одной{upcomingEvents.length > 0 ? ` · ${upcomingEvents.length}` : ''}</span>
         </button>
       </div>
 
