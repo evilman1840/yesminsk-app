@@ -96,12 +96,14 @@ export const WarmNewspaperScreen: React.FC<{
   allEvents: AppEvent[];
   currentUser?: DraftCardUser;
   currentUserId?: number;
+  totalWishes?: number | null;
   loading: boolean;
   error?: boolean;
   questionnaire?: Questionnaire;
   onRetry: () => void;
   onSaveTaste: (payload: { activities?: string[]; budget?: string[] }) => Promise<void>;
   onOpenEvent: (ev: AppEvent) => void;
+  onOpenWish?: () => void;
   onCreateFromDraft?: (req: MeetupCreateRequest) => void;
   onEventHidden?: (id: string) => void;
   onEventRestored?: (id: string) => void;
@@ -111,12 +113,14 @@ export const WarmNewspaperScreen: React.FC<{
   allEvents,
   currentUser,
   currentUserId,
+  totalWishes,
   loading,
   error,
   questionnaire,
   onRetry,
   onSaveTaste,
   onOpenEvent,
+  onOpenWish,
   onCreateFromDraft,
   onEventHidden,
   onEventRestored,
@@ -752,9 +756,32 @@ export const WarmNewspaperScreen: React.FC<{
               </section>
             )}
 
-            {/* Липкая полоса: выделенный фильтр «Бесплатно» + фирменный «@ Threads» + рубрики */}
+            {/* Липкая полоса: раздел «Хочу» + фильтр «Бесплатно» + фирменный «@ Threads» + рубрики */}
             <div className="sticky top-0 z-20 mt-3 py-2 bg-zine-paper/95 backdrop-blur-sm border-y border-zine-border relative">
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar px-3 pr-8">
+                {onOpenWish && (
+                  <button
+                    type="button"
+                    aria-label={
+                      typeof totalWishes === 'number'
+                        ? `Хочу: всего активных желаний ${totalWishes}. Открыть раздел желаний`
+                        : 'Хочу: открыть раздел желаний'
+                    }
+                    onClick={() => {
+                      telegramService.haptic('selection');
+                      onOpenWish();
+                    }}
+                    className="shrink-0 min-h-[36px] pl-2.5 pr-2 rounded-full text-[12px] font-extrabold border bg-zine-terracotta/15 text-zine-terracotta border-zine-terracotta/45 flex items-center gap-1.5 active:scale-[0.98] transition-transform cursor-pointer"
+                  >
+                    <span>🙋 Хочу</span>
+                    {typeof totalWishes === 'number' && totalWishes > 0 && (
+                      <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-zine-terracotta text-white text-[11px] font-bold tabular-nums flex items-center justify-center">
+                        {totalWishes.toLocaleString('ru-RU')}
+                      </span>
+                    )}
+                  </button>
+                )}
+
                 <button
                   type="button"
                   aria-pressed={onlyFree}
@@ -978,16 +1005,35 @@ export const WarmNewspaperScreen: React.FC<{
                 <p className="text-[12px] text-zine-inkMuted">
                   В обычной ленте доступны фильтры по дням, «Хочу сходить» и кнопка «+ Собрать».
                 </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    telegramService.haptic('selection');
-                    onBrowseAll();
-                  }}
-                  className="mt-1 min-h-[44px] px-5 rounded-full bg-zine-terracotta text-white text-sm2 font-bold active:scale-[0.98] transition-transform cursor-pointer"
-                >
-                  Открыть ленту карточек ({upcomingEvents.length})
-                </button>
+                <div className="pt-1 flex flex-col gap-2 max-w-[280px] mx-auto">
+                  {onOpenWish && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        telegramService.haptic('selection');
+                        onOpenWish();
+                      }}
+                      className="min-h-[44px] px-5 rounded-full bg-zine-cardElevated border border-zine-terracotta/45 text-zine-ink text-sm2 font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer"
+                    >
+                      <span>🙋 Хочу сходить</span>
+                      {typeof totalWishes === 'number' && totalWishes > 0 && (
+                        <span className="min-w-[22px] h-5 px-1.5 rounded-full bg-zine-terracotta text-white text-[11px] font-bold tabular-nums flex items-center justify-center">
+                          {totalWishes.toLocaleString('ru-RU')}
+                        </span>
+                      )}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      telegramService.haptic('selection');
+                      onBrowseAll();
+                    }}
+                    className="min-h-[44px] px-5 rounded-full bg-zine-terracotta text-white text-sm2 font-bold active:scale-[0.98] transition-transform cursor-pointer"
+                  >
+                    Открыть ленту карточек ({upcomingEvents.length})
+                  </button>
+                </div>
               </div>
             </div>
           </>

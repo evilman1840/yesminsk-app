@@ -252,6 +252,7 @@ export function ThreadsEventPreview() {
             allEvents={events}
             currentUser={{ name: 'Аня', gender: 'female', questionnaire }}
             currentUserId={999001}
+            totalWishes={60}
             loading={false}
             questionnaire={questionnaire}
             onRetry={() => {}}
@@ -263,6 +264,7 @@ export function ThreadsEventPreview() {
               }));
             }}
             onOpenEvent={() => {}}
+            onOpenWish={() => setNewspaperMode(false)}
             onCreateFromDraft={() => setNewspaperMode(false)}
             onBrowseAll={() => setNewspaperMode(false)}
           />

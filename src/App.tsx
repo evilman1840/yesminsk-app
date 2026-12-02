@@ -505,6 +505,7 @@ export const App: React.FC = () => {
   const unreadNews = news.filter(n => new Date(n.createdAt).getTime() > newsSeenAt).length;
 
   const [wishSummary, setWishSummary] = useState<WishSummaryItem[]>([]);
+  const [totalWishes, setTotalWishes] = useState<number | null>(null);
   const [wishProposeAt, setWishProposeAt] = useState(3);
   const [meetupStats, setMeetupStats] = useState<MeetupStats | null>(null);
   const fetchWishes = useCallback(() => {
@@ -512,6 +513,7 @@ export const App: React.FC = () => {
       .getWishes()
       .then((r) => {
         setWishSummary(r.summary || []);
+        setTotalWishes(typeof r.totalActive === 'number' ? r.totalActive : null);
         setWishProposeAt(r.proposeAt || 3);
         setMeetupStats(r.stats || null);
       })
@@ -2032,10 +2034,15 @@ export const App: React.FC = () => {
                   allEvents={events}
                   currentUser={currentUser}
                   currentUserId={currentUser.telegramId}
+                  totalWishes={totalWishes}
                   loading={forYouLoading}
                   error={forYouError}
                   questionnaire={currentUser.questionnaire}
                   onRetry={fetchForYou}
+                  onOpenWish={() => {
+                    setIsNewspaperMode(false);
+                    setPendingWish({});
+                  }}
                   onSaveTaste={async (payload) => {
                     const saved = await api.saveSmartTaste(payload);
                     if (saved.questionnaire) {
