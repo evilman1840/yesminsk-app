@@ -1,4 +1,30 @@
-/* Анимации живого котика-персонажа на записке-черновике «от Миши» */
+/* Анимации живого котика-персонажа и кнопки «Попробуй другую идею» на записке «от Миши» */
+
+/* Светлая тема — контрастный угольно-чёрный котик с золотистыми глазками */
+:root {
+  --cat-fur: #2B2623;
+  --cat-stripe: #181513;
+  --cat-tail: #221E1B;
+  --cat-belly: #453E3A;
+  --cat-stroke: #14110F;
+  --cat-eye: #F4B956;
+  --cat-eye-line: #FAF7F2;
+  --cat-whisker: #2B2623;
+  --cat-ear-in: #D98A80;
+}
+
+/* Тёмная тема — тёплый рыжий котик */
+html.dark {
+  --cat-fur: #F29E52;
+  --cat-stripe: #C65D28;
+  --cat-tail: #E07A38;
+  --cat-belly: #FFF3E0;
+  --cat-stroke: #2B2623;
+  --cat-eye: #2B2623;
+  --cat-eye-line: #2B2623;
+  --cat-whisker: #2B2623;
+  --cat-ear-in: #F4A59A;
+}
 
 @keyframes draft-cat-bounce {
   0%, 100% { transform: translateY(0px); }
@@ -6,13 +32,13 @@
 }
 
 @keyframes draft-leg-front {
-  0%, 100% { transform: rotate(-22deg); }
-  50% { transform: rotate(22deg); }
+  0%, 100% { transform: rotate(-20deg); }
+  50% { transform: rotate(20deg); }
 }
 
 @keyframes draft-leg-back {
-  0%, 100% { transform: rotate(22deg); }
-  50% { transform: rotate(-22deg); }
+  0%, 100% { transform: rotate(20deg); }
+  50% { transform: rotate(-20deg); }
 }
 
 @keyframes draft-tail-wag {
@@ -42,23 +68,49 @@
   40% { transform: translateY(-12px); }
 }
 
-.draft-cat-running .draft-cat-body-bob { animation: draft-cat-bounce 0.28s ease-in-out infinite; }
-.draft-cat-running .draft-cat-leg-a { transform-origin: 20px 36px; animation: draft-leg-front 0.24s linear infinite; }
-.draft-cat-running .draft-cat-leg-b { transform-origin: 42px 36px; animation: draft-leg-back 0.24s linear infinite; }
-.draft-cat-tail { transform-origin: 15px 28px; animation: draft-tail-wag 1.1s ease-in-out infinite; }
-.draft-cat-washing .draft-cat-wash-paw { transform-origin: 39px 33px; animation: draft-paw-wash 0.65s ease-in-out infinite; }
-.draft-cat-digging .draft-cat-dig-paw { transform-origin: 40px 36px; animation: draft-paw-dig 0.22s ease-in-out infinite; }
-.draft-cat-puddle { transform-origin: center; animation: draft-puddle-grow 1.2s ease-out forwards; }
-.draft-cat-jumped { animation: draft-jump-meow 0.42s ease-out; }
+@keyframes draft-idea-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
 
-@media (prefers-reduced-motion: reduce) {
-  .draft-cat-running .draft-cat-body-bob,
-  .draft-cat-running .draft-cat-leg-a,
-  .draft-cat-running .draft-cat-leg-b,
-  .draft-cat-tail,
-  .draft-cat-washing .draft-cat-wash-paw,
-  .draft-cat-digging .draft-cat-dig-paw,
-  .draft-cat-jumped {
-    animation: none !important;
-  }
+/* transform-box: fill-box нужен для корректных SVG-трансформаций в iOS Safari 16 */
+.draft-cat-running .draft-cat-body-bob {
+  animation: draft-cat-bounce 0.28s ease-in-out infinite;
+  -webkit-animation: draft-cat-bounce 0.28s ease-in-out infinite;
+}
+.draft-cat-running .draft-cat-leg-a {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: draft-leg-front 0.24s linear infinite;
+}
+.draft-cat-running .draft-cat-leg-b {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: draft-leg-back 0.24s linear infinite;
+}
+.draft-cat-tail {
+  transform-box: fill-box;
+  transform-origin: bottom right;
+  animation: draft-tail-wag 1.1s ease-in-out infinite;
+}
+.draft-cat-washing .draft-cat-wash-paw {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: draft-paw-wash 0.65s ease-in-out infinite;
+}
+.draft-cat-digging .draft-cat-dig-paw {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: draft-paw-dig 0.22s ease-in-out infinite;
+}
+.draft-cat-puddle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: draft-puddle-grow 1.2s ease-out forwards;
+}
+.draft-cat-jumped {
+  animation: draft-jump-meow 0.42s ease-out;
+}
+.draft-idea-pulse {
+  animation: draft-idea-pulse 2.2s ease-in-out infinite;
 }

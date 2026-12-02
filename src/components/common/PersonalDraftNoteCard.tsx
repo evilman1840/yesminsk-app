@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useReducedMotion } from 'framer-motion';
 import { EventCategory, MeetupCreateRequest } from '../../types';
 import type { Questionnaire } from '../../profile/questionnaire';
 import { telegramService } from '../../services/telegram';
@@ -21,7 +20,18 @@ const hasRealUserPhoto = (url?: string) =>
   Boolean(url && !url.includes('placeholder') && !url.includes('no-photo') && !url.startsWith('data:image/svg'));
 
 const SNOOZE_KEY = 'yesminsk_draft_note_snoozed_until';
+const TURN_KEY = 'yesminsk_draft_note_turn';
 const SNOOZE_MS = 4 * 24 * 60 * 60 * 1000; // 4 дня паузы после «Не сегодня»
+
+function nextDraftIdeaTurn(): number {
+  try {
+    const next = Number(localStorage.getItem(TURN_KEY) || 0) + 1;
+    localStorage.setItem(TURN_KEY, String(next));
+    return next - 1;
+  } catch {
+    return 0;
+  }
+}
 
 export function isDraftNoteSnoozed(): boolean {
   try {
@@ -182,15 +192,13 @@ function pickMishaMessage(user?: DraftCardUser): { note: string; badges: string[
 type CatPhase = 'run-right' | 'pee' | 'dig' | 'wash' | 'run-left';
 
 const LiveDraftCat: React.FC = () => {
-  const reducedMotion = useReducedMotion();
-  const [phase, setPhase] = useState<CatPhase>(reducedMotion ? 'wash' : 'run-right');
-  const [xPct, setXPct] = useState(reducedMotion ? 68 : 6);
+  const [phase, setPhase] = useState<CatPhase>('run-right');
+  const [xPct, setXPct] = useState(6);
   const [dir, setDir] = useState<1 | -1>(1);
-  const [bubble, setBubble] = useState('');
+  const [bubble, setBubble] = useState('тыгыдык! 🐾');
   const [jumped, setJumped] = useState(false);
 
   useEffect(() => {
-    if (reducedMotion) return;
     let tick = 0;
     let curPhase: CatPhase = 'run-right';
     let curX = 6;
@@ -202,8 +210,8 @@ const LiveDraftCat: React.FC = () => {
 
       if (curPhase === 'run-right') {
         curDir = 1;
-        curX += 4.2;
-        if (tick % 6 === 0) nextBubble = 'тыгыдык! 🐾';
+        curX += 3.2;
+        nextBubble = 'тыгыдык! 🐾';
         if (curX >= 70) {
           curX = 70;
           curPhase = 'pee';
@@ -212,21 +220,21 @@ const LiveDraftCat: React.FC = () => {
         }
       } else if (curPhase === 'pee') {
         nextBubble = 'ой, не смотри 🫣';
-        if (tick >= 16) {
+        if (tick >= 24) {
           curPhase = 'dig';
           nextBubble = 'закопал 💨';
           tick = 0;
         }
       } else if (curPhase === 'dig') {
         nextBubble = 'закопал 💨';
-        if (tick >= 10) {
+        if (tick >= 18) {
           curPhase = 'wash';
           nextBubble = 'мур~ умываюсь 🧼';
           tick = 0;
         }
       } else if (curPhase === 'wash') {
         nextBubble = 'мур~ умываюсь 🧼';
-        if (tick >= 20) {
+        if (tick >= 26) {
           curPhase = 'run-left';
           curDir = -1;
           nextBubble = 'погнали! 🐾';
@@ -234,12 +242,13 @@ const LiveDraftCat: React.FC = () => {
         }
       } else if (curPhase === 'run-left') {
         curDir = -1;
-        curX -= 4.2;
+        curX -= 3.2;
+        nextBubble = 'погнали! 🐾';
         if (curX <= 6) {
           curX = 6;
           curPhase = 'run-right';
           curDir = 1;
-          nextBubble = '';
+          nextBubble = 'тыгыдык! 🐾';
           tick = 0;
         }
       }
@@ -248,10 +257,10 @@ const LiveDraftCat: React.FC = () => {
       setXPct(curX);
       setDir(curDir);
       setBubble((prev) => (prev === 'Мяу! Пошли гулять 🐾' ? prev : nextBubble));
-    }, 125);
+    }, 130);
 
     return () => window.clearInterval(timer);
-  }, [reducedMotion]);
+  }, []);
 
   const handlePoke = () => {
     telegramService.haptic('light');
@@ -261,7 +270,7 @@ const LiveDraftCat: React.FC = () => {
     window.setTimeout(() => {
       setJumped(false);
       setBubble((prev) => (prev === 'Мяу! Пошли гулять 🐾' ? '' : prev));
-    }, 1400);
+    }, 1500);
   };
 
   const isSquat = phase === 'pee';
@@ -283,7 +292,7 @@ const LiveDraftCat: React.FC = () => {
         onClick={handlePoke}
         aria-label="Погладить котика"
         style={{ left: `${xPct}%` }}
-        className={`pointer-events-auto absolute bottom-0 transition-[left] duration-100 ease-linear cursor-pointer ${
+        className={`pointer-events-auto absolute bottom-0 transition-[left] duration-150 ease-linear cursor-pointer ${
           jumped ? 'draft-cat-jumped' : ''
         }`}
       >
@@ -293,25 +302,25 @@ const LiveDraftCat: React.FC = () => {
               {bubble}
             </span>
           )}
-          <div className={animClass} style={{ transform: `scaleX(${dir})` }}>
+          <div className={animClass} style={{ transform: `scaleX(${dir})`, WebkitTransform: `scaleX(${dir})` }}>
             {isWash ? (
               <svg width="56" height="42" viewBox="0 0 64 48" fill="none" aria-hidden="true">
-                <path className="draft-cat-tail" d="M16 38 C7 36, 7 24, 15 24" stroke="#E07A38" strokeWidth="5.5" strokeLinecap="round" />
-                <ellipse cx="29" cy="33" rx="12" ry="11" fill="#F29E52" stroke="#2B2623" strokeWidth="2" />
-                <ellipse cx="32" cy="35" rx="6" ry="7" fill="#FFF3E0" />
-                <path d="M21 28 Q24 27 25 30 M19 33 Q23 32 24 35" stroke="#C65D28" strokeWidth="2" strokeLinecap="round" />
-                <path d="M23 18 L24 7 L32 13 C34 12.5 36 12.5 38 13 L45 7 L46 18 Z" fill="#F29E52" stroke="#2B2623" strokeWidth="2" strokeLinejoin="round" />
-                <ellipse cx="34.5" cy="19.5" rx="11.5" ry="9.5" fill="#F29E52" stroke="#2B2623" strokeWidth="2" />
-                <path d="M25.5 14 L26 10 L29 12.5 Z" fill="#F4A59A" />
-                <path d="M43.5 14 L43 10 L40 12.5 Z" fill="#F4A59A" />
-                <path d="M28.5 19 Q30.5 16.5 32.5 19" stroke="#2B2623" strokeWidth="2" strokeLinecap="round" />
-                <path d="M36.5 19 Q38.5 16.5 40.5 19" stroke="#2B2623" strokeWidth="2" strokeLinecap="round" />
+                <path className="draft-cat-tail" d="M16 38 C7 36, 7 24, 15 24" stroke="var(--cat-tail)" strokeWidth="5.5" strokeLinecap="round" />
+                <ellipse cx="29" cy="33" rx="12" ry="11" fill="var(--cat-fur)" stroke="var(--cat-stroke)" strokeWidth="2" />
+                <ellipse cx="32" cy="35" rx="6" ry="7" fill="var(--cat-belly)" />
+                <path d="M21 28 Q24 27 25 30 M19 33 Q23 32 24 35" stroke="var(--cat-stripe)" strokeWidth="2" strokeLinecap="round" />
+                <path d="M23 18 L24 7 L32 13 C34 12.5 36 12.5 38 13 L45 7 L46 18 Z" fill="var(--cat-fur)" stroke="var(--cat-stroke)" strokeWidth="2" strokeLinejoin="round" />
+                <ellipse cx="34.5" cy="19.5" rx="11.5" ry="9.5" fill="var(--cat-fur)" stroke="var(--cat-stroke)" strokeWidth="2" />
+                <path d="M25.5 14 L26 10 L29 12.5 Z" fill="var(--cat-ear-in)" />
+                <path d="M43.5 14 L43 10 L40 12.5 Z" fill="var(--cat-ear-in)" />
+                <path d="M28.5 19 Q30.5 16.5 32.5 19" stroke="var(--cat-eye-line)" strokeWidth="2" strokeLinecap="round" />
+                <path d="M36.5 19 Q38.5 16.5 40.5 19" stroke="var(--cat-eye-line)" strokeWidth="2" strokeLinecap="round" />
                 <path d="M33.5 22 L35.5 22 L34.5 23.5 Z" fill="#D95C3C" />
-                <path d="M22 21 L27 21.5 M22 23.5 L27 23 M42 21.5 L47 21 M42 23 L47 23.5" stroke="#2B2623" strokeWidth="1.4" strokeLinecap="round" />
+                <path d="M22 21 L27 21.5 M22 23.5 L27 23 M42 21.5 L47 21 M42 23 L47 23.5" stroke="var(--cat-whisker)" strokeWidth="1.4" strokeLinecap="round" />
                 <g className="draft-cat-wash-paw">
-                  <ellipse cx="41" cy="28" rx="4.2" ry="3.2" fill="#FFFDF9" stroke="#2B2623" strokeWidth="1.8" />
+                  <ellipse cx="41" cy="28" rx="4.2" ry="3.2" fill="#FFFDF9" stroke="var(--cat-stroke)" strokeWidth="1.8" />
                 </g>
-                <ellipse cx="29" cy="42.5" rx="4.5" ry="2.6" fill="#FFFDF9" stroke="#2B2623" strokeWidth="1.8" />
+                <ellipse cx="29" cy="42.5" rx="4.5" ry="2.6" fill="#FFFDF9" stroke="var(--cat-stroke)" strokeWidth="1.8" />
               </svg>
             ) : (
               <svg width="62" height="42" viewBox="0 0 68 48" fill="none" aria-hidden="true">
@@ -322,10 +331,10 @@ const LiveDraftCat: React.FC = () => {
                   </text>
                 )}
                 <g className="draft-cat-body-bob">
-                  <path className="draft-cat-tail" d="M16 28 C8 24, 6 12, 13 9" stroke="#E07A38" strokeWidth="5.2" strokeLinecap="round" />
+                  <path className="draft-cat-tail" d="M16 28 C8 24, 6 12, 13 9" stroke="var(--cat-tail)" strokeWidth="5.2" strokeLinecap="round" />
                   <g className="draft-cat-leg-a">
-                    <path d={`M21 33 L${isSquat ? '18 41' : '19 42'}`} stroke="#F29E52" strokeWidth="5" strokeLinecap="round" />
-                    <ellipse cx={isSquat ? 18 : 19} cy="42.5" rx="3.5" ry="2.2" fill="#FFFDF9" stroke="#2B2623" strokeWidth="1.6" />
+                    <path d={`M21 33 L${isSquat ? '18 41' : '19 42'}`} stroke="var(--cat-fur)" strokeWidth="5" strokeLinecap="round" />
+                    <ellipse cx={isSquat ? 18 : 19} cy="42.5" rx="3.5" ry="2.2" fill="#FFFDF9" stroke="var(--cat-stroke)" strokeWidth="1.6" />
                   </g>
                   <ellipse
                     cx="30"
@@ -333,34 +342,34 @@ const LiveDraftCat: React.FC = () => {
                     rx="15"
                     ry={isSquat ? 8.5 : 9.5}
                     transform={isSquat ? 'rotate(-10 30 32)' : undefined}
-                    fill="#F29E52"
-                    stroke="#2B2623"
+                    fill="var(--cat-fur)"
+                    stroke="var(--cat-stroke)"
                     strokeWidth="2"
                   />
-                  <path d="M24 22 L25 27 M29 21 L30 27 M34 22 L34.5 26.5" stroke="#C65D28" strokeWidth="2.2" strokeLinecap="round" />
+                  <path d="M24 22 L25 27 M29 21 L30 27 M34 22 L34.5 26.5" stroke="var(--cat-stripe)" strokeWidth="2.2" strokeLinecap="round" />
                   <g className={isDig ? 'draft-cat-dig-paw' : 'draft-cat-leg-b'}>
-                    <path d="M40 33 L42 42" stroke="#F29E52" strokeWidth="5" strokeLinecap="round" />
-                    <ellipse cx="42.5" cy="42.5" rx="3.5" ry="2.2" fill="#FFFDF9" stroke="#2B2623" strokeWidth="1.6" />
+                    <path d="M40 33 L42 42" stroke="var(--cat-fur)" strokeWidth="5" strokeLinecap="round" />
+                    <ellipse cx="42.5" cy="42.5" rx="3.5" ry="2.2" fill="#FFFDF9" stroke="var(--cat-stroke)" strokeWidth="1.6" />
                   </g>
-                  <path d="M39 18 L41 6 L48 13 C50 12.5 52 12.5 54 13 L60 6 L61 18 Z" fill="#F29E52" stroke="#2B2623" strokeWidth="2" strokeLinejoin="round" />
-                  <ellipse cx="50" cy="20" rx="11" ry="9" fill="#F29E52" stroke="#2B2623" strokeWidth="2" />
-                  <path d="M42.5 14 L43 9.5 L46 12 Z" fill="#F4A59A" />
-                  <path d="M58.5 14 L58 9.5 L55 12 Z" fill="#F4A59A" />
+                  <path d="M39 18 L41 6 L48 13 C50 12.5 52 12.5 54 13 L60 6 L61 18 Z" fill="var(--cat-fur)" stroke="var(--cat-stroke)" strokeWidth="2" strokeLinejoin="round" />
+                  <ellipse cx="50" cy="20" rx="11" ry="9" fill="var(--cat-fur)" stroke="var(--cat-stroke)" strokeWidth="2" />
+                  <path d="M42.5 14 L43 9.5 L46 12 Z" fill="var(--cat-ear-in)" />
+                  <path d="M58.5 14 L58 9.5 L55 12 Z" fill="var(--cat-ear-in)" />
                   {isSquat ? (
                     <>
-                      <path d="M45 18 L48 20 L45 22" stroke="#2B2623" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                      <path d="M56 18 L53 20 L56 22" stroke="#2B2623" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                      <path d="M45 18 L48 20 L45 22" stroke="var(--cat-eye-line)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                      <path d="M56 18 L53 20 L56 22" stroke="var(--cat-eye-line)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                     </>
                   ) : (
                     <>
-                      <circle cx="46.5" cy="19" r="2.1" fill="#2B2623" />
-                      <circle cx="54.5" cy="19" r="2.1" fill="#2B2623" />
+                      <circle cx="46.5" cy="19" r="2.2" fill="var(--cat-eye)" />
+                      <circle cx="54.5" cy="19" r="2.2" fill="var(--cat-eye)" />
                       <circle cx="47.2" cy="18.3" r="0.7" fill="#fff" />
                       <circle cx="55.2" cy="18.3" r="0.7" fill="#fff" />
                     </>
                   )}
                   <path d="M49.5 22 L51.5 22 L50.5 23.3 Z" fill="#D95C3C" />
-                  <path d="M38 20.5 L43 21 M38 23 L43 22.5 M58 21 L64 20.5 M58 22.5 L64 23" stroke="#2B2623" strokeWidth="1.4" strokeLinecap="round" />
+                  <path d="M38 20.5 L43 21 M38 23 L43 22.5 M58 21 L64 20.5 M58 22.5 L64 23" stroke="var(--cat-whisker)" strokeWidth="1.4" strokeLinecap="round" />
                 </g>
               </svg>
             )}
@@ -378,7 +387,8 @@ export const PersonalDraftNoteCard: React.FC<{
   compact?: boolean;
 }> = ({ user, onCreateFromDraft, onDismiss, compact = false }) => {
   const ideas = useMemo(() => pickPersonalizedIdeas(user), [user]);
-  const [ideaIdx, setIdeaIdx] = useState(0);
+  // При каждом новом заходе в раздел начинаем со следующей идеи из подборки
+  const [ideaIdx, setIdeaIdx] = useState(() => nextDraftIdeaTurn());
   const idea = ideas[ideaIdx % ideas.length] || ALL_IDEAS[0];
   const { note, badges } = useMemo(() => pickMishaMessage(user), [user]);
 
@@ -418,9 +428,9 @@ export const PersonalDraftNoteCard: React.FC<{
 
         <div className="flex items-center justify-between gap-2 pt-0.5">
           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-zine-ink text-zine-paper text-[10px] font-extrabold">
-            🔒 Видишь только ты · черновик
+            🔒 Видишь только ты · это черновик
           </span>
-          <span className="font-hand text-[17px] leading-none text-zine-terracotta">От Миши 🤗</span>
+          <span className="font-hand text-[17px] leading-none text-zine-terracotta shrink-0">От Миши 🤗</span>
         </div>
 
         {/* Предпросмотр будущей сходки с фоновым фото самого человека (если есть) */}
@@ -442,41 +452,24 @@ export const PersonalDraftNoteCard: React.FC<{
           )}
 
           <div className={`relative p-3 space-y-2 ${hasPhoto ? 'text-[#FAF7F2]' : 'text-zine-ink'}`}>
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                {hasPhoto ? (
-                  <img
-                    src={user!.avatarUrl}
-                    alt={userName}
-                    className="w-8 h-8 shrink-0 rounded-full object-cover ring-2 ring-white/40"
-                  />
-                ) : (
-                  <div className="w-8 h-8 shrink-0 rounded-full bg-zine-terracotta text-white text-xs font-extrabold flex items-center justify-center">
-                    {initial}
-                  </div>
-                )}
-                <div className="min-w-0 leading-tight">
-                  <p className="text-[12px] font-bold truncate">Собирает {userName} (это ты 🙂)</p>
-                  <p className={`text-[11px] font-bold ${hasPhoto ? 'text-[#A5D6B7]' : 'text-zine-sage'}`}>
-                    💚 Бесплатно · до 4 человек
-                  </p>
+            <div className="flex items-center gap-2.5 min-w-0">
+              {hasPhoto ? (
+                <img
+                  src={user!.avatarUrl}
+                  alt={userName}
+                  className="w-9 h-9 shrink-0 rounded-full object-cover ring-2 ring-white/40"
+                />
+              ) : (
+                <div className="w-9 h-9 shrink-0 rounded-full bg-zine-terracotta text-white text-xs font-extrabold flex items-center justify-center">
+                  {initial}
                 </div>
+              )}
+              <div className="min-w-0 leading-snug">
+                <p className="text-[13px] font-bold break-words">Собирает {userName}</p>
+                <p className={`text-[11px] font-bold ${hasPhoto ? 'text-[#A5D6B7]' : 'text-zine-sage'}`}>
+                  💚 Бесплатно
+                </p>
               </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  telegramService.haptic('selection');
-                  setIdeaIdx((i) => (i + 1) % ideas.length);
-                }}
-                className={`shrink-0 min-h-[30px] px-2.5 rounded-full border text-[11px] font-bold active:scale-95 transition-transform cursor-pointer ${
-                  hasPhoto
-                    ? 'bg-white/15 border-white/30 text-[#FAF7F2]'
-                    : 'bg-zine-card border-zine-border text-zine-inkMuted'
-                }`}
-              >
-                ↻ Другая идея
-              </button>
             </div>
 
             <h3 className="font-serif text-[16px] font-bold leading-snug">
@@ -498,6 +491,22 @@ export const PersonalDraftNoteCard: React.FC<{
                 </span>
               ))}
             </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                telegramService.haptic('selection');
+                setIdeaIdx((i) => (i + 1) % ideas.length);
+              }}
+              className={`draft-idea-pulse mt-1 w-full min-h-[38px] px-3 rounded-full border text-[12px] font-extrabold flex items-center justify-center gap-1.5 active:scale-95 transition-transform cursor-pointer ${
+                hasPhoto
+                  ? 'bg-[#FAF7F2] text-[#2B2623] border-[#FAF7F2] shadow'
+                  : 'bg-zine-ink text-zine-paper border-zine-ink shadow-zine-sm'
+              }`}
+            >
+              <span aria-hidden>↻</span>
+              <span>Попробуй другую идею</span>
+            </button>
           </div>
         </div>
 
@@ -510,7 +519,7 @@ export const PersonalDraftNoteCard: React.FC<{
             onClick={handleCreate}
             className="w-full min-h-[46px] px-4 rounded-full bg-zine-terracotta active:bg-zine-terracottaHover text-white text-sm2 font-bold active:scale-[0.98] transition-transform cursor-pointer shadow-zine-sm"
           >
-            Сделать эту сходку
+            Создать эту сходку
           </button>
           <button
             type="button"
