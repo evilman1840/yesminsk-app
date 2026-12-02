@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Heart, SlidersHorizontal } from 'lucide-react';
+import { ChevronLeft, ChevronRight, EyeOff, Heart, SlidersHorizontal } from 'lucide-react';
 import { toast } from 'sonner';
-import { AppEvent, eventCategoryOf, ForYouItem } from '../../types';
+import { AppEvent, eventCategoryOf, ForYouItem, MeetupCreateRequest } from '../../types';
 import type { Questionnaire } from '../../profile/questionnaire';
 import { api } from '../../services/api';
 import { telegramService } from '../../services/telegram';
@@ -10,6 +10,8 @@ import { photoSrc } from './PhotoPicker';
 import { priceShort } from '../../texts/meetups';
 import { formatEventDate } from '../../screens/MapScreen';
 import { EVENT_UPDATED } from '../../context/eventUpdates';
+import { forgetNotInterestedEvent, markNotInterestedEvent } from '../../screens/EventsScreen';
+import { DraftCardUser, isDraftNoteSnoozed, PersonalDraftNoteCard } from './PersonalDraftNoteCard';
 
 /**
  * Полноэкранная «Тёплая газета · ГУЛЯЙ! для тебя» (без верхнего меню и нижнего таббара).
@@ -92,6 +94,7 @@ function formatCleanReason(reason: string, fallbackEmoji: string): string {
 export const WarmNewspaperScreen: React.FC<{
   forYouItems: ForYouItem[];
   allEvents: AppEvent[];
+  currentUser?: DraftCardUser;
   currentUserId?: number;
   loading: boolean;
   error?: boolean;
@@ -99,10 +102,14 @@ export const WarmNewspaperScreen: React.FC<{
   onRetry: () => void;
   onSaveTaste: (payload: { activities?: string[]; budget?: string[] }) => Promise<void>;
   onOpenEvent: (ev: AppEvent) => void;
+  onCreateFromDraft?: (req: MeetupCreateRequest) => void;
+  onEventHidden?: (id: string) => void;
+  onEventRestored?: (id: string) => void;
   onBrowseAll: () => void;
 }> = ({
   forYouItems,
   allEvents,
+  currentUser,
   currentUserId,
   loading,
   error,
@@ -110,6 +117,9 @@ export const WarmNewspaperScreen: React.FC<{
   onRetry,
   onSaveTaste,
   onOpenEvent,
+  onCreateFromDraft,
+  onEventHidden,
+  onEventRestored,
   onBrowseAll
 }) => {
   const [onlyFree, setOnlyFree] = useState(false);
@@ -119,6 +129,8 @@ export const WarmNewspaperScreen: React.FC<{
   const [isTasteOpen, setIsTasteOpen] = useState(false);
   const [savingTaste, setSavingTaste] = useState(false);
   const [likedIds, setLikedIds] = useState<Record<string, boolean>>({});
+  const [hiddenIds, setHiddenIds] = useState<Record<string, boolean>>({});
+  const [draftDismissed, setDraftDismissed] = useState(() => isDraftNoteSnoozed());
 
   const heroTrackRef = useRef<HTMLDivElement>(null);
   const markedSeenRef = useRef(false);
@@ -193,6 +205,7 @@ export const WarmNewspaperScreen: React.FC<{
   const filteredItems = useMemo(() => {
     const rubricCfg = RUBRICS.find((r) => r.id === rubric);
     return newspaperItems.filter(({ event }) => {
+      if (hiddenIds[String(event.id)]) return false;
       if (onlyFree && event.isPaid) return false;
       if (onlyThreads && !event.external) return false;
       if (rubricCfg && rubricCfg.categories.length > 0 && !rubricCfg.categories.includes(event.category)) {
@@ -200,7 +213,22 @@ export const WarmNewspaperScreen: React.FC<{
       }
       return true;
     });
-  }, [newspaperItems, onlyFree, onlyThreads, rubric]);
+  }, [newspaperItems, hiddenIds, onlyFree, onlyThreads, rubric]);
+
+  // Показываем наклонённую записку «от Миши», если человек не скрыл её на 4 дня и сам не собирает встречу в ближайшую неделю
+  const hasUpcomingOwnMeetup = useMemo(() => {
+    if (!currentUserId) return false;
+    const now = Date.now();
+    const weekAhead = now + 7 * 24 * 60 * 60 * 1000;
+    return allEvents.some(
+      (e) =>
+        Number(e.creator?.telegramId) === Number(currentUserId) &&
+        new Date(e.dateTime).getTime() > now &&
+        new Date(e.dateTime).getTime() <= weekAhead
+    );
+  }, [allEvents, currentUserId]);
+
+  const showDraftNote = Boolean(onCreateFromDraft && !draftDismissed && !hasUpcomingOwnMeetup);
 
   // Верхняя карусель главных тем (до 3-4 карточек), остальные уходят в двухколоночный разворот без дублей
   const hasActiveFilter = onlyFree || onlyThreads || rubric !== 'all';
@@ -262,6 +290,34 @@ export const WarmNewspaperScreen: React.FC<{
         setLikedIds((prev) => ({ ...prev, [id]: false }));
         toast.error('Не получилось сохранить лайк, попробуй ещё раз');
       });
+  };
+
+  const handleHideCard = (item: ForYouItem, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const id = String(item.event.id);
+    telegramService.haptic('light');
+    markNotInterestedEvent(id);
+    setHiddenIds((prev) => ({ ...prev, [id]: true }));
+    onEventHidden?.(id);
+    api.sendForYouFeedback(id, 'hide').catch(() => {});
+
+    toast('Убрали из ленты · учтём в подборке', {
+      duration: 3500,
+      action: {
+        label: 'Отменить',
+        onClick: () => {
+          telegramService.haptic('selection');
+          forgetNotInterestedEvent(id);
+          setHiddenIds((prev) => {
+            const next = { ...prev };
+            delete next[id];
+            return next;
+          });
+          onEventRestored?.(id);
+          api.sendForYouFeedback(id, 'undo_hide').catch(() => {});
+        }
+      }
+    });
   };
 
   const handleQuickToggleTopic = async (topicValue: string) => {
@@ -411,16 +467,26 @@ export const WarmNewspaperScreen: React.FC<{
 
           <div className="pt-1 flex items-center justify-between gap-1 text-[11px] text-zine-inkMuted">
             <span className="truncate">👥 Идут: {goingCount}</span>
-            <button
-              type="button"
-              aria-label={isLiked ? 'Сохранено в понравившиеся' : 'Сохранить в понравившиеся'}
-              onClick={(e) => handleToggleLike(item, e)}
-              className={`w-8 h-8 shrink-0 rounded-full flex items-center justify-center transition-transform active:scale-95 cursor-pointer ${
-                isLiked ? 'bg-zine-terracotta/15 text-zine-terracotta' : 'bg-zine-card text-zine-inkMuted'
-              }`}
-            >
-              <Heart size={15} className={isLiked ? 'fill-current' : ''} />
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                aria-label="Скрыть встречу и учесть в подборе"
+                onClick={(e) => handleHideCard(item, e)}
+                className="w-8 h-8 rounded-full bg-zine-card text-zine-inkMuted flex items-center justify-center transition-transform active:scale-95 cursor-pointer"
+              >
+                <EyeOff size={14} />
+              </button>
+              <button
+                type="button"
+                aria-label={isLiked ? 'Сохранено в понравившиеся' : 'Сохранить в понравившиеся'}
+                onClick={(e) => handleToggleLike(item, e)}
+                className={`w-8 h-8 rounded-full flex items-center justify-center transition-transform active:scale-95 cursor-pointer ${
+                  isLiked ? 'bg-zine-terracotta/15 text-zine-terracotta' : 'bg-zine-card text-zine-inkMuted'
+                }`}
+              >
+                <Heart size={15} className={isLiked ? 'fill-current' : ''} />
+              </button>
+            </div>
           </div>
         </div>
       </article>
@@ -775,56 +841,131 @@ export const WarmNewspaperScreen: React.FC<{
                 </button>
               </div>
             ) : (
-              <section className="px-3 pt-3 grid grid-cols-2 gap-2.5 items-start" aria-label="Колонки сходок">
-                <div className="space-y-2.5">
-                  {leftColumn.map((item, idx) => renderMasonryCard(item, idx * 2))}
-                </div>
-
-                <div className="space-y-2.5">
-                  {rightColumn.slice(0, 1).map((item) => renderMasonryCard(item, 1))}
-
-                  {/* Газетная врезка быстрой калибровки вкуса */}
-                  <div className="p-3 rounded-zine border border-zine-mustard/60 bg-zine-mustard/15 space-y-2">
-                    <div className="flex items-center justify-between gap-1">
-                      <p className="font-hand text-[18px] leading-none text-zine-terracotta">Подкрути газету</p>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          telegramService.haptic('light');
-                          setIsTasteOpen(true);
-                        }}
-                        className="text-[11px] font-bold text-zine-mustardInk underline cursor-pointer"
-                      >
-                        Ещё
-                      </button>
+              <section className="px-3 pt-3 space-y-3" aria-label="Колонки сходок">
+                {/* Верхняя пара карточек перед наклонённой запиской «от Миши» */}
+                {showDraftNote && gridItems.length >= 2 ? (
+                  <>
+                    <div className="grid grid-cols-2 gap-2.5 items-start">
+                      {renderMasonryCard(gridItems[0], 0)}
+                      {renderMasonryCard(gridItems[1], 1)}
                     </div>
-                    <p className="font-serif text-[13px] font-bold leading-snug text-zine-ink">
-                      На что тебя звать чаще?
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {QUICK_TOPICS.slice(0, 5).map((t) => {
-                        const active = (questionnaire?.activities || draftActivities).includes(t.value);
-                        return (
+
+                    <PersonalDraftNoteCard
+                      compact
+                      user={currentUser}
+                      onCreateFromDraft={onCreateFromDraft!}
+                      onDismiss={() => setDraftDismissed(true)}
+                    />
+
+                    {gridItems.length > 2 && (
+                      <div className="grid grid-cols-2 gap-2.5 items-start">
+                        <div className="space-y-2.5">
+                          {gridItems
+                            .slice(2)
+                            .filter((_, i) => i % 2 === 0)
+                            .map((item, idx) => renderMasonryCard(item, (idx + 1) * 2))}
+                        </div>
+                        <div className="space-y-2.5">
+                          <div className="p-3 rounded-zine border border-zine-mustard/60 bg-zine-mustard/15 space-y-2">
+                            <div className="flex items-center justify-between gap-1">
+                              <p className="font-hand text-[18px] leading-none text-zine-terracotta">Подкрути газету</p>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  telegramService.haptic('light');
+                                  setIsTasteOpen(true);
+                                }}
+                                className="text-[11px] font-bold text-zine-mustardInk underline cursor-pointer"
+                              >
+                                Ещё
+                              </button>
+                            </div>
+                            <p className="font-serif text-[13px] font-bold leading-snug text-zine-ink">
+                              На что тебя звать чаще?
+                            </p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {QUICK_TOPICS.slice(0, 5).map((t) => {
+                                const active = (questionnaire?.activities || draftActivities).includes(t.value);
+                                return (
+                                  <button
+                                    key={t.value}
+                                    type="button"
+                                    onClick={() => handleQuickToggleTopic(t.value)}
+                                    className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                                      active
+                                        ? 'bg-zine-ink text-zine-paper border-zine-ink'
+                                        : 'bg-zine-cardElevated text-zine-ink border-zine-border'
+                                    }`}
+                                  >
+                                    {active ? '✓ ' : '+ '}
+                                    {t.short}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {gridItems
+                            .slice(2)
+                            .filter((_, i) => i % 2 === 1)
+                            .map((item, idx) => renderMasonryCard(item, (idx + 1) * 2 + 1))}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2.5 items-start">
+                    <div className="space-y-2.5">
+                      {leftColumn.map((item, idx) => renderMasonryCard(item, idx * 2))}
+                    </div>
+
+                    <div className="space-y-2.5">
+                      {rightColumn.slice(0, 1).map((item) => renderMasonryCard(item, 1))}
+
+                      {/* Газетная врезка быстрой калибровки вкуса */}
+                      <div className="p-3 rounded-zine border border-zine-mustard/60 bg-zine-mustard/15 space-y-2">
+                        <div className="flex items-center justify-between gap-1">
+                          <p className="font-hand text-[18px] leading-none text-zine-terracotta">Подкрути газету</p>
                           <button
-                            key={t.value}
                             type="button"
-                            onClick={() => handleQuickToggleTopic(t.value)}
-                            className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                              active
-                                ? 'bg-zine-ink text-zine-paper border-zine-ink'
-                                : 'bg-zine-cardElevated text-zine-ink border-zine-border'
-                            }`}
+                            onClick={() => {
+                              telegramService.haptic('light');
+                              setIsTasteOpen(true);
+                            }}
+                            className="text-[11px] font-bold text-zine-mustardInk underline cursor-pointer"
                           >
-                            {active ? '✓ ' : '+ '}
-                            {t.short}
+                            Ещё
                           </button>
-                        );
-                      })}
+                        </div>
+                        <p className="font-serif text-[13px] font-bold leading-snug text-zine-ink">
+                          На что тебя звать чаще?
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {QUICK_TOPICS.slice(0, 5).map((t) => {
+                            const active = (questionnaire?.activities || draftActivities).includes(t.value);
+                            return (
+                              <button
+                                key={t.value}
+                                type="button"
+                                onClick={() => handleQuickToggleTopic(t.value)}
+                                className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                                  active
+                                    ? 'bg-zine-ink text-zine-paper border-zine-ink'
+                                    : 'bg-zine-cardElevated text-zine-ink border-zine-border'
+                                }`}
+                              >
+                                {active ? '✓ ' : '+ '}
+                                {t.short}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {rightColumn.slice(1).map((item, idx) => renderMasonryCard(item, (idx + 1) * 2 + 1))}
                     </div>
                   </div>
-
-                  {rightColumn.slice(1).map((item, idx) => renderMasonryCard(item, (idx + 1) * 2 + 1))}
-                </div>
+                )}
               </section>
             )}
 

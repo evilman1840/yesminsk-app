@@ -538,6 +538,13 @@ export interface MeetupCreateRequest {
   opt?: string;         // предвыбранный вариант доп. поля (вид спорта)
   invite?: { id: number; name: string }[]; // «Позвать в компанию» из «Тоже хотят»
   buddy?: { id: number; name: string };    // «👯 Пойдём вместе» → «Собери свою сходку»: кого бот позовёт после публикации
+  // Предзаполнение из персональной записки-черновика «от Миши»
+  presetTitle?: string;
+  presetDescription?: string;
+  presetCategory?: EventCategory;
+  presetMaxParticipants?: number;
+  presetWelcomesSolo?: boolean;
+  presetSmartGatherMode?: 'smart' | 'basic';
 }
 
 // Сколько ещё можно взять с собой: свободные места минус я сам (моя прошлая запись не в счёт)

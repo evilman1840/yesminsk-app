@@ -1,0 +1,64 @@
+/* Анимации живого котика-персонажа на записке-черновике «от Миши» */
+
+@keyframes draft-cat-bounce {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes draft-leg-front {
+  0%, 100% { transform: rotate(-22deg); }
+  50% { transform: rotate(22deg); }
+}
+
+@keyframes draft-leg-back {
+  0%, 100% { transform: rotate(22deg); }
+  50% { transform: rotate(-22deg); }
+}
+
+@keyframes draft-tail-wag {
+  0%, 100% { transform: rotate(-10deg); }
+  50% { transform: rotate(14deg); }
+}
+
+@keyframes draft-paw-wash {
+  0%, 100% { transform: translate(0px, 0px) rotate(0deg); }
+  45% { transform: translate(-2px, -6px) rotate(-18deg); }
+  70% { transform: translate(1px, -3px) rotate(6deg); }
+}
+
+@keyframes draft-paw-dig {
+  0%, 100% { transform: translateX(0px) rotate(0deg); }
+  50% { transform: translateX(-5px) rotate(-25deg); }
+}
+
+@keyframes draft-puddle-grow {
+  0% { transform: scale(0.2); opacity: 0; }
+  35% { transform: scale(1); opacity: 0.85; }
+  100% { transform: scale(1.1); opacity: 0.7; }
+}
+
+@keyframes draft-jump-meow {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-12px); }
+}
+
+.draft-cat-running .draft-cat-body-bob { animation: draft-cat-bounce 0.28s ease-in-out infinite; }
+.draft-cat-running .draft-cat-leg-a { transform-origin: 20px 36px; animation: draft-leg-front 0.24s linear infinite; }
+.draft-cat-running .draft-cat-leg-b { transform-origin: 42px 36px; animation: draft-leg-back 0.24s linear infinite; }
+.draft-cat-tail { transform-origin: 15px 28px; animation: draft-tail-wag 1.1s ease-in-out infinite; }
+.draft-cat-washing .draft-cat-wash-paw { transform-origin: 39px 33px; animation: draft-paw-wash 0.65s ease-in-out infinite; }
+.draft-cat-digging .draft-cat-dig-paw { transform-origin: 40px 36px; animation: draft-paw-dig 0.22s ease-in-out infinite; }
+.draft-cat-puddle { transform-origin: center; animation: draft-puddle-grow 1.2s ease-out forwards; }
+.draft-cat-jumped { animation: draft-jump-meow 0.42s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .draft-cat-running .draft-cat-body-bob,
+  .draft-cat-running .draft-cat-leg-a,
+  .draft-cat-running .draft-cat-leg-b,
+  .draft-cat-tail,
+  .draft-cat-washing .draft-cat-wash-paw,
+  .draft-cat-digging .draft-cat-dig-paw,
+  .draft-cat-jumped {
+    animation: none !important;
+  }
+}

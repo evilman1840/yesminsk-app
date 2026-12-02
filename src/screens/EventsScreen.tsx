@@ -40,6 +40,7 @@ import { placeNamedIn } from '../components/places/PlaceSheet';
 import { Heart } from 'lucide-react';
 import { EventLikeButton } from '../components/common/EventLikeButton';
 import { DemandMapBox } from '../components/common/SmartGatherBlock';
+import { DraftCardUser, isDraftNoteSnoozed, PersonalDraftNoteReel } from '../components/common/PersonalDraftNoteCard';
 import { EVENT_UPDATED } from '../context/eventUpdates';
 import { EVENT_DELETED } from '../context/admin';
 
@@ -161,6 +162,7 @@ export const markNotInterestedEvent = (id: string) => notInterestedEvents.add(id
 
 export interface EventsScreenProps {
   events: AppEvent[];
+  currentUser?: DraftCardUser;
   currentUserId?: number;
   onCreateEvent?: (eventData: EventPayload) => Promise<any>;
   onUpdateEvent?: (eventId: string, eventData: EventPayload) => Promise<any>;
@@ -213,6 +215,7 @@ const nextWishBarTurn = () => {
 
 export const EventsScreen: React.FC<EventsScreenProps> = ({
   events,
+  currentUser,
   currentUserId: propUserId,
   onCreateEvent,
   onUpdateEvent,
@@ -248,6 +251,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   const [onlyLiked, setOnlyLiked] = useState(false);
   const [onlyThreads, setOnlyThreads] = useState(false); // «@ Из Threads»: городские находки из Threads
   const [onlyFree, setOnlyFree] = useState(false); // «💚 Бесплатно»: только бесплатные сходки
+  const [draftNoteDismissed, setDraftNoteDismissed] = useState(() => isDraftNoteSnoozed());
   const [likedEvents, setLikedEvents] = useState<AppEvent[]>([]);
   const [likesLoading, setLikesLoading] = useState(false);
   const [likesError, setLikesError] = useState(false);
@@ -537,12 +541,17 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     .map(({ e }) => e);
   // Лента: сходки и между ними карточки «Хочу сходить» (после 4-й и 10-й; сходок меньше — одна в конце). В «⭐ Мои» и «Из Threads» — без них
   // «Организаторы месяца» — после второй сходки (сходка одна — после неё)
-  type FeedItem = { type: 'event'; ev: AppEvent } | { type: 'wish'; slot: number } | { type: 'hosts' } | { type: 'past' };
+  type FeedItem = { type: 'event'; ev: AppEvent } | { type: 'wish'; slot: number } | { type: 'hosts' } | { type: 'past' } | { type: 'draft_note' };
   const feedItems: FeedItem[] = [];
   const hostsAfter = !onlyMine && !onlyLiked && !onlyThreads && monthHosts.length ? Math.min(1, filteredEvents.length - 1) : -1;
+  const draftAfter =
+    !onlyMine && !onlyLiked && !onlyThreads && !draftNoteDismissed && upcomingMineCount === 0 && filteredEvents.length > 0
+      ? Math.min(2, filteredEvents.length - 1)
+      : -1;
   filteredEvents.forEach((ev, i) => {
     feedItems.push({ type: 'event', ev });
     if (i === hostsAfter) feedItems.push({ type: 'hosts' });
+    if (i === draftAfter) feedItems.push({ type: 'draft_note' });
     const slot = onlyMine || onlyLiked || onlyThreads ? null : reelSlotAfter(i, filteredEvents.length);
     if (slot !== null) feedItems.push({ type: 'wish', slot });
   });
@@ -704,9 +713,26 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     setIsModalOpen(true);
   };
 
-  // Пришли из карточки места или по ссылке — открываем форму; если указан шаблон и время, сразу заполняем
+  const openCreateFromDraft = (req: MeetupCreateRequest) => {
+    handleOpenCreateModal(req.presetCategory, req.place, req.source || 'feed');
+    setFormStep('form');
+    if (req.presetTitle) setTitle(req.presetTitle);
+    if (req.presetDescription) setDescription(req.presetDescription);
+    if (req.presetCategory) setCategory(req.presetCategory);
+    if (req.presetMaxParticipants) setMaxParticipants(String(req.presetMaxParticipants));
+    if (req.presetWelcomesSolo) setWelcomesSolo(true);
+    setIsPaid(false);
+    if (req.presetSmartGatherMode) setSmartGatherMode(req.presetSmartGatherMode);
+  };
+
+  // Пришли из карточки места, черновика «от Миши» или по ссылке — открываем форму и сразу заполняем
   useEffect(() => {
     if (!initialCreate || !templates) return;
+    if (initialCreate.presetTitle || initialCreate.presetDescription) {
+      openCreateFromDraft(initialCreate);
+      onInitialCreateUsed?.();
+      return;
+    }
     handleOpenCreateModal(undefined, initialCreate.place, initialCreate.source || 'place');
     const tpl = initialCreate.template ? templates.find((t) => t.key === initialCreate.template) : null;
     if (tpl) {
@@ -1389,6 +1415,16 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                 />
               );
             }
+            if (item.type === 'draft_note') {
+              return (
+                <PersonalDraftNoteReel
+                  key="draft_note"
+                  user={currentUser}
+                  onCreateFromDraft={openCreateFromDraft}
+                  onDismiss={() => setDraftNoteDismissed(true)}
+                />
+              );
+            }
             const ev = item.ev;
             const isCreator = Boolean(
               currentUserId && (
@@ -1421,6 +1457,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                   setHiddenVersion((v) => v + 1);
                   setJustHidden(ev);
                   api.hideEvent(String(ev.id)).catch(() => {});
+                  api.sendForYouFeedback(String(ev.id), 'hide').catch(() => {});
                 }}
               />
             );
@@ -1436,6 +1473,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
           onUndo={() => {
             notInterestedEvents.delete(String(justHidden.id));
             api.hideEvent(String(justHidden.id), false).catch(() => {});
+            api.sendForYouFeedback(String(justHidden.id), 'undo_hide').catch(() => {});
             setScrollToId(String(justHidden.id));
             setJustHidden(null);
             setHiddenVersion((v) => v + 1);

@@ -250,6 +250,7 @@ export function ThreadsEventPreview() {
               { event: events[2], reason: '☕ Уютный повод познакомиться', seen: false }
             ]}
             allEvents={events}
+            currentUser={{ name: 'Аня', gender: 'female', questionnaire }}
             currentUserId={999001}
             loading={false}
             questionnaire={questionnaire}
@@ -262,11 +263,13 @@ export function ThreadsEventPreview() {
               }));
             }}
             onOpenEvent={() => {}}
+            onCreateFromDraft={() => setNewspaperMode(false)}
             onBrowseAll={() => setNewspaperMode(false)}
           />
         ) : (
           <EventsScreen
             events={events}
+            currentUser={{ name: 'Аня', gender: 'female', questionnaire }}
             currentUserId={999001}
             onJoin={handleJoin}
             onOpenNewspaper={() => setNewspaperMode(true)}

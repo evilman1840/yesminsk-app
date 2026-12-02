@@ -2028,6 +2028,7 @@ export const App: React.FC = () => {
                 <WarmNewspaperScreen
                   forYouItems={forYouItems}
                   allEvents={events}
+                  currentUser={currentUser}
                   currentUserId={currentUser.telegramId}
                   loading={forYouLoading}
                   error={forYouError}
@@ -2044,6 +2045,18 @@ export const App: React.FC = () => {
                     setSharedEvent(ev);
                     setForYouItems((prev) => prev.map((x) => (String(x.event.id) === String(ev.id) ? { ...x, seen: true } : x)));
                   }}
+                  onCreateFromDraft={(req) => {
+                    setIsNewspaperMode(false);
+                    setPendingCreate(req);
+                  }}
+                  onEventHidden={(id) => {
+                    forYouActedRef.current.add(id);
+                    setEvents((prev) => prev.filter((e) => String(e.id) !== id));
+                  }}
+                  onEventRestored={(id) => {
+                    if (id) forYouActedRef.current.delete(id);
+                    fetchEvents();
+                  }}
                   onBrowseAll={() => {
                     setIsNewspaperMode(false);
                     setForYouItems((prev) => prev.map((x) => ({ ...x, seen: true })));
@@ -2052,6 +2065,7 @@ export const App: React.FC = () => {
               ) : (
                 <EventsScreen
                   events={events}
+                  currentUser={currentUser}
                   currentUserId={currentUser.telegramId}
                   onCreateEvent={handleCreateEvent}
                   onUpdateEvent={handleUpdateEvent}
