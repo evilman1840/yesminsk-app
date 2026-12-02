@@ -550,6 +550,7 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
 
   return createPortal(
     <div
+      data-no-app-zoom
       className="fixed inset-0 z-[80] overflow-hidden select-none"
       style={{
         backgroundColor: `rgba(12, 10, 9, ${backdropAlpha})`,

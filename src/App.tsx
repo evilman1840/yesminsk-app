@@ -52,6 +52,7 @@ import { BottomSheet } from './components/ui/BottomSheet';
 import { EventDetails } from './components/common/EventDetails';
 import { ForYouSheet } from './components/common/SmartGatherBlock';
 import { WarmNewspaperScreen } from './components/common/WarmNewspaperScreen';
+import { AppPinchZoom } from './components/common/AppPinchZoom';
 import type { ForYouItem } from './types';
 import { MeetupChatSheet } from './components/common/MeetupChatSheet';
 import { DonateSheet } from './components/common/DonateSheet';
@@ -1820,6 +1821,7 @@ export const App: React.FC = () => {
       <div className="flex justify-center bg-zine-paper font-sans text-zine-ink">
         <div className="w-full max-w-[420px] h-[var(--tg-viewport-stable-height,100dvh)] bg-zine-paper overflow-hidden flex flex-col relative">
           <Toaster position="top-center" />
+          <AppPinchZoom />
           <ServerWakingBanner />
 
           {apiError && (
