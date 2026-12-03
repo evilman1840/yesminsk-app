@@ -27,6 +27,7 @@ import { PactReel, pactPlan, isPactSlot } from '../components/people/PactReel';
 import { CreateMeetupReel, isMeetupSlot, peopleMeetupsAllowed, pickPeopleMeetups, pickCreateWish, notePeopleMeetupHidden, notePeopleMeetupJoined } from '../components/people/MeetupSlot';
 import { EventReel, markNotInterestedEvent } from './EventsScreen';
 import { JoinSheet } from '../components/common/JoinSheet';
+import { SharedPeopleAnswers } from '../components/people/SharedPeopleAnswers';
 import { GameReel, GameLaunch, gameReelAllowed, gameReelOrder } from '../components/people/GameReel';
 import { MEETUP_TEXTS } from '../texts/meetups';
 import { api } from '../services/api';
@@ -60,6 +61,7 @@ export interface FeedScreenProps {
   peopleFilters: PeopleFilters; // общие с картой, живут в App и уходят на сервер
   onChangePeopleFilters: (f: PeopleFilters) => void;
   peopleTotal?: number | null; // сколько подходит под фильтры на сервере
+  peopleLoading?: boolean;
   hasMorePeople?: boolean;
   onLoadMorePeople?: () => void; // долистали — следующие 300
   myGoals?: ActivityGoal[]; // подсветить общие интересы
@@ -107,6 +109,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   peopleFilters: filters,
   onChangePeopleFilters: setFilters,
   peopleTotal,
+  peopleLoading,
   hasMorePeople,
   onLoadMorePeople,
   myGoals,
@@ -237,6 +240,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   const showGuidesBanner = isTourist && tab === 'all' && selectedGoal !== 'guides' && guidesCount > 0;
   const hasIntro = tab === 'all' && (Boolean(topSlot) || showGuidesBanner);
   const isEmpty = filteredUsers.length === 0 && !hasIntro;
+  const loadingNearby = tab === 'all' && peopleLoading;
   const hasIntroRef = useRef(hasIntro);
   hasIntroRef.current = hasIntro;
   const hint =
@@ -339,7 +343,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
       </div>
 
       <div className="relative flex-1 min-h-0">
-      {isEmpty && (
+      {isEmpty && !loadingNearby && (
         <div className="absolute inset-0 flex flex-col items-center justify-center px-6">
           {tab === 'all' && activeFilters > 0 && users.length > 0 ? (
             <div className="w-full p-8 rounded-zine bg-zine-card text-center">
@@ -355,6 +359,15 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
           )}
         </div>
       )}
+        {loadingNearby ? (
+          <div className="flex h-full flex-col gap-4 px-4 pb-5 pt-2 motion-safe:animate-pulse" role="status">
+            <span className="sr-only">Загружаем анкеты</span>
+            <div className="flex-1 rounded-zine bg-zine-card" />
+            <div className="h-6 w-36 rounded-full bg-zine-card" />
+            <div className="h-4 w-24 rounded-full bg-zine-card" />
+            <div className="h-12 rounded-full bg-zine-card" />
+          </div>
+        ) : (
         <div key={`${tab}-${selectedGoal}`} ref={listRef} className={`relative h-full overflow-y-auto snap-y snap-mandatory no-scrollbar ${isEmpty ? 'pointer-events-none' : ''}`}>
           {/* Вступление: «Первые шаги» и подсказка туристам */}
           {hasIntro && (
@@ -447,6 +460,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
           </AnimatePresence>
           {!isEmpty && tab === 'all' && hasMorePeople && onLoadMorePeople && <LoadMoreSentinel onVisible={onLoadMorePeople} />}
         </div>
+        )}
 
       {justSkipped && (
         <UndoToast
@@ -775,6 +789,7 @@ export const PersonReel: React.FC<{
           <MapPin size={16} className="shrink-0" />
           <span className="truncate">{user.isTourist ? 'В Минске проездом' : user.areaName || 'Минск'}</span>
         </p>
+        {tab === 'all' && <SharedPeopleAnswers answers={user.sharedAnswers} compact />}
         {!user.isMatch && user.questionnaire?.activities?.length > 0 && <p className="mt-1 text-sm2 line-clamp-1"><b>Позови на:</b> {user.questionnaire.activities.join(' · ')}</p>}
         {/* В «На связи» человек уже знаком: интересы прячем (они в полной анкете), чтобы фото и кнопки «как начать разговор» влезли */}
         {!user.isMatch && (

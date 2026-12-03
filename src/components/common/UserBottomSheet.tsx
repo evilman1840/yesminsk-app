@@ -1,6 +1,7 @@
 import { LiveStatusText, useLiveStatus } from './LiveStatus';
 import { useAnalyticsView } from '../../analytics/hooks';
 import { QuestionnaireSummary } from '../../profile/QuestionnaireSummary';
+import { SharedPeopleAnswers } from '../people/SharedPeopleAnswers';
 import { MeetupExperience } from './MeetupExperience';
 import React, { useRef, useState } from 'react';
 import { MapPin } from 'lucide-react';
@@ -206,6 +207,7 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({ user, myGoals,
           <b>✨ У вас общее:</b> {commonGoals.map((g) => `${g.emoji} ${g.label.toLowerCase()}`).join(', ')}
         </p>
       )}
+      <SharedPeopleAnswers answers={user.sharedAnswers} />
 
       {user.bio && (
         <section className="mt-5">

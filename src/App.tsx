@@ -177,6 +177,8 @@ export const App: React.FC = () => {
   });
 
   const [users, setUsers] = useState<UserProfile[]>([]);
+  const [usersSurface, setUsersSurface] = useState<'map' | 'people'>('map');
+  const usersSurfaceRef = useRef<'map' | 'people'>('map');
   const [events, setEvents] = useState<AppEvent[]>([]);
   const [isAdmin, setIsAdmin] = useState(false);
   const isAdminRef = useRef(false); // для разбора ссылки при запуске: состояние ещё не обновилось
@@ -570,21 +572,24 @@ export const App: React.FC = () => {
   // Загрузка пользователей с бэкенда
   const fetchNearbyUsers = useCallback(async () => {
     const request = ++peopleRequest.current;
+    const surface = usersSurfaceRef.current;
     try {
       setApiError(null);
       const coords = currentUserCoordsRef.current || getSavedCoordinates();
       const filters = filterQuery(peopleFiltersRef.current);
       const [data] = await Promise.all([
-        api.getNearbyUsers({ goal: serverGoal, lat: coords[0], lng: coords[1], radiusKm: 25, filters }),
+        api.getNearbyUsers({ goal: serverGoal, surface, lat: coords[0], lng: coords[1], radiusKm: 25, filters }),
         api.getNearbyCount({ goal: serverGoal, filters }).then((r) => request === peopleRequest.current && setPeopleTotal(r.total)).catch(() => {})
       ]);
 
       if (Array.isArray(data) && request === peopleRequest.current) {
         setUsers(data);
+        setUsersSurface(surface);
         setHasMorePeople(data.length >= PEOPLE_PAGE);
         setIsUsersLoaded(true);
       }
     } catch (err: any) {
+      if (request !== peopleRequest.current) return;
       console.warn('Ошибка загрузки пользователей:', err);
       setApiError('Не получилось загрузить людей рядом. Попробуй ещё раз 🙏');
     }
@@ -592,11 +597,11 @@ export const App: React.FC = () => {
 
   // Долистали «Людей» — следующие 300 (без повторов: пока листали, кого-то могли пропустить)
   const loadMorePeople = useCallback(async () => {
-    if (!hasMorePeople || isLoadingMorePeople.current) return;
+    if (usersSurface !== 'people' || usersSurfaceRef.current !== 'people' || !hasMorePeople || isLoadingMorePeople.current) return;
     isLoadingMorePeople.current = true;
     const request = peopleRequest.current;
     try {
-      const data = await api.getNearbyUsers({ goal: serverGoal, filters: filterQuery(peopleFiltersRef.current), offset: users.length });
+      const data = await api.getNearbyUsers({ goal: serverGoal, surface: 'people', filters: filterQuery(peopleFiltersRef.current), offset: users.length });
       if (request !== peopleRequest.current || !Array.isArray(data)) return;
       setUsers((prev) => {
         const have = new Set(prev.map((u) => u.telegramId));
@@ -608,7 +613,15 @@ export const App: React.FC = () => {
     } finally {
       isLoadingMorePeople.current = false;
     }
-  }, [hasMorePeople, serverGoal, users.length]);
+  }, [hasMorePeople, serverGoal, users.length, usersSurface]);
+
+  useEffect(() => {
+    if (currentScreen !== 'main' && currentScreen !== 'feed') return;
+    const surface = currentScreen === 'feed' ? 'people' : 'map';
+    if (surface === usersSurfaceRef.current) return;
+    usersSurfaceRef.current = surface;
+    void fetchNearbyUsers();
+  }, [currentScreen, fetchNearbyUsers]);
 
   // Поменяли фильтры — перезагружаем с сервера, когда человек перестал нажимать
   const isFirstFilters = useRef(true);
@@ -1902,7 +1915,7 @@ export const App: React.FC = () => {
 
             {currentScreen === 'main' && (
               <MapScreen
-                users={users}
+                users={usersSurface === 'map' ? users : []}
                 events={events}
                 currentUser={currentUser}
                 selectedUser={selectedUser}
@@ -1926,7 +1939,7 @@ export const App: React.FC = () => {
                   !sharedEvent && !matchPopupUser && !isActivityOpen && !isPollOpen && !isHomeTipOpen &&
                   !isDonateOpen && !isHostDonateOpen && !noticeSheet}
                 onOpenNews={() => handleNavigate('news')}
-                fewPeople={isUsersLoaded && !apiError && users.length < 3}
+                fewPeople={usersSurface === 'map' && isUsersLoaded && !apiError && users.length < 3}
                 places={places}
                 mapMode={mapMode}
                 onChangeMapMode={setMapMode}
@@ -1946,7 +1959,8 @@ export const App: React.FC = () => {
               <FeedScreen
                 openTab={feedOpenTab}
                 onPlayGame={gamesOpen ? openGames : undefined}
-                users={users}
+                users={usersSurface === 'people' ? users : []}
+                peopleLoading={usersSurface !== 'people' && !apiError}
                 likedMe={likedMe}
                 matches={matches}
                 isTourist={currentUser.isTourist}

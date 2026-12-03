@@ -162,6 +162,7 @@ class ApiService {
 
   async getNearbyUsers(params?: {
     goal?: string;
+    surface?: 'people' | 'map';
     lat?: number;
     lng?: number;
     radiusKm?: number;
@@ -170,6 +171,7 @@ class ApiService {
   }): Promise<UserProfile[]> {
     const query = new URLSearchParams(params?.filters);
     if (params?.goal && params.goal !== 'all') query.set('goal', params.goal);
+    if (params?.surface === 'people') query.set('surface', params.surface);
     if (params?.offset) query.set('offset', String(params.offset));
     if (params?.lat) query.set('lat', params.lat.toString());
     if (params?.lng) query.set('lng', params.lng.toString());
