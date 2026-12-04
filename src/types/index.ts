@@ -730,7 +730,9 @@ export type MeetupChatData = { title: string; expiresAt: string; chatPaused?: bo
   { messages: MeetupChatMessage[]; canSend: boolean; peerName?: string; peerAvatarUrl?: string; peerId?: number; before: string | null }
 );
 
-export type DirectChatMessage = MeetupChatMessage;
+export interface DirectChatMessage extends MeetupChatMessage {
+  read?: boolean;
+}
 
 export interface DirectChatPeer {
   telegramId: number;
@@ -752,6 +754,7 @@ export interface DirectChatData {
   firstMoveAt: string | null;
   phrases: string[];
   messages: DirectChatMessage[];
+  peerReadAt?: string | null;
   before: string | null;
   canSend: boolean;
   expiresInDays?: number;
@@ -764,6 +767,7 @@ export interface DirectChatThreadSummary {
   lastMessageAt: string;
   lastMessagePreview: string;
   lastMessageMine: boolean;
+  lastMessageRead?: boolean;
   peerName?: string;
   peerAvatarUrl?: string;
 }

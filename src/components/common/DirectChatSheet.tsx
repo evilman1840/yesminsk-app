@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Clock, Flag, Loader2, Reply, Send, Shield, UserX, X } from 'lucide-react';
+import { Check, CheckCheck, Clock, Flag, Loader2, Reply, Send, Shield, UserX, X } from 'lucide-react';
 import type { DirectChatData, DirectChatMessage, MeetupChatReaction } from '../../types';
 import { CASUAL_PACE_INFO } from '../../types';
 import { api } from '../../services/api';
@@ -339,6 +339,7 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
   const displayAvatar = data?.peer.avatarUrl ?? peerAvatarUrl;
   const recentIds = new Set(data?.messages.map((m) => m.id));
   const messages = data ? [...older.filter((m) => !recentIds.has(m.id)), ...data.messages] : [];
+  const peerReadAtMs = data?.peerReadAt ? new Date(data.peerReadAt).getTime() : 0;
   const ttlDays = data?.expiresInDays || 7;
 
   const showDonate = !donateDismissed && canShowChatDonate('direct', messages, !data?.canSend || safetyOpen || reportOpen);
@@ -767,7 +768,27 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
                               </div>
                             )}
                             <p className="whitespace-pre-wrap break-words text-body leading-snug text-zine-ink">{m.text}</p>
-                            <p className="mt-1 text-right text-[11px] leading-none text-zine-inkMuted">{hhmm(m.createdAt)}</p>
+                            {(() => {
+                              const isRead = m.mine && (Boolean(m.read) || (peerReadAtMs > 0 && new Date(m.createdAt).getTime() <= peerReadAtMs));
+                              return (
+                                <div className="mt-1 flex items-center justify-end gap-1 text-[11px] leading-none text-zine-inkMuted">
+                                  <span>{hhmm(m.createdAt)}</span>
+                                  {m.mine && (
+                                    <span
+                                      className="inline-flex items-center"
+                                      title={isRead ? 'Прочитано' : 'Отправлено'}
+                                      aria-label={isRead ? 'Прочитано' : 'Отправлено'}
+                                    >
+                                      {isRead ? (
+                                        <CheckCheck size={14} strokeWidth={2.25} className="text-zine-sage" aria-hidden />
+                                      ) : (
+                                        <Check size={14} strokeWidth={2.25} className="text-zine-inkMuted/75" aria-hidden />
+                                      )}
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </div>
 
                           {/* Реакции под сообщением */}

@@ -5,7 +5,7 @@ import { SerialTvSlot } from '../serial/SerialBits';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
-import { MapPin, SlidersHorizontal, ChevronLeft, ChevronRight, Loader2, X, HelpCircle } from 'lucide-react';
+import { MapPin, SlidersHorizontal, ChevronLeft, ChevronRight, Loader2, X, HelpCircle, Check, CheckCheck } from 'lucide-react';
 import { AppEvent, DirectChatsSummary, DirectChatThreadSummary, JoinOptions, MeetupStats, WishSummaryItem, UserProfile, ActivityGoal, goalsOf, commonGoalIds, GOES_WITH, isVentingNow, GoalFilter, matchesGoalFilter, isAvailableNow, formatTime } from '../types';
 import { telegramService } from '../services/telegram';
 import { ReactionType, useWaveState, WavesLeftNote, WavesOutCard } from '../components/common/Reactions';
@@ -180,10 +180,10 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   const listRef = useRef<HTMLDivElement>(null);
   const [scrollToUser, setScrollToUser] = useState<number | null>(null);
 
-  // Фильтры действуют на «Рядом»; тех, кто уже хочет пообщаться или на связи, не прячем.
+  // Фильтры действуют на «Рядом»; тех, кому уже отправлен «привет» или кто уже «На связи», повторно в «Рядом» не показываем.
   // В «На связи» поднимаем наверх пары с непрочитанными и свежими сообщениями.
   useLiveStatusExpiry(users, filters.liveStatusOnly);
-  const nearbyFiltered = applyPeopleFilters(users, filters, myPrefs);
+  const nearbyFiltered = applyPeopleFilters(users, filters, myPrefs).filter((u) => !u.iLiked && !u.isMatch);
   const sortedMatches = (() => {
     const threads = directChats?.threads;
     if (!threads || !Object.keys(threads).length) return matches;
@@ -255,7 +255,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   return (
     <div className="h-full w-full bg-zine-paper flex flex-col overflow-hidden">
       {/* Шапка на однотонном фоне: слева ☰ меню/уведомления, по центру вкладки, справа профиль */}
-      <div className="shrink-0 px-3 pt-2.5 pb-2">
+      <div className="relative shrink-0 px-3 pt-2.5 pb-2">
         <div className="flex items-center gap-2">
           <NavDrawerSlot />
 
@@ -268,6 +268,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
                 onClick={() => {
                   if (tab === t.id) return;
                   telegramService.haptic('light');
+                  setJustSkipped(null);
                   setTab(t.id);
                 }}
                 aria-label={`${t.label}${t.count > 0 ? `: ${t.count}` : ''}`}
@@ -340,6 +341,30 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
           </div>
         )}
         {tab !== 'all' && hint && <p className="mt-2 px-1 text-cap font-semibold text-zine-inkMuted">{hint}</p>}
+
+        {/* Плашка пропуска живёт в шапке поверх второй строки, чтобы не перекрывать фото следующей анкеты */}
+        {justSkipped && (
+          <UndoToast
+            compact
+            topClass="bottom-2"
+            text={`⏭ ${justSkipped.user.firstName} ${FEED_TEXTS.skipped}`}
+            onDone={() => setJustSkipped(null)}
+            onUndo={() => {
+              onUnskip?.(justSkipped.user, Math.max(0, justSkipped.index));
+              setScrollToUser(justSkipped.user.telegramId);
+              setJustSkipped(null);
+            }}
+            secondary={{
+              label: '🙈',
+              ariaLabel: 'Скрыть навсегда',
+              onClick: () => {
+                telegramService.haptic('medium');
+                onReact(justSkipped.user, 'dislike');
+                setJustSkipped(null);
+              }
+            }}
+          />
+        )}
       </div>
 
       <div className="relative flex-1 min-h-0">
@@ -368,7 +393,13 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
             <div className="h-12 rounded-full bg-zine-card" />
           </div>
         ) : (
-        <div key={`${tab}-${selectedGoal}`} ref={listRef} className={`relative h-full overflow-y-auto snap-y snap-mandatory no-scrollbar ${isEmpty ? 'pointer-events-none' : ''}`}>
+        <div
+          key={`${tab}-${selectedGoal}`}
+          ref={listRef}
+          onTouchStart={() => { if (justSkipped) setJustSkipped(null); }}
+          onWheel={() => { if (justSkipped) setJustSkipped(null); }}
+          className={`relative h-full overflow-y-auto snap-y snap-mandatory no-scrollbar ${isEmpty ? 'pointer-events-none' : ''}`}
+        >
           {/* Вступление: «Первые шаги» и подсказка туристам */}
           {hasIntro && (
             <section className="relative h-full w-full snap-start snap-always overflow-y-auto no-scrollbar bg-zine-paper px-4 pt-4 pb-6 flex flex-col gap-4">
@@ -462,27 +493,6 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
         </div>
         )}
 
-      {justSkipped && (
-        <UndoToast
-          topClass="top-3"
-          text={`⏭ ${justSkipped.user.firstName} ${FEED_TEXTS.skipped}`}
-          onDone={() => setJustSkipped(null)}
-          onUndo={() => {
-            onUnskip?.(justSkipped.user, Math.max(0, justSkipped.index));
-            setScrollToUser(justSkipped.user.telegramId);
-            setJustSkipped(null);
-          }}
-          secondary={{
-            label: FEED_TEXTS.hideForever,
-            onClick: () => {
-              telegramService.haptic('medium');
-              onReact(justSkipped.user, 'dislike');
-              setJustSkipped(null);
-            }
-          }}
-        />
-      )}
-
       </div>
 
       {joinMeetup && onJoinEvent && (
@@ -508,7 +518,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
           // На сервере подходит больше, чем уже загружено; «Покажут город» и «Эмпаты» — только на месте
           resultCount={
             selectedGoal === 'guides' || selectedGoal === 'empaths' || selectedGoal === 'venting' || peopleTotal == null
-              ? applyPeopleFilters(users, filters, myPrefs).filter((u) => matchesGoalFilter(u, selectedGoal)).length
+              ? applyPeopleFilters(users, filters, myPrefs).filter((u) => !u.iLiked && !u.isMatch && matchesGoalFilter(u, selectedGoal)).length
               : peopleTotal
           }
           onClose={() => setIsFiltersOpen(false)}
@@ -626,7 +636,10 @@ export const PersonReel: React.FC<{
     telegramService.haptic(type === 'like' ? 'light' : 'medium');
     setBusy(type);
     try {
-      await onReact(user, type);
+      const ok = await onReact(user, type);
+      if (ok !== false && type === 'like' && tab === 'all' && !user.likedMe) {
+        toast.success(`👋 Привет отправлен ${user.firstName}`);
+      }
     } finally {
       setBusy(null);
       setIsConfirmingHide(false);
@@ -842,9 +855,23 @@ export const PersonReel: React.FC<{
         )}
         {user.bio && <p className={`mt-2 text-sm2 text-zine-inkMuted ${user.isMatch ? 'line-clamp-1' : 'line-clamp-2'}`}>{user.bio}</p>}
         {user.isMatch && chatThread?.lastMessagePreview && (
-          <p className="mt-1.5 truncate text-cap font-semibold text-zine-ink">
-            💬 {chatThread.lastMessageMine ? 'Ты: ' : ''}
-            {chatThread.lastMessagePreview}
+          <p className="mt-1.5 flex items-center gap-1 text-cap font-semibold text-zine-ink">
+            <span className="min-w-0 truncate">
+              💬 {chatThread.lastMessageMine ? 'Ты: ' : ''}
+              {chatThread.lastMessagePreview}
+            </span>
+            {chatThread.lastMessageMine && (
+              <span
+                className="shrink-0 inline-flex items-center"
+                aria-label={chatThread.lastMessageRead ? 'Прочитано' : 'Отправлено'}
+              >
+                {chatThread.lastMessageRead ? (
+                  <CheckCheck size={14} strokeWidth={2.25} className="text-zine-sage" aria-hidden />
+                ) : (
+                  <Check size={14} strokeWidth={2.25} className="text-zine-inkMuted/75" aria-hidden />
+                )}
+              </span>
+            )}
           </p>
         )}
       </div>

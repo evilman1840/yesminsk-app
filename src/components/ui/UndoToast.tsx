@@ -8,14 +8,46 @@ export const UndoToast: React.FC<{
   onUndo: () => void;
   onDone: () => void;
   topClass?: string;
-  secondary?: { label: string; onClick: () => void }; // ещё одно действие мелкой ссылкой, например «или скрыть навсегда?»
-}> = ({ text, onUndo, onDone, topClass = 'top-[118px]', secondary }) => {
+  compact?: boolean; // одна компактная строка поверх шапки, чтобы не перекрывать анкету ниже
+  durationMs?: number;
+  secondary?: { label: string; ariaLabel?: string; onClick: () => void }; // ещё одно действие, например «скрыть навсегда»
+}> = ({ text, onUndo, onDone, topClass = 'top-[118px]', compact = false, durationMs, secondary }) => {
   const onDoneRef = useRef(onDone);
   onDoneRef.current = onDone;
+  const timeout = durationMs ?? (compact ? 4000 : secondary ? 6000 : 4500);
   useEffect(() => {
-    const timer = window.setTimeout(() => onDoneRef.current(), secondary ? 6000 : 4500);
+    const timer = window.setTimeout(() => onDoneRef.current(), timeout);
     return () => window.clearTimeout(timer);
-  }, [text]);
+  }, [text, timeout]);
+
+  if (compact) {
+    return (
+      <div
+        role="status"
+        className={`absolute ${topClass} inset-x-3 z-40 h-[44px] pl-3.5 pr-1.5 rounded-full bg-zine-ink text-zine-paper shadow-md flex items-center gap-2 animate-in fade-in duration-150`}
+      >
+        <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{text}</span>
+        {secondary && (
+          <button
+            type="button"
+            onClick={secondary.onClick}
+            aria-label={secondary.ariaLabel || secondary.label}
+            title={secondary.ariaLabel || secondary.label}
+            className="shrink-0 h-8 min-w-8 px-2.5 rounded-full bg-zine-paper/15 text-cap font-semibold text-zine-paper flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+          >
+            {secondary.label}
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onUndo}
+          className="shrink-0 h-8 px-3 rounded-full bg-zine-terracotta text-cap font-bold text-white cursor-pointer active:scale-95 transition-transform"
+        >
+          Вернуть
+        </button>
+      </div>
+    );
+  }
 
   if (secondary) {
     return (

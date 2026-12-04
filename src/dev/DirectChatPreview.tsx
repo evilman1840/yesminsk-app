@@ -64,6 +64,15 @@ const store: Record<number, DirectChatMessage[]> = {
       avatarUrl: peerAvatars[PEER_ACTIVE].avatarUrl,
       text: 'Супер! Давай выберем какую-нибудь сходку на выходных или просто пройдёмся компанией в субботу днём?',
       createdAt: nowIso(12)
+    },
+    {
+      id: 'd4',
+      mine: true,
+      senderId: ME,
+      name: 'Ты',
+      avatarUrl: meAvatar,
+      text: 'Давай в субботу днём, мне отлично подходит 👍',
+      createdAt: nowIso(2)
     }
   ]
 };
@@ -99,6 +108,7 @@ Object.assign(api, {
       firstMoveAt: nowIso(10),
       phrases: list.length === 0 ? samplePhrases : [],
       messages: [...list],
+      peerReadAt: peerId === PEER_ACTIVE ? nowIso(10) : null,
       before: null,
       canSend: true,
       expiresInDays: 7,

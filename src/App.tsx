@@ -579,7 +579,7 @@ export const App: React.FC = () => {
       const filters = filterQuery(peopleFiltersRef.current);
       const [data] = await Promise.all([
         api.getNearbyUsers({ goal: serverGoal, surface, lat: coords[0], lng: coords[1], radiusKm: 25, filters }),
-        api.getNearbyCount({ goal: serverGoal, filters }).then((r) => request === peopleRequest.current && setPeopleTotal(r.total)).catch(() => {})
+        api.getNearbyCount({ goal: serverGoal, surface, filters }).then((r) => request === peopleRequest.current && setPeopleTotal(r.total)).catch(() => {})
       ]);
 
       if (Array.isArray(data) && request === peopleRequest.current) {

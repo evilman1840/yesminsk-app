@@ -191,9 +191,10 @@ class ApiService {
 
   // Сколько анкет видно всего (на карту приходят только самые активные)
   // С фильтрами — сколько людей под них подходит (для «Показать (N)» в шторке)
-  async getNearbyCount(params?: { goal?: string; filters?: Record<string, string> }): Promise<{ total: number; all: number }> {
+  async getNearbyCount(params?: { goal?: string; surface?: 'people' | 'map'; filters?: Record<string, string> }): Promise<{ total: number; all: number }> {
     const query = new URLSearchParams(params?.filters);
     if (params?.goal && params.goal !== 'all') query.set('goal', params.goal);
+    if (params?.surface === 'people') query.set('surface', params.surface);
     const qs = query.toString();
     const r = await this.request<{ total: number; all?: number }>(`/users/nearby-count${qs ? `?${qs}` : ''}`);
     return { total: Number(r?.total) || 0, all: Number(r?.all) || 0 };
