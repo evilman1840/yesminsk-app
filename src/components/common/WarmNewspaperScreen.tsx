@@ -7,11 +7,13 @@ import { api } from '../../services/api';
 import { telegramService } from '../../services/telegram';
 import { BottomSheet } from '../ui/BottomSheet';
 import { photoSrc } from './PhotoPicker';
+import { isOwnPhoto, thumb } from '../../utils/thumb';
 import { priceShort } from '../../texts/meetups';
 import { formatEventDate } from '../../screens/MapScreen';
 import { EVENT_UPDATED } from '../../context/eventUpdates';
 import { forgetNotInterestedEvent, markNotInterestedEvent } from '../../screens/EventsScreen';
 import { DraftCardUser, isDraftNoteSnoozed, PersonalDraftNoteCard } from './PersonalDraftNoteCard';
+import { HolidayMoodToggle } from './HolidayMoodOverlay';
 
 /**
  * Полноэкранная «Тёплая газета · ГУЛЯЙ! для тебя» (без верхнего меню и нижнего таббара).
@@ -90,6 +92,102 @@ function formatCleanReason(reason: string, fallbackEmoji: string): string {
   if (!clean) return `${fallbackEmoji} Интересный повод выбраться`;
   return /^[\p{L}\p{N}]/u.test(clean) ? `${fallbackEmoji} ${clean}` : clean;
 }
+
+const HOUR_MS = 60 * 60 * 1000;
+const AVATAR_TINTS = [
+  'bg-zine-terracotta/20 text-zine-terracotta',
+  'bg-zine-sage/25 text-zine-sage',
+  'bg-zine-mustard/25 text-zine-mustardInk',
+  'bg-zine-sky/20 text-zine-sky',
+  'bg-zine-plum/20 text-zine-plum'
+];
+
+function eventCreatedMs(ev: AppEvent): number | null {
+  if (ev.createdAt) {
+    const ms = new Date(ev.createdAt).getTime();
+    if (Number.isFinite(ms)) return ms;
+  }
+  const id = String(ev.id || '');
+  if (/^[0-9a-f]{24}$/i.test(id)) {
+    return parseInt(id.slice(0, 8), 16) * 1000;
+  }
+  return null;
+}
+
+function freshnessBadge(ev: AppEvent): string | null {
+  const createdMs = eventCreatedMs(ev);
+  if (!createdMs) return null;
+  const ageMs = Date.now() - createdMs;
+  if (ageMs < 0) return '✨ Новая';
+  if (ageMs < 3 * HOUR_MS) return '✨ Только что';
+  if (ageMs < 24 * HOUR_MS) return '✨ Новая';
+  return null;
+}
+
+function goingPeopleOf(ev: AppEvent): Array<{ telegramId: number; name: string; avatarUrl?: string }> {
+  if (ev.participants && ev.participants.length > 0) return ev.participants;
+  if (!ev.external && ev.creator) return [ev.creator];
+  return [];
+}
+
+const GoingAvatars: React.FC<{
+  ev: AppEvent;
+  max?: number;
+  compact?: boolean;
+}> = ({ ev, max = 3, compact = false }) => {
+  const people = goingPeopleOf(ev);
+  const total = Math.max(ev.participantsCount || 0, people.length);
+  if (people.length === 0) {
+    return compact ? <span className="truncate text-[11px] text-zine-inkMuted">Пока никого</span> : null;
+  }
+
+  const shown = people.slice(0, max);
+  const extra = Math.max(0, total - shown.length);
+  const sizeCls = compact ? 'w-5 h-5 text-[10px]' : 'w-6 h-6 text-[11px]';
+  const overlapCls = compact ? '-space-x-2' : '-space-x-1.5';
+
+  return (
+    <div
+      className={`flex items-center ${compact ? 'gap-1' : 'gap-1.5'} min-w-0`}
+      aria-label={total === 1 ? 'Идёт 1 человек' : `Идут ${total}`}
+    >
+      <div className={`flex items-center ${overlapCls} shrink-0`}>
+        {shown.map((p, i) => {
+          const src = isOwnPhoto(p.avatarUrl) ? thumb(p.avatarUrl) : '';
+          const tint = AVATAR_TINTS[Math.abs(p.telegramId || i) % AVATAR_TINTS.length];
+          const letter = (p.name?.trim()[0] || '?').toUpperCase();
+          return src ? (
+            <img
+              key={`${p.telegramId}-${i}`}
+              src={src}
+              alt={p.name || ''}
+              loading="lazy"
+              draggable={false}
+              className={`${sizeCls} rounded-full object-cover ring-2 ring-zine-cardElevated bg-zine-card shrink-0`}
+            />
+          ) : (
+            <span
+              key={`${p.telegramId}-${i}`}
+              aria-hidden
+              className={`${sizeCls} rounded-full ring-2 ring-zine-cardElevated font-bold flex items-center justify-center shrink-0 ${tint}`}
+            >
+              {letter}
+            </span>
+          );
+        })}
+      </div>
+      {compact ? (
+        <span className="shrink-0 whitespace-nowrap text-[11px] font-bold text-zine-inkMuted tabular-nums">
+          {extra > 0 ? `+${extra}` : total}
+        </span>
+      ) : (
+        <span className="text-[11px] font-semibold text-zine-inkMuted truncate">
+          {total === 1 ? 'Идёт 1' : `Идут ${total}`}
+        </span>
+      )}
+    </div>
+  );
+};
 
 export const WarmNewspaperScreen: React.FC<{
   forYouItems: ForYouItem[];
@@ -396,7 +494,7 @@ export const WarmNewspaperScreen: React.FC<{
     const isLiked = likedIds[id] ?? Boolean(ev.isLiked);
     const hasPhoto = Boolean(ev.photos?.length);
     const tall = idx % 3 === 0;
-    const goingCount = ev.participants?.length || 1;
+    const fresh = freshnessBadge(ev);
 
     return (
       <article
@@ -430,11 +528,21 @@ export const WarmNewspaperScreen: React.FC<{
                   {cat.emoji} {cat.label}
                 </span>
               )}
+              {fresh && (
+                <span className="shrink-0 px-2 py-0.5 rounded-full bg-zine-terracotta text-white text-[10px] font-extrabold shadow-sm">
+                  {fresh}
+                </span>
+              )}
             </div>
           </div>
         ) : (
           <div className={`p-2.5 ${tall ? 'min-h-[78px]' : 'min-h-[62px]'} bg-zine-card flex items-start justify-between gap-1.5`}>
-            <div className="min-w-0">
+            <div className="min-w-0 flex flex-wrap items-center gap-1">
+              {fresh && (
+                <span className="shrink-0 px-2 py-0.5 rounded-full bg-zine-terracotta text-white text-[10px] font-extrabold">
+                  {fresh}
+                </span>
+              )}
               {ev.external ? (
                 renderThreadsPill(false)
               ) : (
@@ -469,8 +577,8 @@ export const WarmNewspaperScreen: React.FC<{
             )}
           </div>
 
-          <div className="pt-1 flex items-center justify-between gap-1 text-[11px] text-zine-inkMuted">
-            <span className="truncate">👥 Идут: {goingCount}</span>
+          <div className="pt-1 flex items-center justify-between gap-1.5 text-[11px] text-zine-inkMuted">
+            <GoingAvatars ev={ev} max={3} compact />
             <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
@@ -674,6 +782,7 @@ export const WarmNewspaperScreen: React.FC<{
                     const cat = eventCategoryOf(ev);
                     const price = formatPriceBadge(ev);
                     const hasPhoto = Boolean(ev.photos?.length);
+                    const fresh = freshnessBadge(ev);
 
                     return (
                       <article
@@ -715,11 +824,18 @@ export const WarmNewspaperScreen: React.FC<{
                               </span>
                               {ev.external && renderThreadsPill(true)}
                             </div>
-                            {!hasPhoto && (
-                              <span className="text-[24px] leading-none shrink-0" aria-hidden>
-                                {cat.emoji}
-                              </span>
-                            )}
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {fresh && (
+                                <span className="px-2 py-0.5 rounded-full bg-zine-terracotta text-white text-[10px] font-extrabold shadow-sm">
+                                  {fresh}
+                                </span>
+                              )}
+                              {!hasPhoto && (
+                                <span className="text-[22px] leading-none shrink-0" aria-hidden>
+                                  {cat.emoji}
+                                </span>
+                              )}
+                            </div>
                           </div>
 
                           <p className="relative text-[12px] text-white/90 line-clamp-2 leading-snug">
@@ -735,6 +851,11 @@ export const WarmNewspaperScreen: React.FC<{
                             <p className="text-[12px] text-zine-inkMuted line-clamp-2 leading-snug">
                               {ev.description.replace(/—/g, '-')}
                             </p>
+                          )}
+                          {goingPeopleOf(ev).length > 0 && (
+                            <div className="pt-0.5">
+                              <GoingAvatars ev={ev} max={4} />
+                            </div>
                           )}
                           <div className="pt-1 flex items-center justify-between gap-2">
                             <span
@@ -1119,6 +1240,10 @@ export const WarmNewspaperScreen: React.FC<{
                   );
                 })}
               </div>
+            </div>
+
+            <div className="pt-1 border-t border-zine-border">
+              <HolidayMoodToggle />
             </div>
 
             <button

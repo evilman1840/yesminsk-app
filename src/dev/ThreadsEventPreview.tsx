@@ -3,6 +3,7 @@ import { Toaster } from 'sonner';
 import { EventsScreen } from '../screens/EventsScreen';
 import { ForYouSheet } from '../components/common/SmartGatherBlock';
 import { WarmNewspaperScreen } from '../components/common/WarmNewspaperScreen';
+import { HolidayMoodOverlay } from '../components/common/HolidayMoodOverlay';
 import type { Questionnaire } from '../profile/questionnaire';
 import { QUESTIONNAIRE_VERSION } from '../profile/questionnaire';
 import { AppEvent, JoinOptions } from '../types';
@@ -32,6 +33,7 @@ const initialEvents: AppEvent[] = [
     locationName: 'Хостел Урбан, ул. Заборского 3',
     coordinates: [53.912, 27.558],
     dateTime: new Date(Date.now() + 3 * 86400000).toISOString(),
+    createdAt: new Date(Date.now() - 30 * 60_000).toISOString(),
     creator: { telegramId: 0, name: '@technosreda', avatarUrl: '' },
     participants: [],
     participantsCount: 0,
@@ -62,6 +64,7 @@ const initialEvents: AppEvent[] = [
     locationName: 'Кофейня «На краю земли», Грушевка',
     coordinates: [53.887, 27.518],
     dateTime: new Date(Date.now() + 5 * 86400000).toISOString(),
+    createdAt: new Date(Date.now() - 10 * 3600_000).toISOString(),
     creator: { telegramId: 0, name: '@nakrayuzemli34', avatarUrl: '' },
     participants: [
       { telegramId: 101, name: 'Катя', avatarUrl: '' },
@@ -82,14 +85,17 @@ const initialEvents: AppEvent[] = [
     locationName: 'Осмоловка / Киселёва',
     coordinates: [53.9115, 27.5612],
     dateTime: new Date(Date.now() + 2 * 86400000).toISOString(),
+    createdAt: new Date(Date.now() - 2 * 3600_000).toISOString(),
     creator: { telegramId: 501, name: 'Назар', avatarUrl: '' },
     host: { held: 4, active: true, excellent: 11, followers: 7 },
     smartReason: '☕ Твоё любимое: кофе и разговоры',
     participants: [
       { telegramId: 501, name: 'Назар', avatarUrl: '' },
-      { telegramId: 502, name: 'Маша', avatarUrl: '' }
+      { telegramId: 502, name: 'Маша', avatarUrl: '' },
+      { telegramId: 503, name: 'Олег', avatarUrl: '' },
+      { telegramId: 504, name: 'Лена', avatarUrl: '' }
     ],
-    participantsCount: 2,
+    participantsCount: 4,
     maxParticipants: 6,
     isJoined: false,
     likesCount: 3,
@@ -240,8 +246,9 @@ export function ThreadsEventPreview() {
       {/* В режиме «Тёплая газета» — полный экран 690px без меню и таббара */}
       <div
         style={{ width, maxWidth: '100%', height: newspaperMode ? 690 : 565 }}
-        className="mx-auto border border-zine-border overflow-hidden"
+        className="relative mx-auto border border-zine-border overflow-hidden"
       >
+        <HolidayMoodOverlay />
         {newspaperMode ? (
           <WarmNewspaperScreen
             forYouItems={[

@@ -9,6 +9,7 @@ import { DonateSheet } from './DonateSheet';
 import { attendanceBadge, attendedLabel, EXPERIENCE_TEXTS } from '../../texts/meetupExperience';
 import { MEETUP_TEXTS } from '../../texts/meetups';
 import { telegramService } from '../../services/telegram';
+import { HolidayMoodToggle } from './HolidayMoodOverlay';
 import { api } from '../../services/api';
 import { isOwnPhoto, thumb, NO_PHOTO } from '../../utils/thumb';
 import { useBackButton } from '../../hooks/useTelegram';
@@ -307,6 +308,12 @@ export const AppSideDrawer: React.FC<{
                   </span>
                   <ChevronRight size={17} className="shrink-0 text-zine-terracotta" aria-hidden />
                 </button>
+              </section>
+
+              {/* Блок 4: Настроение */}
+              <section className="pt-3 border-t border-zine-border space-y-1.5">
+                <h2 className="px-2 pb-0.5 text-xs font-bold uppercase tracking-wider text-zine-inkMuted">Оформление</h2>
+                <HolidayMoodToggle />
               </section>
             </div>
           </motion.aside>

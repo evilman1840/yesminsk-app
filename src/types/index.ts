@@ -327,6 +327,7 @@ export interface AppEvent {
   locationName: string;
   coordinates: [number, number]; // [lat, lng]
   dateTime: string;
+  createdAt?: string;
   chatExpiresAt?: string;
   creator: {
     telegramId: number;
