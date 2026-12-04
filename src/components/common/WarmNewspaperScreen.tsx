@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, EyeOff, Heart, SlidersHorizontal } from 'lucide-react';
+import { ChevronLeft, ChevronRight, EyeOff, Heart, Plus, SlidersHorizontal } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppEvent, eventCategoryOf, ForYouItem, MeetupCreateRequest } from '../../types';
 import type { Questionnaire } from '../../profile/questionnaire';
@@ -1161,22 +1161,44 @@ export const WarmNewspaperScreen: React.FC<{
         )}
       </div>
 
-      {/* Плавающая кнопка перехода к привычной ленте карточек и нижнему меню */}
+      {/* Плавающая нижняя панель: главная кнопка «Собрать сходку» + переход в ленту по одной */}
       <div
-        className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center px-4"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex items-center justify-center gap-2 px-3"
         style={{
           paddingBottom: 'max(12px, var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom)))'
         }}
       >
+        {onCreateFromDraft && (
+          <button
+            type="button"
+            data-analytics="newspaper_create_meetup"
+            onClick={() => {
+              telegramService.haptic('medium');
+              onCreateFromDraft({});
+            }}
+            className="pointer-events-auto min-h-[44px] px-4 rounded-full bg-zine-terracotta text-white shadow-zine-float text-sm2 font-bold flex items-center gap-1.5 whitespace-nowrap active:scale-[0.98] transition-transform cursor-pointer"
+          >
+            <Plus size={17} strokeWidth={2.5} aria-hidden />
+            <span>Собрать сходку</span>
+          </button>
+        )}
         <button
           type="button"
           onClick={() => {
             telegramService.haptic('selection');
             onBrowseAll();
           }}
-          className="pointer-events-auto min-h-[44px] px-5 rounded-full bg-zine-ink text-zine-paper border border-zine-border shadow-zine-float text-sm2 font-bold flex items-center gap-2 active:scale-[0.98] transition-transform cursor-pointer"
+          className={`pointer-events-auto min-h-[44px] rounded-full shadow-zine-float text-sm2 font-bold flex items-center gap-1.5 whitespace-nowrap active:scale-[0.98] transition-transform cursor-pointer ${
+            onCreateFromDraft
+              ? 'px-3.5 bg-zine-cardElevated text-zine-ink border border-zine-border'
+              : 'px-5 bg-zine-ink text-zine-paper border border-zine-border'
+          }`}
         >
-          <span>🗓 Лента по одной{upcomingEvents.length > 0 ? ` · ${upcomingEvents.length}` : ''}</span>
+          <span>
+            {onCreateFromDraft
+              ? `🗓 Лента${upcomingEvents.length > 0 ? ` · ${upcomingEvents.length}` : ''}`
+              : `🗓 Лента по одной${upcomingEvents.length > 0 ? ` · ${upcomingEvents.length}` : ''}`}
+          </span>
         </button>
       </div>
 
