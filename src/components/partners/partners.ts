@@ -1,17 +1,20 @@
-// Друзья ГУЛЯЙ!: заведения, которые дают скидку своим.
-// Пока партнёр один, данные живут здесь. Когда их станет больше, переедут на сервер.
+// Друзья ГУЛЯЙ!: заведения и места, которые дают скидку своим.
+// Пока партнёров немного, данные живут здесь. Когда их станет больше, переедут на сервер.
 
 export interface PartnerHours {
-  days: string;   // «Пн–Пт»
-  open: string;   // «07:30»
-  close: string;  // «20:30»
+  days: string;       // «Пн–Пт»
+  open: string;       // «07:30»
+  close: string;      // «20:30»
+  dayIndexes: number[]; // дни недели по Date.getDay (0 = вс .. 6 = сб)
 }
 
 export interface Partner {
   id: string;
   name: string;
-  kind: string;            // «Кофейня»
-  shortLabel: string;      // короткая подпись на маленькой метке: «КОФЕ»
+  kind: string;            // «Кофейня», «Парк активного отдыха»
+  plaqueTop?: string;      // верхняя строка на деревянной табличке (по умолчанию kind)
+  plaqueBottom?: string;   // нижняя строка на деревянной табличке (по умолчанию name)
+  shortLabel: string;      // короткая подпись на маленькой метке: «КОФЕ», «ПАРК»
   tagline: string;         // подпись рукописным шрифтом
   coordinates: [number, number]; // [lat, lng]
   address: string;
@@ -21,20 +24,28 @@ export interface Partner {
   threads?: string;
   logo: string;
   cup: string;             // 3D-картинка для метки на карте
+  effect?: 'steam' | 'sparks'; // анимация над меткой: пар для кофе, искры для активного отдыха
+  discountSide?: 'left' | 'right'; // с какой стороны крепить бирку скидки, чтобы не закрывать детали
+  highlights?: string[];   // короткий список, чем заняться (если есть)
   discount: { value: string; what: string; note: string };
   // По дням недели, 0 = воскресенье (как в Date.getDay)
   week: { open: string; close: string }[];
   hoursShort: PartnerHours[];
 }
 
-const WEEKDAY = { open: '07:30', close: '20:30' };
-const WEEKEND = { open: '08:30', close: '21:00' };
+const BALKON_WDAY = { open: '07:30', close: '20:30' };
+const BALKON_WEND = { open: '08:30', close: '21:00' };
+
+const PARK_WDAY = { open: '10:00', close: '21:00' };
+const PARK_WEND = { open: '10:00', close: '22:00' };
 
 export const PARTNERS: Partner[] = [
   {
     id: 'balkon',
     name: 'Балкон',
     kind: 'Кофейня',
+    plaqueTop: 'кофейня',
+    plaqueBottom: 'Балкон',
     shortLabel: 'КОФЕ',
     tagline: 'кофе • рассветы',
     coordinates: [53.907488, 27.438223],
@@ -45,11 +56,43 @@ export const PARTNERS: Partner[] = [
     threads: 'https://www.threads.com/@coffee_balkon.kamenka',
     logo: '/partners/balkon-logo.png',
     cup: '/partners/balkon-cup.png',
+    effect: 'steam',
     discount: { value: '−10%', what: 'на кофе', note: 'Покажи купон на кассе до оплаты' },
-    week: [WEEKEND, WEEKDAY, WEEKDAY, WEEKDAY, WEEKDAY, WEEKDAY, WEEKEND],
+    week: [BALKON_WEND, BALKON_WDAY, BALKON_WDAY, BALKON_WDAY, BALKON_WDAY, BALKON_WDAY, BALKON_WEND],
     hoursShort: [
-      { days: 'Пн–Пт', ...WEEKDAY },
-      { days: 'Сб–Вс', ...WEEKEND },
+      { days: 'Пн–Пт', ...BALKON_WDAY, dayIndexes: [1, 2, 3, 4, 5] },
+      { days: 'Сб–Вс', ...BALKON_WEND, dayIndexes: [0, 6] },
+    ],
+  },
+  {
+    id: 'park067',
+    name: 'Парк 0,67',
+    kind: 'Парк активного отдыха',
+    plaqueTop: 'парк',
+    plaqueBottom: '0,67',
+    shortLabel: 'ПАРК',
+    tagline: 'отдыхай активно!',
+    coordinates: [53.789416, 27.505395],
+    address: 'Сеницкий сельсовет',
+    addressHint: '4 км от МКАД, Слуцкое направление',
+    mapUrl: 'https://yandex.by/maps/-/CXDUy21l',
+    instagram: 'https://www.instagram.com/park067/',
+    threads: 'https://www.threads.com/@park067',
+    logo: '/partners/park067-logo.png',
+    cup: '/partners/park067-icon.png',
+    effect: 'sparks',
+    discountSide: 'right',
+    highlights: [
+      '💥 Командные игры (пейнтбол, лазертаг и др.)',
+      '🗝 Спортивные квесты',
+      '⛱ Беседки и питание',
+      '✨ Верёвочный городок, троллей, скалодром, квадроцикл',
+    ],
+    discount: { value: '−10%', what: 'на все услуги', note: 'Покажи купон на кассе до оплаты' },
+    week: [PARK_WEND, PARK_WDAY, PARK_WDAY, PARK_WDAY, PARK_WDAY, PARK_WEND, PARK_WEND],
+    hoursShort: [
+      { days: 'Пн–Чт', ...PARK_WDAY, dayIndexes: [1, 2, 3, 4] },
+      { days: 'Пт–Вс', ...PARK_WEND, dayIndexes: [5, 6, 0] },
     ],
   },
 ];

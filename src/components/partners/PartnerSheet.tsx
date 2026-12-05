@@ -17,7 +17,8 @@ export const PartnerSheet: React.FC<{ partner: Partner; onClose: () => void }> =
   const [couponOpen, setCouponOpen] = useState(false);
   const state = partnerOpenState(partner);
   const today = minskNow().day;
-  const todayIsWeekend = today === 0 || today === 6;
+  const plaqueTop = partner.plaqueTop ?? partner.kind.toLowerCase();
+  const plaqueBottom = partner.plaqueBottom ?? partner.name;
 
   return (
     <>
@@ -79,6 +80,15 @@ export const PartnerSheet: React.FC<{ partner: Partner; onClose: () => void }> =
           </button>
         </div>
 
+        {/* Чем заняться (если у партнёра есть список активностей) */}
+        {partner.highlights && partner.highlights.length > 0 && (
+          <div className="mt-3 rounded-zine-sm bg-zine-card p-3.5 space-y-1.5">
+            {partner.highlights.map((item) => (
+              <p key={item} className="text-sm2 text-zine-ink leading-snug">{item}</p>
+            ))}
+          </div>
+        )}
+
         {/* Часы: свёрнуты в одну строку */}
         <button
           onClick={() => {
@@ -96,7 +106,7 @@ export const PartnerSheet: React.FC<{ partner: Partner; onClose: () => void }> =
           <div className="overflow-hidden">
             <div className="ml-8 mb-2 space-y-1">
               {partner.hoursShort.map((h) => {
-                const isToday = h.days.startsWith('Сб') === todayIsWeekend;
+                const isToday = h.dayIndexes.includes(today);
                 return (
                   <div key={h.days} className={`flex justify-between text-sm2 ${isToday ? 'font-bold text-zine-ink' : 'text-zine-inkMuted'}`}>
                     <span>{h.days}</span>
@@ -122,13 +132,13 @@ export const PartnerSheet: React.FC<{ partner: Partner; onClose: () => void }> =
         </button>
       </BottomSheet>
 
-      {couponOpen && <PartnerCoupon partner={partner} onClose={() => setCouponOpen(false)} />}
+      {couponOpen && <PartnerCoupon partner={partner} plaqueTop={plaqueTop} plaqueBottom={plaqueBottom} onClose={() => setCouponOpen(false)} />}
     </>
   );
 };
 
-/** Купон на весь экран: живые часы и пар, чтобы бариста видел, что это не скриншот */
-const PartnerCoupon: React.FC<{ partner: Partner; onClose: () => void }> = ({ partner, onClose }) => {
+/** Купон на весь экран: живые часы и анимация, чтобы на кассе видели, что это не скриншот */
+const PartnerCoupon: React.FC<{ partner: Partner; plaqueTop: string; plaqueBottom: string; onClose: () => void }> = ({ partner, plaqueTop, plaqueBottom, onClose }) => {
   const [now, setNow] = useState(() => new Date());
   useBackButton(onClose);
   useEffect(() => {
@@ -155,22 +165,30 @@ const PartnerCoupon: React.FC<{ partner: Partner; onClose: () => void }> = ({ pa
 
       <div className="flex-1 w-full max-w-[380px] flex flex-col items-center justify-center text-center">
         <div className="gulyai-partner-pin relative w-40 h-40">
-          <svg className="gp-steam absolute left-[26%] -top-[14%] w-[30%] h-[50%] overflow-visible" viewBox="0 0 40 50" style={{ filter: 'drop-shadow(0 0 1.5px rgba(110,70,40,.45))' }}>
-            {[10, 21, 32].map((x) => (
-              <path key={x} d={`M${x} 48 C ${x - 8} 38, ${x + 6} 32, ${x - 1} 22 S ${x + 2} 6, ${x - 2} 0`} fill="none" stroke="rgba(255,255,255,.95)" strokeWidth="4" strokeLinecap="round" />
-            ))}
-          </svg>
+          {partner.effect === 'sparks' ? (
+            <svg className="gp-sparks absolute left-[18%] -top-[8%] w-[34%] h-[34%] overflow-visible" viewBox="0 0 44 44" style={{ filter: 'drop-shadow(0 0 2px rgba(217,92,60,.6))' }}>
+              <path d="M12 18 L14 12 L16 18 L22 20 L16 22 L14 28 L12 22 L6 20 Z" fill="#FFD166" />
+              <path d="M30 14 L31.5 9 L33 14 L38 15.5 L33 17 L31.5 22 L30 17 L25 15.5 Z" fill="#FFFDF9" />
+              <path d="M22 30 L23 26 L24 30 L28 31 L24 32 L23 36 L22 32 L18 31 Z" fill="#F29F3D" />
+            </svg>
+          ) : (
+            <svg className="gp-steam absolute left-[26%] -top-[14%] w-[30%] h-[50%] overflow-visible" viewBox="0 0 40 50" style={{ filter: 'drop-shadow(0 0 1.5px rgba(110,70,40,.45))' }}>
+              {[10, 21, 32].map((x) => (
+                <path key={x} d={`M${x} 48 C ${x - 8} 38, ${x + 6} 32, ${x - 1} 22 S ${x + 2} 6, ${x - 2} 0`} fill="none" stroke="rgba(255,255,255,.95)" strokeWidth="4" strokeLinecap="round" />
+              ))}
+            </svg>
+          )}
           <img src={partner.cup} alt="" className="relative w-full h-full" />
           <div
             className="pointer-events-none absolute left-[64.5%] top-[19%] w-[35%] -translate-x-1/2 -translate-y-1/2 rotate-[13deg] text-center leading-none text-[#4A2E1C]"
             style={{ textShadow: '0 1px 0 rgba(255,240,215,.55)' }}
           >
-            <div className="font-hand font-bold text-[14px] leading-[0.92] whitespace-nowrap">{partner.kind.toLowerCase()}</div>
-            <div className="font-serif font-extrabold text-[15px] leading-[1.05] whitespace-nowrap">{partner.name}</div>
+            <div className="font-hand font-bold text-[14px] leading-[0.92] whitespace-nowrap">{plaqueTop}</div>
+            <div className="font-serif font-extrabold text-[15px] leading-[1.05] whitespace-nowrap">{plaqueBottom}</div>
           </div>
         </div>
 
-        <p className="mt-4 text-cap font-bold uppercase tracking-wide text-zine-inkMuted">{partner.kind} {partner.name}</p>
+        <p className="mt-4 text-cap font-bold uppercase tracking-wide text-zine-inkMuted">{partner.kind === 'Кофейня' ? `${partner.kind} ${partner.name}` : partner.name}</p>
         <p className="font-serif font-bold text-[64px] leading-none text-zine-terracotta mt-1">{partner.discount.value}</p>
         <p className="text-lead font-bold text-zine-ink mt-1">{partner.discount.what}</p>
 

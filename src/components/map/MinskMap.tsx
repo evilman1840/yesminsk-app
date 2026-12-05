@@ -368,15 +368,17 @@ const MinskMapContent: React.FC<{
     );
   }, [ymaps]);
 
-  // 3в. Партнёр (скидка для своих): 3D-чашка с паром. Приближено: крупная, с табличкой
-  const partnerLayoutBig = useMemo(
-    () => (ymaps ? (ymaps as any).templateLayoutFactory.createClass(partnerPinMarkup(PARTNER_BIG, true)) : null),
-    [ymaps]
-  );
-  const partnerLayoutSmall = useMemo(
-    () => (ymaps ? (ymaps as any).templateLayoutFactory.createClass(partnerPinMarkup(PARTNER_SMALL, false)) : null),
-    [ymaps]
-  );
+  // 3в. Партнёры (скидка для своих): 3D-иконка с паром или искрами. Приближено: крупная, с табличкой
+  const partnerLayouts = useMemo(() => {
+    if (!ymaps) return null;
+    const f = (ymaps as any).templateLayoutFactory;
+    return {
+      steamLeftBig: f.createClass(partnerPinMarkup(PARTNER_BIG, true, 'steam', 'left')),
+      steamLeftSmall: f.createClass(partnerPinMarkup(PARTNER_SMALL, false, 'steam', 'left')),
+      sparksRightBig: f.createClass(partnerPinMarkup(PARTNER_BIG, true, 'sparks', 'right')),
+      sparksRightSmall: f.createClass(partnerPinMarkup(PARTNER_SMALL, false, 'sparks', 'right')),
+    };
+  }, [ymaps]);
 
   // 4. Макет кластера людей (несколько человек рядом)
   const clusterLayout = useMemo(() => {
@@ -650,40 +652,45 @@ const MinskMapContent: React.FC<{
     [eventLayout, eventCompactLayout, eventsWithSeparatedCoords, isZoomedIn]
   );
 
-  // Партнёры — вне группировки и поверх всего: чашку видно на любом масштабе
+  // Партнёры — вне группировки и поверх всего: метку видно на любом масштабе
   const partnerMarks = useMemo(() => {
-    if (picking || !partnerLayoutBig || !partnerLayoutSmall) return null;
+    if (picking || !partnerLayouts) return null;
     const s = isZoomedIn ? PARTNER_BIG : PARTNER_SMALL;
-    return PARTNERS.map((partner) => (
-      <Placemark
-        key={`partner-${partner.id}-${isZoomedIn ? 'big' : 'small'}`}
-        geometry={partner.coordinates}
-        properties={{
-          partnerId: partner.id,
-          cup: partner.cup,
-          name: partner.name,
-          kind: partner.kind.toLowerCase(),
-          shortLabel: partner.shortLabel,
-          discount: partner.discount.value
-        }}
-        options={{
-          iconLayout: isZoomedIn ? partnerLayoutBig : partnerLayoutSmall,
-          iconOffset: [-Math.round(s / 2), -Math.round(s * 0.93)],
-          iconShape: { type: 'Rectangle', coordinates: [[Math.round(s * 0.08), 0], [Math.round(s * 0.92), Math.round(s * 0.95)]] } as any,
-          interactivityModel: 'default#geoObject',
-          cursor: 'pointer',
-          zIndex: 1300,
-          hasBalloon: false
-        } as any}
-        onClick={() => {
-          telegramService.haptic('medium');
-          onSelectPartner(partner);
-          panTo(partner.coordinates);
-        }}
-      />
-    ));
+    return PARTNERS.map((partner) => {
+      const key = partner.effect === 'sparks' ? 'sparksRight' : 'steamLeft';
+      const layout = isZoomedIn ? partnerLayouts[`${key}Big`] : partnerLayouts[`${key}Small`];
+      return (
+        <Placemark
+          key={`partner-${partner.id}-${isZoomedIn ? 'big' : 'small'}`}
+          geometry={partner.coordinates}
+          properties={{
+            partnerId: partner.id,
+            cup: partner.cup,
+            name: partner.name,
+            plaqueTop: partner.plaqueTop ?? partner.kind.toLowerCase(),
+            plaqueBottom: partner.plaqueBottom ?? partner.name,
+            shortLabel: partner.shortLabel,
+            discount: partner.discount.value
+          }}
+          options={{
+            iconLayout: layout,
+            iconOffset: [-Math.round(s / 2), -Math.round(s * 0.93)],
+            iconShape: { type: 'Rectangle', coordinates: [[Math.round(s * 0.08), 0], [Math.round(s * 0.92), Math.round(s * 0.95)]] } as any,
+            interactivityModel: 'default#geoObject',
+            cursor: 'pointer',
+            zIndex: 1300,
+            hasBalloon: false
+          } as any}
+          onClick={() => {
+            telegramService.haptic('medium');
+            onSelectPartner(partner);
+            panTo(partner.coordinates);
+          }}
+        />
+      );
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [partnerLayoutBig, partnerLayoutSmall, isZoomedIn, picking]);
+  }, [partnerLayouts, isZoomedIn, picking]);
 
   const clusterOptions = useMemo(
     () =>
