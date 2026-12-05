@@ -11,8 +11,14 @@ import { currentLiveStatus, useLiveStatus, useLiveStatusExpiry } from '../common
 import { shortOffer, upperFirst } from '../../texts/liveStatus';
 import { STATUS_NOTE_REACH, STATUS_NOTE_WIDTH, visibleStatusPins, type StatusSide } from './visibleStatusPins';
 import { track } from '../../analytics/runtime';
+import { PARTNERS, type Partner } from '../partners/partners';
+import { PARTNER_PIN_CSS, partnerPinMarkup } from '../partners/partnerPin';
+import { PartnerSheet } from '../partners/PartnerSheet';
 
 const NO_FEATURED_PINS: ReadonlyMap<string, StatusSide> = new globalThis.Map();
+// Размер чашки партнёра: карта приближена / весь город
+const PARTNER_BIG = 112;
+const PARTNER_SMALL = 72;
 const mapUserId = (user: UserProfile) => String(user.id || user.telegramId || (user as any)._id || '');
 
 export interface MinskMapProps {
@@ -187,11 +193,13 @@ const MinskMapContent: React.FC<{
   onClusterItems?: (items: ClusterItem[]) => void;
   places: PlaceItem[];
   onSelectPlace?: (place: PlaceItem) => void;
+  onSelectPartner: (partner: Partner) => void;
 }> = ({
   users,
   events,
   places,
   onSelectPlace,
+  onSelectPartner,
   isZoomedIn,
   onClusterItems,
   currentUser,
@@ -359,6 +367,16 @@ const MinskMapContent: React.FC<{
       </div>`
     );
   }, [ymaps]);
+
+  // 3в. Партнёр (скидка для своих): 3D-чашка с паром. Приближено: крупная, с табличкой
+  const partnerLayoutBig = useMemo(
+    () => (ymaps ? (ymaps as any).templateLayoutFactory.createClass(partnerPinMarkup(PARTNER_BIG, true)) : null),
+    [ymaps]
+  );
+  const partnerLayoutSmall = useMemo(
+    () => (ymaps ? (ymaps as any).templateLayoutFactory.createClass(partnerPinMarkup(PARTNER_SMALL, false)) : null),
+    [ymaps]
+  );
 
   // 4. Макет кластера людей (несколько человек рядом)
   const clusterLayout = useMemo(() => {
@@ -632,6 +650,41 @@ const MinskMapContent: React.FC<{
     [eventLayout, eventCompactLayout, eventsWithSeparatedCoords, isZoomedIn]
   );
 
+  // Партнёры — вне группировки и поверх всего: чашку видно на любом масштабе
+  const partnerMarks = useMemo(() => {
+    if (picking || !partnerLayoutBig || !partnerLayoutSmall) return null;
+    const s = isZoomedIn ? PARTNER_BIG : PARTNER_SMALL;
+    return PARTNERS.map((partner) => (
+      <Placemark
+        key={`partner-${partner.id}-${isZoomedIn ? 'big' : 'small'}`}
+        geometry={partner.coordinates}
+        properties={{
+          partnerId: partner.id,
+          cup: partner.cup,
+          name: partner.name,
+          kind: partner.kind.toLowerCase(),
+          shortLabel: partner.shortLabel,
+          discount: partner.discount.value
+        }}
+        options={{
+          iconLayout: isZoomedIn ? partnerLayoutBig : partnerLayoutSmall,
+          iconOffset: [-Math.round(s / 2), -Math.round(s * 0.93)],
+          iconShape: { type: 'Rectangle', coordinates: [[Math.round(s * 0.08), 0], [Math.round(s * 0.92), Math.round(s * 0.95)]] } as any,
+          interactivityModel: 'default#geoObject',
+          cursor: 'pointer',
+          zIndex: 1300,
+          hasBalloon: false
+        } as any}
+        onClick={() => {
+          telegramService.haptic('medium');
+          onSelectPartner(partner);
+          panTo(partner.coordinates);
+        }}
+      />
+    ));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partnerLayoutBig, partnerLayoutSmall, isZoomedIn, picking]);
+
   const clusterOptions = useMemo(
     () =>
       ({
@@ -736,6 +789,7 @@ const MinskMapContent: React.FC<{
         {eventMarks}
       </Clusterer>
       {featuredMarks}
+      {partnerMarks}
     </>
   );
 };
@@ -770,6 +824,7 @@ export const MinskMap: React.FC<MinskMapProps> = ({
   // Список «Здесь несколько» для меток в одной точке
   const [clusterItems, setClusterItems] = useState<ClusterItem[] | null>(null);
   const [isGpsLoading, setIsGpsLoading] = useState(false);
+  const [selectedPartner, setSelectedPartner] = useState<Partner | null>(null);
   const handleUpdate = onUpdateLocation || onUpdateUserCoordinates;
 
   // Восстановление сохраненных координат из localStorage
@@ -888,6 +943,7 @@ export const MinskMap: React.FC<MinskMapProps> = ({
         /* Промо Яндекса: «Как добраться» (suppressMapOpenBlock в 2.1.79 его уже не прячет) и «Создать свою карту» / «API».
            Логотип и «Условия» не трогаем — их требуют правила API */
         [class*="gotoymaps"], [class*="gototech"] { display: none !important; }
+        ${PARTNER_PIN_CSS}
       `}</style>
 
       <Map
@@ -923,8 +979,11 @@ export const MinskMap: React.FC<MinskMapProps> = ({
           onSelectPlace={onSelectPlace}
           isZoomedIn={isZoomedIn}
           onClusterItems={setClusterItems}
+          onSelectPartner={setSelectedPartner}
         />
       </Map>
+
+      {selectedPartner && <PartnerSheet partner={selectedPartner} onClose={() => setSelectedPartner(null)} />}
 
       {clusterItems && (
         <BottomSheet title={`Здесь ${clusterItems.length}`} onClose={() => setClusterItems(null)}>
