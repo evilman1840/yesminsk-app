@@ -1,0 +1,58 @@
+.meetup-postcard {
+  container: meetup-postcard / size;
+  align-items: safe center;
+}
+
+.meetup-postcard__paper {
+  background:
+    radial-gradient(ellipse at bottom right, rgb(var(--c-mustard) / 0.13), transparent 62%),
+    linear-gradient(145deg, rgb(var(--c-terracotta) / 0.09), transparent 68%),
+    rgb(var(--c-card));
+}
+
+.meetup-postcard__bubble {
+  background: color-mix(in srgb, rgb(var(--c-mustard)) 34%, rgb(var(--c-paper)));
+  color: rgb(var(--c-ink));
+  border: 1px solid color-mix(in srgb, rgb(var(--c-mustard)) 54%, rgb(var(--c-border)));
+}
+
+html.dark .meetup-postcard__bubble {
+  background: color-mix(in srgb, rgb(var(--c-mustard)) 42%, rgb(var(--c-ink)));
+  color: rgb(var(--c-paper));
+}
+
+.meetup-postcard__bubble::after {
+  content: '';
+  position: absolute;
+  right: -5px;
+  bottom: 11px;
+  width: 9px;
+  height: 9px;
+  background: inherit;
+  border-right: inherit;
+  border-top: inherit;
+  transform: skewX(20deg) rotate(35deg);
+}
+
+.meetup-postcard__more {
+  display: none;
+}
+
+@container meetup-postcard (max-height: 365px) {
+  .meetup-postcard__rows > :nth-child(3) {
+    display: none;
+  }
+  .meetup-postcard__more {
+    display: block;
+  }
+}
+
+@container meetup-postcard (max-height: 290px) {
+  .meetup-postcard__title {
+    -webkit-line-clamp: 1;
+  }
+  .meetup-postcard__art {
+    width: 76%;
+    justify-self: end;
+  }
+}

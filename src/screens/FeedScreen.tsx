@@ -25,7 +25,7 @@ import { WishReel, pickReelWishes, reelSlotAfter } from '../components/common/Wi
 import { WISH_TEXTS } from '../texts/wishes';
 import { PactReel, pactPlan, isPactSlot } from '../components/people/PactReel';
 import { peopleMeetupsAllowed, notePeopleMeetupHidden } from '../components/people/MeetupSlot';
-import { MeetupSuggestionRows } from '../components/common/MeetupSuggestionRows';
+import { MeetupPostcard } from '../components/people/MeetupPostcard';
 import { SharedPeopleAnswers } from '../components/people/SharedPeopleAnswers';
 import { GameReel, GameLaunch, gameReelAllowed, gameReelOrder } from '../components/people/GameReel';
 import { api } from '../services/api';
@@ -133,6 +133,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
     tab === 'all' && isPactSlot(pact, i) && i <= filteredUsers.length - 2 && (pactAgreedAt === null || i <= pactAgreedAt);
   const [meetupsOn] = useState(peopleMeetupsAllowed);
   const [hiddenMeetupGroups, setHiddenMeetupGroups] = useState<Set<number>>(new Set());
+  const [isMeetupInView, setIsMeetupInView] = useState(false);
   const [now] = useState(Date.now);
   const feedMeetups = personalMeetups.filter(({ event, personal }) => {
     const time = new Date(event.dateTime).getTime();
@@ -233,6 +234,24 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   const hasIntro = tab === 'all' && (Boolean(topSlot) || showGuidesBanner);
   const isEmpty = filteredUsers.length === 0 && !hasIntro;
   const loadingNearby = tab === 'all' && peopleLoading;
+  useEffect(() => {
+    const root = listRef.current;
+    const postcards = root?.querySelectorAll('[data-meetup-reel]');
+    if (tab !== 'all' || !root || !postcards?.length || typeof IntersectionObserver === 'undefined') {
+      setIsMeetupInView(false);
+      return;
+    }
+    const visible = new Set<Element>();
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (entry.intersectionRatio >= 0.6) visible.add(entry.target);
+        else visible.delete(entry.target);
+      });
+      setIsMeetupInView(visible.size > 0);
+    }, { root, threshold: 0.6 });
+    postcards.forEach(postcard => observer.observe(postcard));
+    return () => observer.disconnect();
+  }, [tab, selectedGoal, filteredUsers.length, personalMeetups, hiddenMeetupGroups, loadingNearby, pactAgreedAt]);
   const hasIntroRef = useRef(hasIntro);
   hasIntroRef.current = hasIntro;
   const hint =
@@ -292,7 +311,11 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
           <div className="mt-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0 flex-1">
               {tab === 'all' && wantNowSlot}
-              {activeGoal ? (
+              {tab === 'all' && isMeetupInView ? (
+                <h2 className="min-w-0 flex-1 text-center font-serif text-[clamp(15px,4.6vw,20px)] font-bold leading-[1.05] text-zine-ink">
+                  Найди <span className="text-zine-terracotta">ДРУЗЕЙ</span><br />на сходке
+                </h2>
+              ) : activeGoal ? (
                 <button
                   onClick={() => {
                     telegramService.haptic('selection');
@@ -452,31 +475,24 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
               <WishReel wish={reelWishes[slot] || null} proposeAt={proposeAt} stats={meetupStats} onWho={onOpenWishPeople} onOpen={() => onOpenWish!()} onOpenMine={() => onOpenWish!(true)} onChanged={onWishesChanged} promptTitle={WISH_TEXTS.reelPromptTitlePeople} />
             )}
             {meetup && (
-              <section className="h-full snap-start snap-always overflow-y-auto p-3">
-                <div className="min-h-full rounded-zine bg-zine-paper p-4 flex flex-col justify-center gap-3">
-                  <h3 className="font-serif text-title font-bold text-zine-ink">Сходки по твоим интересам</h3>
-                  {hiddenMeetupGroups.has(meetup.group) ? <p className="text-body text-zine-inkMuted">Листай дальше, чтобы вернуться к анкетам.</p> : (
-                    <>
-                      <MeetupSuggestionRows items={meetup.items} onOpen={({ event, wishId }) => {
-                        if (wishId) api.markWishMeetupOpened(wishId, event.id);
-                        onOpenEvent?.(event);
-                      }} />
-                      {meetup.wishId && onOpenWish && (
-                        <button type="button" onClick={() => onOpenWish(true, meetup.wishId)}
-                          className="min-h-[44px] rounded-zine-sm bg-zine-sage/15 px-3 text-sm2 font-bold text-zine-ink active:scale-[0.98] transition-transform">
-                          🔔 Оповещение по «Хочу»
-                        </button>
-                      )}
-                      <button type="button" onClick={() => {
-                        telegramService.haptic('light');
-                        notePeopleMeetupHidden();
-                        setHiddenMeetupGroups(previous => new Set([...previous, meetup.group]));
-                      }} className="min-h-[44px] self-start text-sm2 font-semibold text-zine-inkMuted">
-                        Скрыть подборку
-                      </button>
-                    </>
-                  )}
-                </div>
+              <section className="h-full snap-start snap-always" aria-label="Подборка сходок"
+                data-meetup-reel={hiddenMeetupGroups.has(meetup.group) ? undefined : ''}>
+                {hiddenMeetupGroups.has(meetup.group) ? (
+                  <p className="grid h-full place-items-center p-4 text-center text-body text-zine-inkMuted">Листай дальше, чтобы вернуться к анкетам.</p>
+                ) : (
+                  <MeetupPostcard items={meetup.items}
+                    onOpen={({ event, wishId }) => {
+                      if (wishId) api.markWishMeetupOpened(wishId, event.id);
+                      onOpenEvent?.(event);
+                    }}
+                    onHide={() => {
+                      telegramService.haptic('light');
+                      notePeopleMeetupHidden();
+                      setHiddenMeetupGroups(previous => new Set([...previous, meetup.group]));
+                    }}
+                    onNotify={meetup.wishId && onOpenWish ? () => onOpenWish(true, meetup.wishId) : undefined}
+                  />
+                )}
               </section>
             )}
             </React.Fragment>
