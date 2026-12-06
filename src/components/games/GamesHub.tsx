@@ -38,9 +38,16 @@ export const GamesHub: React.FC<{
         onClick={open(onDraw)}
         art={<div className="absolute inset-0 flex items-center justify-center bg-zine-mustard/10">{drawArt}</div>}
         badge={
-          <span className="h-6 px-2.5 rounded-full bg-zine-terracotta text-white text-cap font-semibold flex items-center">
-            {drawLobby?.unseenReady ? `🔔 ${drawLobby.unseenReady} готов` : DT.badgeNew}
-          </span>
+          drawLobby?.unseenReady ? (
+            <span className="h-6 px-2.5 rounded-full bg-zine-terracotta text-white text-cap font-semibold flex items-center">
+              🔔 {drawLobby.unseenReady} готов
+            </span>
+          ) : (
+            <span className="h-6 px-2.5 rounded-full bg-zine-cardElevated border border-zine-sage/40 text-cap font-semibold text-zine-sage flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-zine-sage" />
+              С живыми людьми из ГУЛЯЙ!
+            </span>
+          )
         }
         title={DT.title}
         hint={DT.cardHint}
