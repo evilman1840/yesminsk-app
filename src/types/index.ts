@@ -308,6 +308,8 @@ export interface ForYouItem {
   event: AppEvent;
   reason: string;
   seen: boolean;
+  personal?: boolean;
+  wishId?: string;
 }
 
 export interface AppEvent {

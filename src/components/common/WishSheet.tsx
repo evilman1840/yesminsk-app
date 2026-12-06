@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Loader2, Check } from 'lucide-react';
-import { EventTemplate, CUSTOM_TEMPLATE, PlaceItem, WishItem, WishSummaryItem, WishWindow } from '../../types';
+import { AppEvent, EventTemplate, CUSTOM_TEMPLATE, PlaceItem, WishItem, WishSummaryItem, WishWindow } from '../../types';
 import { api } from '../../services/api';
 import { telegramService } from '../../services/telegram';
 import { loadTemplates, cachedTemplates } from '../../utils/templatesStore';
@@ -9,6 +9,7 @@ import { WISH_TEXTS as T, wishLine, wishProgress } from '../../texts/wishes';
 import { SUGGEST_TEXTS as SG } from '../../texts/suggest';
 import { SuggestPlaceSheet } from './SuggestPlaceSheet';
 import { askBotAccess } from '../../services/botAccess';
+import { MeetupSuggestionRows } from './MeetupSuggestionRows';
 
 const WINDOWS: WishWindow[] = ['today', 'tomorrow', 'weekend', 'week'];
 // Счётчики этих желаний не показываем на карточках мест
@@ -31,11 +32,13 @@ export const WishSheet: React.FC<{
   onChanged?: () => void;
   onCreated?: (sameCount: number, groupSize: number) => void; // отметили — шторку закрывает родитель и показывает, что дальше
   onOpenPeople?: (item: WishSummaryItem) => void; // «76 человек хотят…» — кто это
+  onOpenMeetup?: (event: AppEvent) => void;
   presetKind?: string | null; // вид желания уже выбран: чип в ленте, пустой фильтр
   presetWindow?: WishWindow | null;
   quick?: boolean;
   focusMine?: boolean; // открыть сразу на «Моих желаниях» (упёрлись в лимит)
-}> = ({ places = [], presetPlace, onClose, onChanged, onCreated, onOpenPeople, presetKind = null, presetWindow = null, quick: quickStart = false, focusMine = false }) => {
+  focusWishId?: string;
+}> = ({ places = [], presetPlace, onClose, onChanged, onCreated, onOpenPeople, onOpenMeetup, presetKind = null, presetWindow = null, quick: quickStart = false, focusMine = false, focusWishId }) => {
   const [templates, setTemplates] = useState<EventTemplate[] | null>(cachedTemplates());
   const [mine, setMine] = useState<WishItem[]>([]);
   const [summary, setSummary] = useState<WishSummaryItem[]>([]);
@@ -51,6 +54,7 @@ export const WishSheet: React.FC<{
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ sameCount: number } | null>(null);
+  const [selectedWish, setSelectedWish] = useState<string | null>(focusWishId || null);
   const [error, setError] = useState<string | null>(null);
   const [hintField, setHintField] = useState<'what' | 'sub' | 'custom' | 'when' | null>(null);
   const [isSuggestOpen, setIsSuggestOpen] = useState(false);
@@ -96,7 +100,8 @@ export const WishSheet: React.FC<{
     try {
       const res = await api.createWish(data);
       telegramService.haptic('success');
-      if (onCreated) {
+      const showMatches = onOpenMeetup && res.wish.kind !== CUSTOM_TEMPLATE && !DELICATE_KINDS.includes(res.wish.kind);
+      if (onCreated && !showMatches) {
         onChanged?.();
         onCreated(res.sameCount, res.wish?.groupSize || 0);
         return;
@@ -106,7 +111,12 @@ export const WishSheet: React.FC<{
       setSport(null);
       setCustomText('');
       setTimeWindow(null);
+      if (showMatches) {
+        setQuick(false);
+        setSelectedWish(res.wish.id);
+      }
       await refresh();
+      if (showMatches) requestAnimationFrame(() => mineRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
       onChanged?.();
     } catch (err: any) {
       telegramService.haptic('error');
@@ -144,6 +154,7 @@ export const WishSheet: React.FC<{
     if (atLimit) setQuick(false);
   }, [atLimit]);
   const mineRef = useRef<HTMLElement>(null);
+  const focusedWishRef = useRef<HTMLDivElement>(null);
   const scrollToMine = () => {
     telegramService.haptic('selection');
     mineRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -152,7 +163,7 @@ export const WishSheet: React.FC<{
   useEffect(() => {
     if (isMineFocused || !mine.length) return;
     setIsMineFocused(true);
-    const id = requestAnimationFrame(() => mineRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    const id = requestAnimationFrame(() => (focusedWishRef.current || mineRef.current)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     return () => cancelAnimationFrame(id);
   }, [mine.length, isMineFocused]);
   // Быстрый режим: всё выбрано — сразу сохраняем, без кнопки внизу (свой текст — по кнопке, его ещё печатают)
@@ -452,7 +463,8 @@ export const WishSheet: React.FC<{
               <h4 className="mb-2 text-sm2 font-bold text-zine-ink">{T.mineTitle}</h4>
               <div className="space-y-2">
                 {mine.map((w) => (
-                  <div key={w.id} className="p-3 rounded-zine-sm border border-zine-border flex items-center gap-3">
+                  <div key={w.id} ref={w.id === focusWishId ? focusedWishRef : undefined} className="p-3 rounded-zine-sm border border-zine-border">
+                    <div className="flex items-center gap-3">
                     <span className="min-w-0 flex-1">
                       <span className="block text-body font-semibold text-zine-ink">
                         {wishLine(w)}
@@ -471,6 +483,17 @@ export const WishSheet: React.FC<{
                     <button type="button" aria-label={T.cancel} onClick={() => cancel(w)} className="w-10 h-10 shrink-0 rounded-full bg-zine-card text-zine-inkMuted flex items-center justify-center cursor-pointer">
                       <X size={18} />
                     </button>
+                    </div>
+                    {onOpenMeetup && w.kind !== CUSTOM_TEMPLATE && !DELICATE_KINDS.includes(w.kind) && (
+                      <div className="mt-2">
+                        <button type="button" aria-expanded={selectedWish === w.id}
+                          onClick={() => setSelectedWish(selectedWish === w.id ? null : w.id)}
+                          className="min-h-[44px] text-sm2 font-bold text-zine-terracotta">
+                          {selectedWish === w.id ? 'Свернуть сходки' : 'Посмотреть подходящие сходки'}
+                        </button>
+                        {selectedWish === w.id && <WishMeetupMatches wishId={w.id} onOpen={onOpenMeetup} />}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -483,6 +506,59 @@ export const WishSheet: React.FC<{
     </BottomSheet>
   );
 };
+
+function WishMeetupMatches({ wishId, onOpen }: { wishId: string; onOpen: (event: AppEvent) => void }) {
+  const [result, setResult] = useState<Awaited<ReturnType<typeof api.getWishMeetups>> | null>(null);
+  const [error, setError] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const load = async () => {
+    setError(false);
+    try { setResult(await api.getWishMeetups(wishId)); }
+    catch { setError(true); }
+  };
+  useEffect(() => { void load(); }, [wishId]);
+
+  const toggle = async () => {
+    if (!result || busy) return;
+    setBusy(true);
+    try {
+      if (!result.watching && !await askBotAccess(true)) {
+        telegramService.alert('Разреши боту писать в Telegram, чтобы получать такие приглашения.');
+        return;
+      }
+      const watch = await api.setWishMeetupWatch(wishId, !result.watching);
+      setResult({ ...result, ...watch });
+      telegramService.haptic('success');
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (error) return <button type="button" onClick={() => void load()} className="min-h-[44px] text-sm2 font-bold text-zine-terracotta">Не получилось загрузить. Попробовать ещё раз</button>;
+  if (!result) return <div role="status" aria-label="Ищем сходки" className="h-20 rounded-zine-sm bg-zine-card animate-pulse" />;
+  return (
+    <div className="space-y-2 pb-1">
+      {result.items.length ? (
+        <MeetupSuggestionRows items={result.items.map(event => ({ event }))} onOpen={({ event }) => {
+          api.markWishMeetupOpened(wishId, event.id);
+          onOpen(event);
+        }} />
+      ) : <p className="text-sm2 text-zine-inkMuted">На это время подходящих сходок пока нет.</p>}
+      {result.attempted ? <p className="py-2 text-sm2 text-zine-inkMuted">{result.sent
+        ? 'Бот уже прислал новую сходку по этому желанию.'
+        : 'Оповещение завершилось. Актуальные сходки появятся здесь.'}</p> : (
+        <>
+          <button type="button" disabled={busy} aria-pressed={result.watching} onClick={() => void toggle()}
+            className="w-full min-h-[44px] rounded-zine-sm bg-zine-sage/15 px-3 text-sm2 font-bold text-zine-ink active:scale-[0.98] transition-transform disabled:opacity-50">
+            {result.watching ? '🔔 Оповещение включено · выключить' : result.items.length ? '🔔 Написать, если появится ещё' : '🔔 Написать, когда появится сходка'}
+          </button>
+          {result.watching && <p className="text-sm2 text-zine-inkMuted">Бот напишет один раз, если найдёт новую сходку на выбранное время.</p>}
+        </>
+      )}
+    </div>
+  );
+}
 
 // Точки прогресса группы: ● ● ○ — сколько уже есть из нужных для предложения бота
 const ProgressDots: React.FC<{ n: number; of: number }> = ({ n, of }) => (

@@ -757,6 +757,18 @@ class ApiService {
     return this.request(`/smart-gather/invites/${encodeURIComponent(id)}`, { method: 'POST' }, true);
   }
 
+  getWishMeetups(id: string): Promise<{ items: AppEvent[]; watching: boolean; sent: boolean; attempted: boolean }> {
+    return this.request(`/smart-gather/wish/${encodeURIComponent(id)}`, {}, true);
+  }
+
+  setWishMeetupWatch(id: string, enabled: boolean): Promise<{ watching: boolean; sent: boolean; attempted: boolean }> {
+    return this.request(`/smart-gather/wish/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify({ enabled }) }, true);
+  }
+
+  markWishMeetupOpened(id: string, eventId: string): void {
+    this.request(`/smart-gather/wish/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify({ opened: eventId }) }, true).catch(() => {});
+  }
+
   markSmartInvite(eventId: string, action: 'open' | 'legacy_open' | 'join_click'): void {
     this.request(
       `/smart-gather/${encodeURIComponent(eventId)}/invite-action`,

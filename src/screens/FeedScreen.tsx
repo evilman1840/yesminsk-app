@@ -6,7 +6,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
 import { MapPin, SlidersHorizontal, ChevronLeft, ChevronRight, Loader2, X, HelpCircle, Check, CheckCheck } from 'lucide-react';
-import { AppEvent, DirectChatsSummary, DirectChatThreadSummary, JoinOptions, MeetupStats, WishSummaryItem, UserProfile, ActivityGoal, goalsOf, commonGoalIds, GOES_WITH, isVentingNow, GoalFilter, matchesGoalFilter, isAvailableNow, formatTime } from '../types';
+import { AppEvent, DirectChatsSummary, DirectChatThreadSummary, ForYouItem, MeetupStats, WishSummaryItem, UserProfile, ActivityGoal, goalsOf, commonGoalIds, GOES_WITH, isVentingNow, GoalFilter, matchesGoalFilter, isAvailableNow, formatTime } from '../types';
 import { telegramService } from '../services/telegram';
 import { ReactionType, useWaveState, WavesLeftNote, WavesOutCard } from '../components/common/Reactions';
 import { DirectChatRulesSheet } from '../components/common/DirectChatSheet';
@@ -24,12 +24,10 @@ import { markPersonSeen } from '../utils/seenPeople';
 import { WishReel, pickReelWishes, reelSlotAfter } from '../components/common/WishReel';
 import { WISH_TEXTS } from '../texts/wishes';
 import { PactReel, pactPlan, isPactSlot } from '../components/people/PactReel';
-import { CreateMeetupReel, isMeetupSlot, peopleMeetupsAllowed, pickPeopleMeetups, pickCreateWish, notePeopleMeetupHidden, notePeopleMeetupJoined } from '../components/people/MeetupSlot';
-import { EventReel, markNotInterestedEvent } from './EventsScreen';
-import { JoinSheet } from '../components/common/JoinSheet';
+import { peopleMeetupsAllowed, notePeopleMeetupHidden } from '../components/people/MeetupSlot';
+import { MeetupSuggestionRows } from '../components/common/MeetupSuggestionRows';
 import { SharedPeopleAnswers } from '../components/people/SharedPeopleAnswers';
 import { GameReel, GameLaunch, gameReelAllowed, gameReelOrder } from '../components/people/GameReel';
-import { MEETUP_TEXTS } from '../texts/meetups';
 import { api } from '../services/api';
 import {
   PeopleFiltersSheet,
@@ -73,14 +71,10 @@ export interface FeedScreenProps {
   proposeAt?: number;
   meetupStats?: MeetupStats | null;
   onOpenWishPeople?: (item: WishSummaryItem) => void;
-  onOpenWish?: (mine?: boolean) => void; // своё желание: «Сходки» и шторка; mine — сразу к «Моим желаниям»
+  onOpenWish?: (mine?: boolean, wishId?: string) => void;
   onWishesChanged?: () => void;
-  // Сходки между анкетами: подходящая — «Пойду!», нет такой — «Собери свою»
-  events?: AppEvent[];
-  myId?: number;
-  onJoinEvent?: (event: AppEvent, options: JoinOptions | null) => Promise<AppEvent | null>;
+  personalMeetups?: ForYouItem[];
   onOpenEvent?: (event: AppEvent) => void;
-  onCreateMeetup?: (kind?: string) => void;
   onPlayGame?: (launch: GameLaunch) => void; // «Сыграем?» между анкетами; нет — игры закрыты
   openTab?: { tab: 'all' | 'likes' | 'matches'; at: number }; // открыть вкладку снаружи (бот: «Посмотреть» → «Хотят»)
 }
@@ -123,11 +117,8 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   onOpenWishPeople,
   onOpenWish,
   onWishesChanged,
-  events = [],
-  myId,
-  onJoinEvent,
+  personalMeetups = [],
   onOpenEvent,
-  onCreateMeetup,
   onPlayGame,
   openTab
 }) => {
@@ -140,25 +131,26 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   const wishSlotAt = (i: number) => (tab === 'all' && onOpenWish ? reelSlotAfter(i, filteredUsers.length) : null);
   const isPactAt = (i: number) =>
     tab === 'all' && isPactSlot(pact, i) && i <= filteredUsers.length - 2 && (pactAgreedAt === null || i <= pactAgreedAt);
-  // Сходки в ленте: какие показать, решаем один раз, когда пришёл список, — чтобы после «Пойду!» карточка не уехала
   const [meetupsOn] = useState(peopleMeetupsAllowed);
-  const [meetupIds, setMeetupIds] = useState<string[] | null>(null);
-  const friends = new Set([...matches.map((u) => u.telegramId), ...users.filter((u) => u.iLiked).map((u) => u.telegramId)]);
-  useEffect(() => {
-    if (meetupIds || !meetupsOn || !events.length) return;
-    setMeetupIds(pickPeopleMeetups(events, myId, friends).map((e) => String(e.id)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [events.length, meetupsOn]);
-  const [hiddenMeetups, setHiddenMeetups] = useState<Set<string>>(new Set());
-  const feedMeetups = (meetupIds || []).map((id) => events.find((e) => String(e.id) === id)).filter((e): e is AppEvent => Boolean(e) && !hiddenMeetups.has(String(e!.id)));
-  const createWish = pickCreateWish(wishSummary);
-  const [joinMeetup, setJoinMeetup] = useState<AppEvent | null>(null);
-  // Что стоит в слоте после i-й анкеты: k-я сходка, «Собери свою» (один раз, когда сходки кончились) или ничего
-  const meetupSlotAt = (i: number): AppEvent | 'create' | null => {
-    if (tab !== 'all' || !meetupsOn || !onCreateMeetup || i > filteredUsers.length - 2) return null;
-    if (!isMeetupSlot(i, (j) => wishSlotAt(j) !== null || isPactAt(j))) return null;
-    const k = Math.floor((i - 6) / 8);
-    return feedMeetups[k] || (k === feedMeetups.length ? 'create' : null);
+  const [hiddenMeetupGroups, setHiddenMeetupGroups] = useState<Set<number>>(new Set());
+  const [now] = useState(Date.now);
+  const feedMeetups = personalMeetups.filter(({ event, personal }) => {
+    const time = new Date(event.dateTime).getTime();
+    return personal && !event.isJoined && !event.notForMe && event.category !== 'support'
+      && (event.tags || []).every(tag => tag !== 'empaths')
+      && (!event.maxParticipants || event.participantsCount < event.maxParticipants)
+      && time > now && time <= now + 7 * 24 * 60 * 60 * 1000;
+  }).sort((a, b) => Number(Boolean(b.wishId)) - Number(Boolean(a.wishId)));
+
+  const meetupSlotAt = (i: number) => {
+    if (tab !== 'all' || !meetupsOn || !onOpenEvent || i < 6 || i > filteredUsers.length - 2) return null;
+    const group = Math.floor((i - 6) / 10);
+    const start = 6 + group * 10;
+    const taken = (index: number) => wishSlotAt(index) !== null || isPactAt(index);
+    const slot = [start, start + 1, start + 2].find(index => !taken(index - 1) && !taken(index) && !taken(index + 1));
+    if (slot !== i) return null;
+    const items = feedMeetups.slice(group * 3, group * 3 + 3);
+    return items.length ? { group, items, wishId: items.find(item => item.wishId)?.wishId } : null;
   };
   // «Сыграем?» — один раз за ленту, примерно после 7-й анкеты: первое свободное место после 7–10-й
   const [gameOn] = useState(() => Boolean(onPlayGame) && gameReelAllowed());
@@ -459,31 +451,33 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
             {slot !== null && (
               <WishReel wish={reelWishes[slot] || null} proposeAt={proposeAt} stats={meetupStats} onWho={onOpenWishPeople} onOpen={() => onOpenWish!()} onOpenMine={() => onOpenWish!(true)} onChanged={onWishesChanged} promptTitle={WISH_TEXTS.reelPromptTitlePeople} />
             )}
-            {meetup === 'create' && <CreateMeetupReel wish={createWish} onCreate={(kind) => onCreateMeetup!(kind)} />}
-            {meetup && meetup !== 'create' && (
-              <EventReel
-                event={meetup}
-                spotlight={{ label: FEED_TEXTS.meetupSpotlight, friendIds: friends }}
-                isFirst={false}
-                isCreator={false}
-                isJoining={false}
-                isDeleting={false}
-                onJoin={() => (meetup.myApproved ? onOpenEvent?.(meetup) : setJoinMeetup(meetup))}
-                onLeave={async () => {
-                  if (!(await telegramService.confirm(MEETUP_TEXTS.notGoingConfirm(meetup.title), { okText: MEETUP_TEXTS.notGoingOk, destructive: true }))) return;
-                  onJoinEvent?.(meetup, null);
-                }}
-                onEdit={() => {}}
-                onDelete={() => {}}
-                onOpenDetails={() => onOpenEvent?.(meetup)}
-                onNotInterested={() => {
-                  const id = String(meetup.id);
-                  markNotInterestedEvent(id);
-                  setHiddenMeetups((prev) => new Set(prev).add(id));
-                  notePeopleMeetupHidden();
-                  api.hideEvent(id).catch(() => {});
-                }}
-              />
+            {meetup && (
+              <section className="h-full snap-start snap-always overflow-y-auto p-3">
+                <div className="min-h-full rounded-zine bg-zine-paper p-4 flex flex-col justify-center gap-3">
+                  <h3 className="font-serif text-title font-bold text-zine-ink">Сходки по твоим интересам</h3>
+                  {hiddenMeetupGroups.has(meetup.group) ? <p className="text-body text-zine-inkMuted">Листай дальше, чтобы вернуться к анкетам.</p> : (
+                    <>
+                      <MeetupSuggestionRows items={meetup.items} onOpen={({ event, wishId }) => {
+                        if (wishId) api.markWishMeetupOpened(wishId, event.id);
+                        onOpenEvent?.(event);
+                      }} />
+                      {meetup.wishId && onOpenWish && (
+                        <button type="button" onClick={() => onOpenWish(true, meetup.wishId)}
+                          className="min-h-[44px] rounded-zine-sm bg-zine-sage/15 px-3 text-sm2 font-bold text-zine-ink active:scale-[0.98] transition-transform">
+                          🔔 Оповещение по «Хочу»
+                        </button>
+                      )}
+                      <button type="button" onClick={() => {
+                        telegramService.haptic('light');
+                        notePeopleMeetupHidden();
+                        setHiddenMeetupGroups(previous => new Set([...previous, meetup.group]));
+                      }} className="min-h-[44px] self-start text-sm2 font-semibold text-zine-inkMuted">
+                        Скрыть подборку
+                      </button>
+                    </>
+                  )}
+                </div>
+              </section>
             )}
             </React.Fragment>
             );
@@ -494,19 +488,6 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
         )}
 
       </div>
-
-      {joinMeetup && onJoinEvent && (
-        <JoinSheet
-          event={joinMeetup}
-          onConfirm={async (o) => {
-            const updated = await onJoinEvent(joinMeetup, o);
-            if (updated) notePeopleMeetupJoined();
-            return updated;
-          }}
-          onLeave={() => onJoinEvent(joinMeetup, null)}
-          onClose={() => setJoinMeetup(null)}
-        />
-      )}
 
       {isFiltersOpen && (
         <PeopleFiltersSheet

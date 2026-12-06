@@ -497,7 +497,7 @@ export const App: React.FC = () => {
       localStorage.setItem('yesminsk_home_tip_shown', '1');
     } catch (e) {}
   };
-  const [pendingWish, setPendingWish] = useState<{ placeId?: string; mine?: boolean; kind?: string } | null>(null);
+  const [pendingWish, setPendingWish] = useState<{ placeId?: string; mine?: boolean; kind?: string; wishId?: string } | null>(null);
   const [wishMembersGroup, setWishMembersGroup] = useState<string | null>(null);
   const [wishKind, setWishKind] = useState<{ kind: string; sport?: string; iWant?: boolean; exact?: { window: WishWindow; placeId?: string | null; counter: string; includesMe: boolean } } | null>(null); // «Тоже хотят» из карточки в «Людях»
   const [pendingCreate, setPendingCreate] = useState<MeetupCreateRequest | null>(null);
@@ -2040,19 +2040,13 @@ export const App: React.FC = () => {
                     exact: { window: w.timeWindow, placeId: w.placeId, counter: wishCounter(w), includesMe: w.includesMe }
                   })
                 }
-                onOpenWish={(mine) => {
-                  setPendingWish({ mine });
+                onOpenWish={(mine, wishId) => {
+                  setPendingWish({ mine, wishId });
                   handleNavigate('events');
                 }}
                 onWishesChanged={fetchWishes}
-                events={events}
-                myId={currentUser.telegramId}
-                onJoinEvent={handleJoinEvent}
+                personalMeetups={forYouItems}
                 onOpenEvent={(ev) => setSharedEvent(ev)}
-                onCreateMeetup={(kind) => {
-                  setPendingCreate({ ...(kind ? { template: kind } : {}), source: 'people' });
-                  setCurrentScreen('events');
-                }}
                 wantNowSlot={
                   <WantNowButton
                     availableUntil={currentUser.availableUntil}
@@ -2131,6 +2125,7 @@ export const App: React.FC = () => {
                 />
               ) : (
                 <EventsScreen
+                  onOpenWishMeetup={setSharedEvent}
                   events={events}
                   currentUser={currentUser}
                   currentUserId={currentUser.telegramId}

@@ -177,9 +177,10 @@ export interface EventsScreenProps {
   myCoords?: [number, number]; // точка из анкеты [lat, lng]: расстояние до мест в форме сходки
   myGender?: string; // свой пол: «только девушки / мужчины» можно выбрать только свой
   myHostedCount?: number; // сколько состоявшихся сходок уже провёл(а) — опытным памятку новичка не показываем
-  initialWish?: { placeId?: string; mine?: boolean; kind?: string } | null; // открыть «Хочу сходить» сразу (из сообщения бота; mine — к «Моим желаниям»)
+  initialWish?: { placeId?: string; mine?: boolean; kind?: string; wishId?: string } | null;
   onInitialWishUsed?: () => void;
   onOpenWishPeople?: (item: WishSummaryItem) => void; // «76 человек хотят на кофе»: список людей, 👋 и «Позвать в компанию»
+  onOpenWishMeetup?: (event: AppEvent) => void;
   initialEdit?: AppEvent | null; // «Изменить» из подробной карточки (карта, места, ссылка): сразу форма редактирования
   onInitialEditUsed?: () => void;
   onOpenWishKind?: (kind: string, includesMe: boolean) => void; // пилюля «☕ Кофе 30»: все, кто хочет этого в любое время
@@ -231,6 +232,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   initialWish,
   onInitialWishUsed,
   onOpenWishPeople,
+  onOpenWishMeetup,
   onOpenWishKind,
   initialEdit,
   onInitialEditUsed,
@@ -350,15 +352,18 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   const openWish = (preset?: { kind: string | null; window?: WishWindow | null }, mine = false) => {
     telegramService.haptic('selection');
     setWishFocusMine(mine);
+    setFocusedWishId(undefined);
     setWishPreset(preset ? { kind: preset.kind, window: preset.window || null, quick: true } : null);
     setIsWishOpen(true);
   };
   const [wishPlace, setWishPlace] = useState<PlaceItem | null>(null);
   const [wishFocusMine, setWishFocusMine] = useState(false); // упёрлись в лимит — открыть сразу на «Моих желаниях»
+  const [focusedWishId, setFocusedWishId] = useState<string>();
   useEffect(() => {
     if (!initialWish) return;
     setWishPlace((initialWish.placeId && places.find((p) => p.id === initialWish.placeId)) || null);
     setWishFocusMine(Boolean(initialWish.mine));
+    setFocusedWishId(initialWish.wishId);
     if (initialWish.kind) setWishPreset({ kind: initialWish.kind, window: null, quick: true });
     setIsWishOpen(true);
     onInitialWishUsed?.();
@@ -2597,6 +2602,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
           presetWindow={wishPreset?.window}
           quick={wishPreset?.quick}
           focusMine={wishFocusMine}
+          focusWishId={focusedWishId}
           onClose={() => {
             setIsWishOpen(false);
             setWishPlace(null);
@@ -2604,6 +2610,12 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
             refreshWishes();
           }}
           onChanged={refreshWishes}
+          onOpenMeetup={onOpenWishMeetup && (event => {
+            setIsWishOpen(false);
+            setWishPlace(null);
+            setWishPreset(null);
+            onOpenWishMeetup(event);
+          })}
           onOpenPeople={
             onOpenWishPeople &&
             ((item) => {
