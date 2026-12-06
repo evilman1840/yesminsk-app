@@ -1,7 +1,7 @@
 import { useAnalyticsView } from '../../analytics/hooks';
 import React, { useEffect, useRef, useState } from 'react';
 import { thumb } from '../../utils/thumb';
-import { Check, Clock, MapPin, Users, Send, Share2, Navigation, Loader2, UserMinus, Pencil, Minus, Plus, Edit2, Trash2, Repeat2, MessageCircle, MessagesSquare, ExternalLink } from 'lucide-react';
+import { Check, ChevronDown, Clock, MapPin, Users, Send, Share2, Navigation, Loader2, UserMinus, Pencil, Minus, Plus, Edit2, Trash2, Repeat2, MessageCircle, MessagesSquare, ExternalLink } from 'lucide-react';
 import { AppEvent, JoinOptions, MeetupChatKind, eventCategoryOf, EVENT_TAGS, companyNote, SUPPORT_RULES, audienceLabel, isGathering, isUnclaimedExternal } from '../../types';
 import { HelpLine } from './HelpLine';
 import { telegramService } from '../../services/telegram';
@@ -85,8 +85,10 @@ export const EventDetails: React.FC<{
   useEffect(() => {
     setLocalEvent(null);
     setPhotoViewerIndex(null);
+    setByRequestInfoOpen(false);
   }, [eventProp]);
   const [photoViewerIndex, setPhotoViewerIndex] = useState<number | null>(null);
+  const [byRequestInfoOpen, setByRequestInfoOpen] = useState(false);
   const [isConfirming, setIsConfirming] = useState(false);
   const [removing, setRemoving] = useState<{ telegramId: number; name: string } | null>(null);
   const [counting, setCounting] = useState<{ telegramId: number; name: string; people: number } | null>(null); // «По записи»: сколько человек
@@ -338,17 +340,32 @@ export const EventDetails: React.FC<{
 
       {/* «По записи»: что это значит и что делать — своё для организатора, нового человека, заявки и подтверждённой записи */}
       {event.byRequest && (
-        <div className="mt-4 p-3.5 rounded-zine-sm border-2 border-zine-terracotta/40 bg-zine-terracotta/10">
-          <p className="text-body font-bold text-zine-ink">{MEETUP_TEXTS.byRequestInfoTitle}</p>
-          <p className="mt-1 text-sm2 text-zine-ink">
-            {isCreator
-              ? MEETUP_TEXTS.byRequestInfoHost
-              : approvedLock
-                ? MEETUP_TEXTS.byRequestInfoApproved
-                : event.isJoined
-                  ? MEETUP_TEXTS.byRequestInfoPending(event.creator?.username || '')
-                  : MEETUP_TEXTS.byRequestInfoGuest}
-          </p>
+        <div className="mt-4 rounded-zine-sm border-2 border-zine-terracotta/40 bg-zine-terracotta/10">
+          <button
+            type="button"
+            onClick={() => {
+              telegramService.haptic('selection');
+              setByRequestInfoOpen((v) => !v);
+            }}
+            aria-expanded={byRequestInfoOpen}
+            className="w-full min-h-[48px] px-3.5 py-3 flex items-center justify-between gap-3 text-left cursor-pointer active:scale-[0.99] transition-transform"
+          >
+            <span className="text-body font-bold text-zine-ink">{MEETUP_TEXTS.byRequestInfoTitle}</span>
+            <ChevronDown size={20} className={`shrink-0 text-zine-inkMuted transition-transform ${byRequestInfoOpen ? 'rotate-180' : ''}`} />
+          </button>
+          <div className={`grid transition-all duration-200 ${byRequestInfoOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+            <div className="overflow-hidden">
+              <p className="px-3.5 pb-3.5 text-sm2 text-zine-ink">
+                {isCreator
+                  ? MEETUP_TEXTS.byRequestInfoHost
+                  : approvedLock
+                    ? MEETUP_TEXTS.byRequestInfoApproved
+                    : event.isJoined
+                      ? MEETUP_TEXTS.byRequestInfoPending(event.creator?.username || '')
+                      : MEETUP_TEXTS.byRequestInfoGuest}
+              </p>
+            </div>
+          </div>
         </div>
       )}
 

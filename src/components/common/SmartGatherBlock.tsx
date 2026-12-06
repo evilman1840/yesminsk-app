@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Check, ChevronRight, EyeOff, Heart, Loader2, MapPin, RefreshCw, RotateCcw, Sparkles } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, EyeOff, Heart, Loader2, MapPin, RefreshCw, RotateCcw, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppEvent, DemandPreviewData, eventCategoryOf, ForYouItem, PayTo } from '../../types';
 import { api } from '../../services/api';
@@ -240,6 +240,10 @@ export const HostSmartStatsCard: React.FC<{
 }> = ({ event, onUpdated }) => {
   const [demand, setDemand] = useState<DemandPreviewData | null>(null);
   const [busy, setBusy] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    setExpanded(false);
+  }, [event.id]);
 
   const isUpcoming = new Date(event.dateTime).getTime() > Date.now();
   const sg = event.smartGather;
@@ -266,16 +270,31 @@ export const HostSmartStatsCard: React.FC<{
 
   if (sg?.mode === 'smart' && sg.approved) {
     return (
-      <div className="mt-4 p-4 rounded-zine border border-zine-sage/40 bg-zine-sage/10">
-        <p className="text-body font-bold text-zine-ink flex items-center gap-1.5">
-          <Sparkles size={18} className="text-zine-sage shrink-0" />
-          <span>Умный сбор включён{sg.freeTrial ? ' (пробный)' : ''}</span>
-        </p>
-        <p className="mt-1 text-sm2 text-zine-inkMuted">
-          {sg.matchedCount
-            ? `Подобрано активных минчан: ${sg.matchedCount} · уже доставлено в подборках и приложении: ${sg.deliveredCount || 0}`
-            : 'Подбираем активных ребят по Минску под твою тему - сводка обновится через несколько минут.'}
-        </p>
+      <div className="mt-4 rounded-zine border border-zine-sage/40 bg-zine-sage/10">
+        <button
+          type="button"
+          onClick={() => {
+            telegramService.haptic('selection');
+            setExpanded((v) => !v);
+          }}
+          aria-expanded={expanded}
+          className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer active:scale-[0.99] transition-transform"
+        >
+          <span className="text-body font-bold text-zine-ink flex items-center gap-1.5 min-w-0">
+            <Sparkles size={18} className="text-zine-sage shrink-0" />
+            <span>Умный сбор включён{sg.freeTrial ? ' (пробный)' : ''}</span>
+          </span>
+          <ChevronDown size={20} className={`shrink-0 text-zine-inkMuted transition-transform ${expanded ? 'rotate-180' : ''}`} />
+        </button>
+        <div className={`grid transition-all duration-200 ${expanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+          <div className="overflow-hidden">
+            <p className="px-4 pb-4 text-sm2 text-zine-inkMuted">
+              {sg.matchedCount
+                ? `Подобрано активных минчан: ${sg.matchedCount} · уже доставлено в подборках и приложении: ${sg.deliveredCount || 0}`
+                : 'Подбираем активных ребят по Минску под твою тему - сводка обновится через несколько минут.'}
+            </p>
+          </div>
+        </div>
       </div>
     );
   }
@@ -283,49 +302,66 @@ export const HostSmartStatsCard: React.FC<{
   if (!isUpcoming) return null;
 
   return (
-    <div className="mt-4 p-4 rounded-zine border-2 border-dashed border-zine-mustard/75 bg-zine-mustard/10">
-      <p className="text-body font-bold text-zine-ink">🎯 Позвать людей через Умный сбор?</p>
-      <p className="mt-1 text-sm2 text-zine-inkMuted">
-        {demand && demand.total > 0
-          ? `Сейчас в ГУЛЯЙ активны ${demand.total} чел., которым близка твоя тема. Бережно добавим встречу в их персональные подборки и в раздел «Для тебя».`
-          : 'Бережно добавим твою встречу в персональные подборки активным ребятам по всему Минску, которым близка эта тема.'}
-      </p>
-      {sg?.requested ? (
-        <p className="mt-3 p-3 rounded-zine-sm bg-zine-cardElevated text-sm2 font-semibold text-zine-ink">
-          ⏳ Запрос на Умный сбор отправлен - напишем в бот сразу после подключения!
-        </p>
-      ) : (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            telegramService.haptic('medium');
-            try {
-              const r = await api.requestSmartGather(event.id);
-              onUpdated(r.event);
-              telegramService.haptic('success');
-              toast.success(r.activated ? 'Умный сбор включён!' : 'Запрос отправлен Мише!');
-            } catch (e: any) {
-              telegramService.haptic('error');
-              toast.error(e?.message || 'Не получилось отправить запрос');
-            } finally {
-              setBusy(false);
-            }
-          }}
-          className="mt-3 w-full min-h-[48px] px-4 rounded-zine-sm bg-zine-terracotta text-white text-body font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer"
-        >
-          {busy ? (
-            <Loader2 size={18} className="animate-spin" />
-          ) : (
-            <span>
-              {demand && demand.freeTrialsLeft > 0
-                ? `🎁 Включить Умный сбор бесплатно (${demand.freeTrialsLeft} из 2)`
-                : '🎯 Запросить Умный сбор по базе'}
-            </span>
-          )}
-        </button>
-      )}
+    <div className="mt-4 rounded-zine border-2 border-dashed border-zine-mustard/75 bg-zine-mustard/10">
+      <button
+        type="button"
+        onClick={() => {
+          telegramService.haptic('selection');
+          setExpanded((v) => !v);
+        }}
+        aria-expanded={expanded}
+        className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer active:scale-[0.99] transition-transform"
+      >
+        <span className="text-body font-bold text-zine-ink">🎯 Позвать людей через Умный сбор?</span>
+        <ChevronDown size={20} className={`shrink-0 text-zine-inkMuted transition-transform ${expanded ? 'rotate-180' : ''}`} />
+      </button>
+      <div className={`grid transition-all duration-200 ${expanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+        <div className="overflow-hidden">
+          <div className="px-4 pb-4">
+            <p className="text-sm2 text-zine-inkMuted">
+              {demand && demand.total > 0
+                ? `Сейчас в ГУЛЯЙ активны ${demand.total} чел., которым близка твоя тема. Бережно добавим встречу в их персональные подборки и в раздел «Для тебя».`
+                : 'Бережно добавим твою встречу в персональные подборки активным ребятам по всему Минску, которым близка эта тема.'}
+            </p>
+            {sg?.requested ? (
+              <p className="mt-3 p-3 rounded-zine-sm bg-zine-cardElevated text-sm2 font-semibold text-zine-ink">
+                ⏳ Запрос на Умный сбор отправлен - напишем в бот сразу после подключения!
+              </p>
+            ) : (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  telegramService.haptic('medium');
+                  try {
+                    const r = await api.requestSmartGather(event.id);
+                    onUpdated(r.event);
+                    telegramService.haptic('success');
+                    toast.success(r.activated ? 'Умный сбор включён!' : 'Запрос отправлен Мише!');
+                  } catch (e: any) {
+                    telegramService.haptic('error');
+                    toast.error(e?.message || 'Не получилось отправить запрос');
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                className="mt-3 w-full min-h-[48px] px-4 rounded-zine-sm bg-zine-terracotta text-white text-body font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer"
+              >
+                {busy ? (
+                  <Loader2 size={18} className="animate-spin" />
+                ) : (
+                  <span>
+                    {demand && demand.freeTrialsLeft > 0
+                      ? `🎁 Включить Умный сбор бесплатно (${demand.freeTrialsLeft} из 2)`
+                      : '🎯 Запросить Умный сбор по базе'}
+                  </span>
+                )}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
     </div>
   );
 };
