@@ -91,7 +91,7 @@ export const GameReel: React.FC<{ kind?: Kind; fallback?: Kind; onPlay: (launch:
             <DrawArt className="mt-3 w-[176px]" />
             <h2 className="mt-2 font-serif font-bold text-display">{DT.title}</h2>
             <p className="mt-1.5 text-body text-zine-inkMuted max-w-[290px]">
-              Сломанный телефон с рисунками! Один ход за 25 сек, без ожидания, а потом вся компания ржёт над общим комиксом
+              Сломанный телефон с рисунками! Один ход за 25 сек, без ожидания, а потом все смеются над общим комиксом
             </p>
             {drawLobby && drawLobby.activeChains > 0 && (
               <LiveChip n={drawLobby.activeChains} label={DT.liveInWay(drawLobby.activeChains)} />

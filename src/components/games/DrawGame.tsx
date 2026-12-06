@@ -665,7 +665,7 @@ export const DrawGame: React.FC<{
 
         {/* Экран рисования */}
         {mode === 'turn' && turn?.kind === 'draw' && (
-          <div className="flex flex-col gap-2.5 pb-2">
+          <div className="flex-1 flex flex-col gap-2.5 pb-1">
             <div className="shrink-0 p-3 rounded-2xl bg-zine-cardElevated border border-zine-border flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="text-xs text-zine-inkMuted">{DT.drawHint}</div>
@@ -684,7 +684,7 @@ export const DrawGame: React.FC<{
               )}
             </div>
 
-            <div className="shrink-0 relative w-full h-[238px] rounded-[20px] border-2 border-zine-border bg-[#FFFDF9] overflow-hidden touch-none">
+            <div className="flex-1 min-h-[250px] max-h-[340px] relative w-full rounded-[20px] border-2 border-zine-border bg-[#FFFDF9] overflow-hidden touch-none">
               <canvas
                 ref={canvasRef}
                 onPointerDown={onPointerDown}
