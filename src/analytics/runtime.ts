@@ -29,7 +29,9 @@ function install(): void {
  document.addEventListener('click',event=>{
    const button=(event.target as Element)?.closest?.('[data-analytics]') as HTMLElement | null;
    const element=button?.dataset.analytics as AnalyticsElement;
-   if(button && !(button as HTMLButtonElement).disabled && ELEMENTS.includes(element))tracker.click(element, badge(button));
+   if(button && !(button as HTMLButtonElement).disabled && ELEMENTS.includes(element)) {
+     tracker.click(element, badge(button), button.dataset.analyticsMeetupId);
+   }
  },{capture:true});
  const visibleElement=(el:HTMLElement)=>{
    if(!tracker.enabled||document.visibilityState!=='visible'||(el as HTMLButtonElement).disabled)return;

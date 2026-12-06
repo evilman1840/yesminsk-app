@@ -67,9 +67,15 @@ export class ActivityTracker {
     if (this.seen.has(key)) return;
     if (this.record('gulyai_element_seen', {element, has_badge: hasBadge})) this.seen.add(key);
   }
-  click(element: AnalyticsElement, hasBadge?: boolean): void {
+  click(element: AnalyticsElement, hasBadge?: boolean, meetupId?: string): void {
     if (!ELEMENTS.includes(element)) return;
-    this.interaction(); this.impression(element, hasBadge); this.record('gulyai_element_clicked',{element, has_badge: hasBadge});
+    this.interaction();
+    this.impression(element, hasBadge);
+    this.record('gulyai_element_clicked', {
+      element,
+      has_badge: hasBadge,
+      ...(element === 'meetup_join' && meetupId ? { meetup_id: meetupId } : {}),
+    });
   }
   async flush(keepalive=false): Promise<void> {
     this.tick(); this.commitTime();

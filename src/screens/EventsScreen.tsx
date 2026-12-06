@@ -3006,6 +3006,7 @@ export const EventReel: React.FC<{
               <button
                 type="button"
                 data-analytics="meetup_join"
+                data-analytics-meetup-id={ev.isJoined ? undefined : ev.id}
                 onClick={ev.isJoined ? onLeave : onJoin}
                 disabled={isJoining || Boolean(notForMe)}
                 className={`flex-1 min-w-0 h-11 px-2.5 rounded-full text-[14px] font-bold flex items-center justify-center gap-1 whitespace-nowrap active:scale-[0.98] transition-transform cursor-pointer ${
@@ -3088,7 +3089,9 @@ export const EventReel: React.FC<{
                 </button>
               )}
               <button
-                data-analytics="meetup_join" onClick={onJoin}
+                data-analytics="meetup_join"
+                data-analytics-meetup-id={ev.isJoined ? undefined : ev.id}
+                onClick={onJoin}
                 disabled={isJoining || isFull || Boolean(notForMe)}
                 className={`flex-1 min-w-0 h-12 px-4 rounded-full text-body font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer ${
                   isPending ? 'bg-zine-card text-zine-ink' : ev.isJoined ? 'bg-zine-sage text-white' : isFull || notForMe ? 'bg-zine-card text-zine-inkMuted cursor-default' : 'bg-zine-terracotta text-white'

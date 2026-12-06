@@ -35,3 +35,17 @@ test('tags the measured layout and distinguishes badge exposure without counting
   ]);
   assert.ok(events.some(e => e.event === 'gulyai_element_clicked' && e.properties.element === 'menu_places'));
 });
+
+test('tags new meetup clicks without tagging impressions or other buttons', async () => {
+  const meetupId = '0123456789abcdef01234567';
+  const f = fixture();
+  f.t.configure(true);
+  f.t.click('meetup_join', undefined, meetupId);
+  f.t.click('meetup_join');
+  f.t.click('nav_meetups', undefined, meetupId);
+  await f.t.flush();
+  const tagged = f.events().filter(e => e.properties.meetup_id);
+  assert.deepEqual(tagged.map(e => [e.event, e.properties.element, e.properties.meetup_id]), [
+    ['gulyai_element_clicked', 'meetup_join', meetupId],
+  ]);
+});

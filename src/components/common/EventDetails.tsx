@@ -81,7 +81,7 @@ export const EventDetails: React.FC<{
 }> = ({ event: eventProp, onJoin, onJoinIntent, onReported, openBuddy, openAttendance, openClaim, entryPoint }) => {
   // «Точно приду» или отказ участнику нажали здесь: шторка на карте держит свою копию сходки, поэтому ответ сервера подмешиваем сами.
   // Пришла новая сходка сверху — своя копия больше не нужна
-  useAnalyticsView('gulyai_meetup_opened', eventProp.id, { entry_point: entryPoint });
+  useAnalyticsView('gulyai_meetup_opened', eventProp.id, { entry_point: entryPoint, meetup_id: eventProp.id });
   const [localEvent, setLocalEvent] = useState<AppEvent | null>(null);
   useEffect(() => {
     setLocalEvent(null);
@@ -902,6 +902,7 @@ export const EventDetails: React.FC<{
           <div className="flex gap-2">
             <button
               data-analytics="meetup_join"
+              data-analytics-meetup-id={event.isJoined ? undefined : event.id}
               onClick={() => {
                 telegramService.haptic('medium');
                 setIsJoinOpen(true);
@@ -941,6 +942,7 @@ export const EventDetails: React.FC<{
         <div className="flex gap-2">
         <button
           data-analytics="meetup_join"
+          data-analytics-meetup-id={event.isJoined ? undefined : event.id}
           onClick={() => {
             if (!event.isJoined) onJoinIntent?.();
             telegramService.haptic('medium');
