@@ -57,7 +57,11 @@ export const PARTNERS: Partner[] = [
     logo: '/partners/balkon-logo.png',
     cup: '/partners/balkon-cup.png',
     effect: 'steam',
-    discount: { value: '−10%', what: 'на кофе', note: 'Покажи купон на кассе до оплаты' },
+    highlights: [
+      '☕ Кофе или любой другой напиток',
+      '🥐 Плюс десерт или завтрак со скидкой 10%',
+    ],
+    discount: { value: '−10%', what: 'на напиток + десерт или завтрак', note: 'Покажи купон на кассе до оплаты' },
     week: [BALKON_WEND, BALKON_WDAY, BALKON_WDAY, BALKON_WDAY, BALKON_WDAY, BALKON_WDAY, BALKON_WEND],
     hoursShort: [
       { days: 'Пн–Пт', ...BALKON_WDAY, dayIndexes: [1, 2, 3, 4, 5] },
