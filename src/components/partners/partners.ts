@@ -1,5 +1,6 @@
 // Друзья ГУЛЯЙ!: заведения и места, которые дают скидку своим.
 // Пока партнёров немного, данные живут здесь. Когда их станет больше, переедут на сервер.
+import type { AnalyticsPartnerId } from '../../analytics/contract';
 
 export interface PartnerHours {
   days: string;       // «Пн–Пт»
@@ -9,7 +10,7 @@ export interface PartnerHours {
 }
 
 export interface Partner {
-  id: string;
+  id: AnalyticsPartnerId;
   name: string;
   kind: string;            // «Кофейня», «Парк активного отдыха»
   plaqueTop?: string;      // верхняя строка на деревянной табличке (по умолчанию kind)

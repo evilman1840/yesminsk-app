@@ -4,10 +4,13 @@ import { ChevronDown, Clock, MapPin, Instagram, AtSign, Ticket, X } from 'lucide
 import { BottomSheet } from '../ui/BottomSheet';
 import { telegramService } from '../../services/telegram';
 import { useBackButton } from '../../hooks/useTelegram';
+import { track } from '../../analytics/runtime';
+import type { AnalyticsPartnerLinkKind } from '../../analytics/contract';
 import { Partner, partnerOpenState, minskNow } from './partners';
 
-const open = (url: string) => {
+const openLink = (partner: Partner, kind: AnalyticsPartnerLinkKind, url: string) => {
   telegramService.haptic('light');
+  track('gulyai_partner_link_clicked', { screen: 'map', partner_id: partner.id, partner_link_kind: kind });
   telegramService.openLink(url);
 };
 
@@ -38,7 +41,7 @@ export const PartnerSheet: React.FC<{ partner: Partner; onClose: () => void }> =
           <div className="flex gap-2 shrink-0">
             {partner.instagram && (
               <button
-                onClick={() => open(partner.instagram!)}
+                onClick={() => openLink(partner, 'instagram', partner.instagram!)}
                 aria-label="Instagram"
                 className="w-11 h-11 rounded-full bg-zine-card text-zine-ink flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
               >
@@ -47,7 +50,7 @@ export const PartnerSheet: React.FC<{ partner: Partner; onClose: () => void }> =
             )}
             {partner.threads && (
               <button
-                onClick={() => open(partner.threads!)}
+                onClick={() => openLink(partner, 'threads', partner.threads!)}
                 aria-label="Threads"
                 className="w-11 h-11 rounded-full bg-zine-card text-zine-ink flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
               >
@@ -71,6 +74,7 @@ export const PartnerSheet: React.FC<{ partner: Partner; onClose: () => void }> =
           <button
             onClick={() => {
               telegramService.haptic('medium');
+              track('gulyai_partner_coupon_opened', { screen: 'map', partner_id: partner.id });
               setCouponOpen(true);
             }}
             className="mt-3 w-full min-h-[48px] rounded-zine-sm bg-zine-terracotta text-white font-bold text-body flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer"
@@ -120,7 +124,7 @@ export const PartnerSheet: React.FC<{ partner: Partner; onClose: () => void }> =
 
         {/* Адрес: тап открывает Яндекс Карты */}
         <button
-          onClick={() => open(partner.mapUrl)}
+          onClick={() => openLink(partner, 'map', partner.mapUrl)}
           className="w-full min-h-[48px] flex items-center gap-3 text-left cursor-pointer active:scale-[0.99] transition-transform"
         >
           <MapPin size={20} className="text-zine-terracotta shrink-0" />

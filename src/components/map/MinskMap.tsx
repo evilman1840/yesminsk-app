@@ -683,6 +683,7 @@ const MinskMapContent: React.FC<{
           } as any}
           onClick={() => {
             telegramService.haptic('medium');
+            track('gulyai_partner_opened', { screen: 'map', partner_id: partner.id });
             onSelectPartner(partner);
             panTo(partner.coordinates);
           }}
