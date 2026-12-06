@@ -1,5 +1,7 @@
 import React from 'react';
 import { GameSummary, GameLobby, GameView, SeaLobby } from '../../games/types';
+import { DrawLobby } from '../../games/drawTypes';
+import { DRAW_TEXTS as DT } from '../../texts/draw';
 import { SEA_TEXTS as ST } from '../../texts/sea';
 import { TRACTOR_TEXTS as TT } from '../../texts/tractors';
 import { GAME_TEXTS as T } from '../../texts/games';
@@ -21,7 +23,10 @@ export const GamesHub: React.FC<{
   seaLobby: SeaLobby | null;
   seaArt: React.ReactNode;
   onSea: () => void;
-}> = ({ summary, lobby, mine, boardArt, onFive, onTractor, seaLobby, seaArt, onSea }) => {
+  drawLobby: DrawLobby | null;
+  drawArt: React.ReactNode;
+  onDraw: () => void;
+}> = ({ summary, lobby, mine, boardArt, onFive, onTractor, seaLobby, seaArt, onSea, drawLobby, drawArt, onDraw }) => {
   const tr = summary?.tractor;
   const open = (fn: () => void) => () => {
     telegramService.haptic('light');
@@ -29,6 +34,22 @@ export const GamesHub: React.FC<{
   };
   return (
     <main className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 flex flex-col gap-3">
+      <GameCard
+        onClick={open(onDraw)}
+        art={<div className="absolute inset-0 flex items-center justify-center bg-zine-mustard/10">{drawArt}</div>}
+        badge={
+          <span className="h-6 px-2.5 rounded-full bg-zine-terracotta text-white text-cap font-semibold flex items-center">
+            {drawLobby?.unseenReady ? `🔔 ${drawLobby.unseenReady} готов` : DT.badgeNew}
+          </span>
+        }
+        title={DT.title}
+        hint={DT.cardHint}
+        stats={[
+          { value: drawLobby ? String(drawLobby.activeChains) : '…', label: DT.hubInWay, tone: drawLobby?.activeChains ? 'text-zine-sage' : '' },
+          { value: drawLobby ? String(drawLobby.finishedToday) : '…', label: DT.hubToday },
+          { value: drawLobby ? drawLobby.totalFinished.toLocaleString('ru-RU') : '…', label: DT.hubTotal }
+        ]}
+      />
       <GameCard
         onClick={open(onFive)}
         art={<div className="absolute inset-0 flex items-center justify-center bg-zine-card">{boardArt}</div>}

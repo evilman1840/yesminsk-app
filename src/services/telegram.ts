@@ -437,7 +437,7 @@ export const telegramService = {
   /**
    * Что открыть при запуске: сходку по ссылке (?event=<id>) или вкладку (?tab=events)
    */
-  getLaunchTarget(): { eventId?: string; repeatEventId?: string; claim?: boolean; forYou?: boolean; smartInviteId?: string; legacySmartInvite?: boolean; meetupQuestion?: { askerId?: number }; nearPing?: string; settings?: string; rsvp?: 'yes' | 'no'; buddy?: boolean; attendance?: boolean; tab?: string; placeId?: string; create?: CreateMeetupLink; want?: { placeId?: string }; userId?: string; together?: boolean; chat?: boolean; hello?: boolean; duel?: boolean; wishGroupId?: string; serial?: number; game?: { id?: string; code?: string; tractor?: boolean; sea?: { id?: string; code?: string } } } {
+  getLaunchTarget(): { eventId?: string; repeatEventId?: string; claim?: boolean; forYou?: boolean; smartInviteId?: string; legacySmartInvite?: boolean; meetupQuestion?: { askerId?: number }; nearPing?: string; settings?: string; rsvp?: 'yes' | 'no'; buddy?: boolean; attendance?: boolean; tab?: string; placeId?: string; create?: CreateMeetupLink; want?: { placeId?: string }; userId?: string; together?: boolean; chat?: boolean; hello?: boolean; duel?: boolean; wishGroupId?: string; serial?: number; game?: { id?: string; code?: string; tractor?: boolean; sea?: { id?: string; code?: string }; draw?: { id?: string } } } {
     const params = new URLSearchParams(window.location.search);
     const startParam = tg()?.initDataUnsafe?.start_param || '';
     const claimFromStart = startParam.startsWith('claim_') ? startParam.slice(6) : '';
@@ -489,7 +489,13 @@ export const telegramService = {
       // «Трактор в Минске»: ссылка startapp=tractor (?play=tractor) открывает его первый экран
       // «Морской бой»: «Заходи» от бота (?sea=<id>), приглашение знакомого (startapp=sea_<код>), просто игра (startapp=sea)
       // «🎲 Играть» от бота, когда позвали из «На связи»: ?gameCode=<код> / ?seaCode=<код>
-      game: params.get('seaCode')
+      game: params.get('draw')
+        ? { draw: { id: params.get('draw') || undefined } }
+        : startParam.startsWith('draw_')
+        ? { draw: { id: startParam.slice(5) } }
+        : startParam === 'draw' || params.get('play') === 'draw'
+        ? { draw: {} }
+        : params.get('seaCode')
         ? { sea: { code: params.get('seaCode') || undefined } }
         : params.get('gameCode')
         ? { code: params.get('gameCode') || undefined }

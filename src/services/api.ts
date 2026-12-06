@@ -3,6 +3,7 @@ import type { MeetupChatData, MeetupChatKind } from '../types';
 import type { Questionnaire } from '../profile/questionnaire';
 import { telegramService } from './telegram';
 import type { GameView, GameLobby, GameSummary, TractorMatchResult, SeaView, SeaLobby } from '../games/types';
+import type { DrawLobby, DrawTurn, DrawComic, DrawSubmitResult } from '../games/drawTypes';
 import { UserProfile, LiveStatus, ActivityGoal, AppEvent, MonthHost, Gender, PreferredGender, PlaceItem, PlaceTipItem, EventPayload, EventTemplate, MeetupFormSource, WishItem, WishSummaryItem, WishWindow, PollData, MeetupStats, DemandPreviewData, ForYouItem } from '../types';
 
 /**
@@ -1004,6 +1005,52 @@ class ApiService {
 
   seaBotPlayed(): void {
     this.request('/sea/bot-played', { method: 'POST' }, true).catch(() => {});
+  }
+
+  // «Нарисуй!»: сломанный телефон с рисунками
+  async drawLobby(): Promise<DrawLobby> {
+    return this.request<DrawLobby>('/draw/lobby', {}, true);
+  }
+
+  async drawTake(): Promise<DrawTurn> {
+    return this.request<DrawTurn>('/draw/take', { method: 'POST' });
+  }
+
+  async drawReroll(id: string): Promise<{ prompt: string }> {
+    return this.request<{ prompt: string }>(`/draw/${id}/reroll`, { method: 'POST' });
+  }
+
+  async drawRelease(id: string): Promise<void> {
+    await this.request(`/draw/${id}/release`, { method: 'POST', keepalive: true }, true).catch(() => {});
+  }
+
+  async drawSubmit(id: string, payload: { image?: string; text?: string }): Promise<DrawSubmitResult> {
+    return this.request<DrawSubmitResult>(`/draw/${id}/submit`, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  }
+
+  async drawGet(id: string): Promise<DrawComic> {
+    return this.request<DrawComic>(`/draw/${id}`);
+  }
+
+  async drawReact(id: string, stepIdx: number, emoji: string): Promise<DrawComic> {
+    return this.request<DrawComic>(`/draw/${id}/react`, {
+      method: 'POST',
+      body: JSON.stringify({ stepIdx, emoji })
+    });
+  }
+
+  async drawVote(id: string, stepIdx: number): Promise<DrawComic> {
+    return this.request<DrawComic>(`/draw/${id}/vote`, {
+      method: 'POST',
+      body: JSON.stringify({ stepIdx })
+    });
+  }
+
+  async drawReport(id: string, stepIdx: number): Promise<void> {
+    await this.request(`/draw/${id}/report`, { method: 'POST', body: JSON.stringify({ stepIdx }) }, true);
   }
 }
 

@@ -980,7 +980,7 @@ export const App: React.FC = () => {
       if (target.nearPing) api.nearbyOpened(target.nearPing).catch(() => {});
       // Игры пока проверяет автор: раздел открывается только админам, приглашение от админа — любому.
       // «Трактор в Минске» по ссылке startapp=tractor — всем, кому открыт раздел
-      if (target.game && (target.game.code || target.game.id || target.game.sea?.code || target.game.sea?.id || gamesOpenRef.current)) {
+      if (target.game && (target.game.code || target.game.id || target.game.sea?.code || target.game.sea?.id || target.game.draw?.id || gamesOpenRef.current)) {
         setGameLaunch(target.game);
         setCurrentScreen(prev => (prev === 'main' ? 'games' : prev));
       }

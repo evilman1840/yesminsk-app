@@ -3,6 +3,9 @@ import { telegramService } from '../../services/telegram';
 import { api } from '../../services/api';
 import { GAME_TEXTS as T } from '../../texts/games';
 import { GameLobby } from '../../games/types';
+import { DrawLobby } from '../../games/drawTypes';
+import { DRAW_TEXTS as DT } from '../../texts/draw';
+import { DrawArt } from '../games/DrawGame';
 import { Cross, Nought } from '../map/GamesMascot';
 
 /**
@@ -33,7 +36,7 @@ const write = (key: string) => {
 export const gameReelAllowed = () => Date.now() - read(HIDE_KEY) > 72 * HOUR;
 
 // Как открыть игры из карточки
-export type GameLaunch = { id?: string; code?: string; botCell?: number; search?: boolean; tractor?: boolean; sea?: { id?: string; code?: string } };
+export type GameLaunch = { id?: string; code?: string; botCell?: number; search?: boolean; tractor?: boolean; sea?: { id?: string; code?: string }; draw?: { id?: string } };
 
 // «Сделай ход»: кусочек 5×5 из середины поля 10×10, бот уже поставил крестик в центр
 const MINI = 5;
@@ -41,23 +44,24 @@ const OFFSET = 2;
 export const FEED_BOT_CELL = (OFFSET + 2) * 10 + (OFFSET + 2); // 44
 const toCell = (i: number) => (Math.floor(i / MINI) + OFFSET) * 10 + (i % MINI) + OFFSET;
 
-export type GameReelKind = 'mascots' | 'move' | 'waiting';
+export type GameReelKind = 'draw' | 'mascots' | 'move' | 'waiting';
 type Kind = GameReelKind;
 
-// Порядок видов на ленту: все три по разу. «Кто-то ищет» — только первой или последней:
-// если никто не ищет, её заменит вид, отличный от средней, и соседние карточки не повторятся
+// Порядок видов на ленту: сначала новинка «Нарисуй!», потом Крестики-Нолики и «Кто-то ищет»
 export const gameReelOrder = (): Kind[] => {
-  const two: Kind[] = Math.random() < 0.5 ? ['mascots', 'move'] : ['move', 'mascots'];
-  return Math.random() < 0.5 ? ['waiting', ...two] : [...two, 'waiting'];
+  const second: Kind = Math.random() < 0.5 ? 'mascots' : 'move';
+  return ['draw', second, 'waiting'];
 };
 
 export const GameReel: React.FC<{ kind?: Kind; fallback?: Kind; onPlay: (launch: GameLaunch) => void; onHide: () => void }> = ({ kind, fallback: fallbackKind, onPlay, onHide }) => {
   const [lobby, setLobby] = useState<GameLobby | null>(null);
+  const [drawLobby, setDrawLobby] = useState<DrawLobby | null>(null);
   useEffect(() => {
     api.gameLobby().then(setLobby).catch(() => {});
+    api.drawLobby().then(setDrawLobby).catch(() => {});
   }, []);
   // Вид выбираем один раз; «кто-то ищет» — только если и правда ищут, иначе один из двух других
-  const [pick] = useState<Kind>(() => kind || (['mascots', 'move', 'waiting'] as Kind[])[Math.floor(Math.random() * 3)]);
+  const [pick] = useState<Kind>(() => kind || 'draw');
   const [fallback] = useState<Kind>(() => fallbackKind || (Math.random() < 0.5 ? 'mascots' : 'move'));
   const shown: Kind = pick === 'waiting' && !(lobby && lobby.searching > 0) ? fallback : pick;
 
@@ -76,9 +80,31 @@ export const GameReel: React.FC<{ kind?: Kind; fallback?: Kind; onPlay: (launch:
     <section className="h-full w-full snap-start snap-always p-3">
       <div
         className={`h-full rounded-zine border flex flex-col items-center justify-center text-center px-6 text-zine-ink ${
-          waiting ? 'bg-zine-sage/15 border-zine-sage/40' : 'bg-zine-card border-zine-border'
+          waiting ? 'bg-zine-sage/15 border-zine-sage/40' : shown === 'draw' ? 'bg-zine-mustard/10 border-zine-mustard/40' : 'bg-zine-card border-zine-border'
         }`}
       >
+        {shown === 'draw' && (
+          <>
+            <span className="px-3 py-1 rounded-full bg-zine-terracotta text-white text-cap font-bold">
+              {DT.badgeNew} · {DT.heroTag}
+            </span>
+            <DrawArt className="mt-3 w-[176px]" />
+            <h2 className="mt-2 font-serif font-bold text-display">{DT.title}</h2>
+            <p className="mt-1.5 text-body text-zine-inkMuted max-w-[290px]">
+              Сломанный телефон с рисунками! Один ход за 25 сек, без ожидания, а потом вся компания ржёт над общим комиксом
+            </p>
+            {drawLobby && drawLobby.activeChains > 0 && (
+              <LiveChip n={drawLobby.activeChains} label={DT.liveInWay(drawLobby.activeChains)} />
+            )}
+            <button
+              onClick={() => play({ draw: {} })}
+              className="mt-5 w-full max-w-[280px] h-12 rounded-full bg-zine-terracotta text-white text-body font-bold cursor-pointer active:scale-[0.98] transition-transform"
+            >
+              {DT.takeTurn}
+            </button>
+          </>
+        )}
+
         {shown === 'mascots' && (
           <>
             <span className="px-3 py-1 rounded-zine-sm bg-zine-paper text-zine-ink text-body font-bold border-2 border-zine-ink shadow-zine-sm">{T.reelSign}</span>

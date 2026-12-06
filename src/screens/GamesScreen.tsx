@@ -16,7 +16,9 @@ import { TractorGame } from '../components/games/TractorGame';
 import { TractorHome } from '../components/games/TractorHome';
 import { GamesHub } from '../components/games/GamesHub';
 import { SeaGame, SeaArt } from '../components/games/SeaGame';
+import { DrawGame, DrawArt } from '../components/games/DrawGame';
 import { SeaLobby } from '../games/types';
+import { DrawLobby } from '../games/drawTypes';
 import { Celebration } from '../components/games/Celebration';
 import { formatElapsed, Toggle, PickRow, Avatar, SayBar, DuelAfter } from '../components/games/GameBits';
 import { SIZE, emptyBoard, place, winLineAt, botMove, BotLevel } from '../games/five';
@@ -47,7 +49,7 @@ const store = {
 
 // hub — меню из двух игр; menu — меню Крестиков-Ноликов;
 // tractorHome и tractor — первый экран и сама игра «Трактор в Минске»
-type Phase = 'hub' | 'menu' | 'search' | 'game' | 'tractorHome' | 'tractor' | 'sea';
+type Phase = 'hub' | 'menu' | 'search' | 'game' | 'tractorHome' | 'tractor' | 'sea' | 'draw';
 type Pick = 'random' | 'bot' | 'friend';
 
 // ---------- Партия с ботом: та же форма, что у сервера ----------
@@ -98,7 +100,7 @@ export const GamesScreen: React.FC<{
   const openUser = useOpenUser();
   const home: Phase = 'hub'; // раздел начинается с меню из двух игр
   const [phase, setPhase] = useState<Phase>(
-    initial?.sea ? 'sea' : initial?.tractor ? 'tractorHome' : initial?.id || initial?.code || initial?.botCell !== undefined || initial?.search ? 'game' : home
+    initial?.draw ? 'draw' : initial?.sea ? 'sea' : initial?.tractor ? 'tractorHome' : initial?.id || initial?.code || initial?.botCell !== undefined || initial?.search ? 'game' : home
   );
   const [summary, setSummary] = useState<GameSummary | null>(null);
 
@@ -109,8 +111,12 @@ export const GamesScreen: React.FC<{
       firstInitial.current = false;
       return;
     }
-    const empty = initial && !initial.id && !initial.code && initial.botCell === undefined && !initial.search && !initial.tractor && !initial.sea;
+    const empty = initial && !initial.id && !initial.code && initial.botCell === undefined && !initial.search && !initial.tractor && !initial.sea && !initial.draw;
     if (empty) setPhase((p) => (p === 'menu' ? home : p));
+    if (initial?.draw) {
+      setDrawLaunch(initial.draw);
+      setPhase('draw');
+    }
     if (initial?.sea) {
       setSeaLaunch(initial.sea);
       setPhase('sea');
@@ -121,6 +127,8 @@ export const GamesScreen: React.FC<{
   // «Морской бой»: с чем открыли (приглашение, партия) и счётчик для карточки в меню
   const [seaLaunch, setSeaLaunch] = useState<{ id?: string; code?: string } | undefined>(initial?.sea);
   const [seaLobby, setSeaLobby] = useState<SeaLobby | null>(null);
+  const [drawLaunch, setDrawLaunch] = useState<{ id?: string } | undefined>(initial?.draw);
+  const [drawLobby, setDrawLobby] = useState<DrawLobby | null>(null);
   const [incognito, setIncognitoState] = useState(() => store.get('yesminsk_game_incognito', '0') === '1');
   const [level, setLevelState] = useState<BotLevel>(() => (store.get('yesminsk_game_level', 'easy') === 'normal' ? 'normal' : 'easy'));
   const [mine, setMine] = useState<GameView[]>([]);
@@ -691,6 +699,7 @@ export const GamesScreen: React.FC<{
   // «Назад»: из партии — в меню (живую партию со случайным игроком — только сдавшись), из меню — из игр
   const back = async () => {
     const g = gameRef.current;
+    if (phase === 'draw') return setPhase(home);
     if (phase === 'sea') return setPhase(home);
     if (phase === 'tractor') return setPhase('tractorHome');
     if (phase === 'tractorHome') return setPhase(home);
@@ -705,11 +714,16 @@ export const GamesScreen: React.FC<{
     setGame(null);
     setPhase('menu');
   };
-  useBackButton(phase === home || phase === 'sea' ? null : back); // у «Морского боя» своя кнопка «Назад» // меню игр — вкладка, «назад» в нём не нужен
+  useBackButton(phase === home || phase === 'sea' || phase === 'draw' ? null : back); // у «Морского боя» и «Нарисуй!» своя кнопка «Назад»
   useEffect(() => {
-    if (phase === 'sea') return; // фазу сообщает сам «Морской бой»
+    if (phase === 'sea' || phase === 'draw') return; // фазу сообщает сама игра
     onPhaseChange?.(phase === 'hub' ? 'menu' : phase === 'tractor' || phase === 'tractorHome' ? 'game' : phase);
   }, [phase, onPhaseChange]);
+  useEffect(() => {
+    if (phase === 'hub') {
+      api.drawLobby().then(setDrawLobby).catch(() => {});
+    }
+  }, [phase]);
   // В «Морском бое» нижнее меню не показываем: там своя кнопка «Назад»
   const seaPhase = useCallback(() => onPhaseChange?.('game'), [onPhaseChange]);
 
@@ -731,7 +745,7 @@ export const GamesScreen: React.FC<{
 
   return (
     <div className="flex flex-col h-full w-full bg-zine-paper overflow-hidden select-none">
-      {phase !== 'tractor' && phase !== 'tractorHome' && phase !== 'sea' && (
+      {phase !== 'tractor' && phase !== 'tractorHome' && phase !== 'sea' && phase !== 'draw' && (
       <header className="shrink-0 px-4 pt-3.5 pb-2">
         <div className="flex items-center gap-2">
           {phase === 'menu' && <NavDrawerSlot />}
@@ -853,10 +867,17 @@ export const GamesScreen: React.FC<{
             setSeaLaunch(undefined);
             setPhase('sea');
           }}
+          drawLobby={drawLobby}
+          drawArt={<DrawArt className="w-[152px]" />}
+          onDraw={() => {
+            setDrawLaunch(undefined);
+            setPhase('draw');
+          }}
         />
       )}
       {phase === 'tractorHome' && <TractorHome summary={summary} onPlay={() => setPhase('tractor')} onBack={back} />}
       {phase === 'sea' && <SeaGame key={seaLaunch?.code || seaLaunch?.id || 'menu'} launch={seaLaunch} onExit={() => setPhase(home)} onPhaseChange={seaPhase} />}
+      {phase === 'draw' && <DrawGame key={drawLaunch?.id || 'menu'} initialComicId={drawLaunch?.id} onExit={() => setPhase(home)} onPhaseChange={seaPhase} />}
       {phase === 'tractor' && <TractorGame onExit={() => setPhase('tractorHome')} onQuit={() => setPhase(home)} onSaved={setSummary} />}
 
       {phase === 'search' && (
