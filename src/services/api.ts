@@ -753,6 +753,18 @@ class ApiService {
     this.request(`/smart-gather/${encodeURIComponent(eventId)}/open`, { method: 'POST' }, true).catch(() => {});
   }
 
+  getSmartInvite(id: string): Promise<{ single: boolean; items: Array<Pick<ForYouItem, 'event' | 'reason'>> }> {
+    return this.request(`/smart-gather/invites/${encodeURIComponent(id)}`, { method: 'POST' }, true);
+  }
+
+  markSmartInvite(eventId: string, action: 'open' | 'legacy_open' | 'join_click'): void {
+    this.request(
+      `/smart-gather/${encodeURIComponent(eventId)}/invite-action`,
+      { method: 'POST', body: JSON.stringify({ action }) },
+      true
+    ).catch(() => {});
+  }
+
   // Включить или запросить «Умный сбор» для уже опубликованной коммерческой сходки
   async requestSmartGather(eventId: string): Promise<{ ok: boolean; activated?: boolean; event: AppEvent }> {
     return this.request(`/smart-gather/${encodeURIComponent(eventId)}/request`, { method: 'POST' });
@@ -783,7 +795,7 @@ class ApiService {
   }
 
   // Записаться или поменять, с кем идёшь (повторный вызов обновляет запись)
-  async joinEvent(eventId: string, options: { guests: number; withKids: boolean; entryPoint?: 'bottom_notice' } = { guests: 0, withKids: false }): Promise<{ success: boolean; event: AppEvent }> {
+  async joinEvent(eventId: string, options: { guests: number; withKids: boolean; entryPoint?: 'bottom_notice' | 'smart_gather_bot' } = { guests: 0, withKids: false }): Promise<{ success: boolean; event: AppEvent }> {
     return this.request<{ success: boolean; event: AppEvent }>(`/events/${eventId}/join`, {
       method: 'POST',
       body: JSON.stringify(options)

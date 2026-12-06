@@ -73,11 +73,12 @@ export const EventDetails: React.FC<{
   entryPoint?: 'bottom_notice';
   // options — с кем идёшь; null — «Не пойду»
   onJoin: (options: JoinOptions | null) => Promise<unknown> | void;
+  onJoinIntent?: () => void;
   onReported?: () => void;
   openBuddy?: boolean; // «Позвать ещё» от бота: сразу открыть «👯 Позвать с собой»
   openAttendance?: boolean; // «Нет, отмечу» от бота: сразу к списку «Кто пришёл»
   openClaim?: boolean; // startapp=claim_<id>: сразу открыть окно «Забрать встречу себе»
-}> = ({ event: eventProp, onJoin, onReported, openBuddy, openAttendance, openClaim, entryPoint }) => {
+}> = ({ event: eventProp, onJoin, onJoinIntent, onReported, openBuddy, openAttendance, openClaim, entryPoint }) => {
   // «Точно приду» или отказ участнику нажали здесь: шторка на карте держит свою копию сходки, поэтому ответ сервера подмешиваем сами.
   // Пришла новая сходка сверху — своя копия больше не нужна
   useAnalyticsView('gulyai_meetup_opened', eventProp.id, { entry_point: entryPoint });
@@ -941,6 +942,7 @@ export const EventDetails: React.FC<{
         <button
           data-analytics="meetup_join"
           onClick={() => {
+            if (!event.isJoined) onJoinIntent?.();
             telegramService.haptic('medium');
             setIsJoinOpen(true);
           }}

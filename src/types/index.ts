@@ -231,7 +231,7 @@ export const EVENT_TAGS: Record<EventTag, { label: string; emoji: string }> = {
 export interface JoinOptions {
   guests: number;
   withKids: boolean;
-  entryPoint?: 'bottom_notice';
+  entryPoint?: 'bottom_notice' | 'smart_gather_bot';
 }
 
 // «Эмпат»: значок и подпись — в одном месте, чтобы легко поменять

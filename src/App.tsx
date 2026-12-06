@@ -51,6 +51,7 @@ import { TabBar, TabId } from './components/ui/TabBar';
 import { BottomSheet } from './components/ui/BottomSheet';
 import { EventDetails } from './components/common/EventDetails';
 import { ForYouSheet } from './components/common/SmartGatherBlock';
+import { SmartInviteSheet } from './components/common/SmartInviteSheet';
 import { WarmNewspaperScreen } from './components/common/WarmNewspaperScreen';
 import { HolidayMoodOverlay } from './components/common/HolidayMoodOverlay';
 import { AppPinchZoom } from './components/common/AppPinchZoom';
@@ -282,6 +283,13 @@ export const App: React.FC = () => {
   const [forYouLoading, setForYouLoading] = useState(false);
   const [forYouError, setForYouError] = useState(false);
   const [isForYouOpen, setIsForYouOpen] = useState(false);
+  const [smartInvite, setSmartInvite] = useState<{
+    id: string;
+    status: 'loading' | 'error' | 'ready';
+    items: Array<Pick<ForYouItem, 'event' | 'reason'>>;
+  } | null>(null);
+  const activeSmartInviteRef = useRef<string | null>(null);
+  const [smartInviteEventId, setSmartInviteEventId] = useState<string | null>(null);
   const [isNewspaperMode, setIsNewspaperMode] = useState(true);
   const forYouLoadedOnceRef = useRef(false);
   const forYouActedRef = useRef<Set<string>>(new Set());
@@ -682,6 +690,35 @@ export const App: React.FC = () => {
     }
   }, []);
 
+  const closeSmartInvite = () => {
+    activeSmartInviteRef.current = null;
+    setSmartInvite(null);
+  };
+
+  const openSmartInviteEvent = (event: AppEvent, legacy = false) => {
+    setSmartInviteEventId(String(event.id));
+    setSharedEvent(event);
+    api.markSmartInvite(String(event.id), legacy ? 'legacy_open' : 'open');
+  };
+
+  const loadSmartInvite = async (id: string) => {
+    activeSmartInviteRef.current = id;
+    setSmartInvite({ id, status: 'loading', items: [] });
+    try {
+      const { single, items } = await api.getSmartInvite(id);
+      if (activeSmartInviteRef.current !== id) return;
+      if (single && items[0]) {
+        closeSmartInvite();
+        openSmartInviteEvent(items[0].event);
+      } else {
+        setSmartInvite({ id, status: 'ready', items });
+      }
+    } catch (error) {
+      if (activeSmartInviteRef.current !== id) return;
+      setSmartInvite({ id, status: (error as { status?: number })?.status === 404 ? 'ready' : 'error', items: [] });
+    }
+  };
+
   useEffect(() => {
     if (isMeLoaded) fetchForYou();
   }, [isMeLoaded, fetchForYou]);
@@ -917,11 +954,15 @@ export const App: React.FC = () => {
         setMeFailed(true);
       }
 
-      const [, loadedEvents, , , loadedPlaces] = await dataPromise;
-
-
       // Открыли по ссылке на сходку или из уведомления бота
       const target = telegramService.getLaunchTarget();
+      if (target.smartInviteId) {
+        setIsNewspaperMode(false);
+        setCurrentScreen(prev => (prev === 'main' ? 'events' : prev));
+        void loadSmartInvite(target.smartInviteId);
+      }
+      const [, loadedEvents, , , loadedPlaces] = await dataPromise;
+
       if (target.tab === 'events') {
         setCurrentScreen(prev => (prev === 'main' ? 'events' : prev));
       }
@@ -1012,7 +1053,7 @@ export const App: React.FC = () => {
         });
         setCurrentScreen((prev) => (prev === 'main' ? 'events' : prev));
       }
-      if (target.forYou) {
+      if (target.forYou && !target.smartInviteId) {
         setIsNewspaperMode(true);
         setCurrentScreen('events');
       }
@@ -1036,10 +1077,11 @@ export const App: React.FC = () => {
       }
       if (target.eventId && target.meetupQuestion) {
         setLinkedMeetupQuestion({ eventId: target.eventId, askerId: target.meetupQuestion.askerId });
-      } else if (target.eventId) {
+      } else if (target.eventId && !target.smartInviteId) {
         const found = loadedEvents.find(e => String(e.id) === target.eventId);
         if (found) {
-          setSharedEvent(found);
+          if (target.legacySmartInvite) openSmartInviteEvent(found, true);
+          else setSharedEvent(found);
           if (target.buddy) setSharedEventBuddy(true);
           if (target.attendance) setSharedEventAttendance(true);
           if (target.claim) setSharedEventClaim(true);
@@ -2161,11 +2203,30 @@ export const App: React.FC = () => {
             </>
           )}
 
+          {smartInvite && !sharedEvent && isTab && (
+            <SmartInviteSheet
+              items={smartInvite.items}
+              status={smartInvite.status}
+              onOpen={(event) => {
+                telegramService.haptic('light');
+                openSmartInviteEvent(event);
+              }}
+              onClose={closeSmartInvite}
+              onRetry={() => void loadSmartInvite(smartInvite.id)}
+              onBrowse={() => {
+                closeSmartInvite();
+                setIsNewspaperMode(false);
+                handleNavigate('events');
+              }}
+            />
+          )}
+
           {sharedEvent && isTab && !matchPopupUser && (
             <BottomSheet
               title={sharedEvent.title}
               onClose={() => {
                 setSharedEvent(null);
+                setSmartInviteEventId(null);
                 setNoticeEventId(null);
                 setSharedEventBuddy(false);
                 setSharedEventAttendance(false);
@@ -2175,12 +2236,18 @@ export const App: React.FC = () => {
               <EventDetails
                 event={sharedEvent}
                 entryPoint={noticeEventId === sharedEvent.id ? 'bottom_notice' : undefined}
+                onJoinIntent={smartInviteEventId === String(sharedEvent.id)
+                  ? () => api.markSmartInvite(String(sharedEvent.id), 'join_click')
+                  : undefined}
                 openBuddy={sharedEventBuddy}
                 openAttendance={sharedEventAttendance}
                 openClaim={sharedEventClaim}
                 onJoin={async (options) => {
                   const updated = await handleJoinEvent(sharedEvent, options ? {
-                    ...options, entryPoint: noticeEventId === sharedEvent.id ? 'bottom_notice' : undefined
+                    ...options,
+                    entryPoint: smartInviteEventId === String(sharedEvent.id)
+                      ? 'smart_gather_bot'
+                      : noticeEventId === sharedEvent.id ? 'bottom_notice' : undefined
                   } : null);
                   if (updated) setSharedEvent(updated);
                 }}

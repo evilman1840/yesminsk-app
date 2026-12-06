@@ -437,7 +437,7 @@ export const telegramService = {
   /**
    * Что открыть при запуске: сходку по ссылке (?event=<id>) или вкладку (?tab=events)
    */
-  getLaunchTarget(): { eventId?: string; repeatEventId?: string; claim?: boolean; forYou?: boolean; meetupQuestion?: { askerId?: number }; nearPing?: string; settings?: string; rsvp?: 'yes' | 'no'; buddy?: boolean; attendance?: boolean; tab?: string; placeId?: string; create?: CreateMeetupLink; want?: { placeId?: string }; userId?: string; together?: boolean; chat?: boolean; hello?: boolean; duel?: boolean; wishGroupId?: string; serial?: number; game?: { id?: string; code?: string; tractor?: boolean; sea?: { id?: string; code?: string } } } {
+  getLaunchTarget(): { eventId?: string; repeatEventId?: string; claim?: boolean; forYou?: boolean; smartInviteId?: string; legacySmartInvite?: boolean; meetupQuestion?: { askerId?: number }; nearPing?: string; settings?: string; rsvp?: 'yes' | 'no'; buddy?: boolean; attendance?: boolean; tab?: string; placeId?: string; create?: CreateMeetupLink; want?: { placeId?: string }; userId?: string; together?: boolean; chat?: boolean; hello?: boolean; duel?: boolean; wishGroupId?: string; serial?: number; game?: { id?: string; code?: string; tractor?: boolean; sea?: { id?: string; code?: string } } } {
     const params = new URLSearchParams(window.location.search);
     const startParam = tg()?.initDataUnsafe?.start_param || '';
     const claimFromStart = startParam.startsWith('claim_') ? startParam.slice(6) : '';
@@ -465,6 +465,8 @@ export const telegramService = {
       repeatEventId,
       claim,
       forYou,
+      smartInviteId: params.get('sgBatch') || (/^sg_[a-f\d]{24}$/i.test(startParam) ? startParam.slice(3) : undefined),
+      legacySmartInvite: Boolean(eventId && params.get('sg') === '1'),
       meetupQuestion: params.get('meetupChat') === 'question' ? { askerId: Number.isSafeInteger(asker) && asker > 0 ? asker : undefined } : undefined,
       rsvp: rsvp === 'yes' || rsvp === 'no' ? rsvp : undefined,
       buddy: params.get('buddy') === '1', // «Позвать ещё» от бота: сразу шторка «👯 Позвать с собой»
