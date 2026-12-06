@@ -1864,6 +1864,13 @@ export const App: React.FC = () => {
     }
   };
 
+  const openWishSheet = (target: NonNullable<typeof pendingWish> = {}) => {
+    // «Сходки» остаются открыты после того, как экран использует запрос на шторку.
+    setIsNewspaperMode(false);
+    setPendingWish(target);
+    handleNavigate('events');
+  };
+
   return (
     <OpenUserContext.Provider value={openUserById}>
     <GoTogetherContext.Provider value={goTogetherById}>
@@ -2040,10 +2047,7 @@ export const App: React.FC = () => {
                     exact: { window: w.timeWindow, placeId: w.placeId, counter: wishCounter(w), includesMe: w.includesMe }
                   })
                 }
-                onOpenWish={(mine, wishId) => {
-                  setPendingWish({ mine, wishId });
-                  handleNavigate('events');
-                }}
+                onOpenWish={(mine, wishId) => openWishSheet({ mine, wishId })}
                 onWishesChanged={fetchWishes}
                 personalMeetups={forYouItems}
                 onOpenEvent={(ev) => setSharedEvent(ev)}
@@ -2091,10 +2095,7 @@ export const App: React.FC = () => {
                   error={forYouError}
                   questionnaire={currentUser.questionnaire}
                   onRetry={fetchForYou}
-                  onOpenWish={() => {
-                    setIsNewspaperMode(false);
-                    setPendingWish({});
-                  }}
+                  onOpenWish={() => openWishSheet()}
                   onSaveTaste={async (payload) => {
                     const saved = await api.saveSmartTaste(payload);
                     if (saved.questionnaire) {
@@ -2386,16 +2387,14 @@ export const App: React.FC = () => {
                 wishKind.iWant === undefined
                   ? undefined
                   : () => {
-                      setPendingWish({ kind: wishKind.kind });
                       setWishKind(null);
-                      setCurrentScreen('events');
+                      openWishSheet({ kind: wishKind.kind });
                     }
               }
               onHello={(u) => handleReact(u, 'like')}
               onOpenAll={() => {
                 setWishKind(null);
-                setCurrentScreen('events');
-                setPendingWish({});
+                openWishSheet();
               }}
               onClose={() => setWishKind(null)}
               onOpenUser={(u) => setSelectedUser(u)}
@@ -2462,11 +2461,7 @@ export const App: React.FC = () => {
               handleNavigate('events');
             }}
             onOpenMyAuthors={() => setIsMyAuthorsOpen(true)}
-            onOpenMyWishes={() => {
-              setIsNewspaperMode(false);
-              setPendingWish({ mine: true });
-              handleNavigate('events');
-            }}
+            onOpenMyWishes={() => openWishSheet({ mine: true })}
             onOpenMonthHosts={() => setIsMonthHostsOpen(true)}
             onOpenPlaces={() => handleNavigate('places')}
             onOpenDonate={() => setIsDonateOpen(true)}
