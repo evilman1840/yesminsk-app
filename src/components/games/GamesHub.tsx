@@ -53,8 +53,8 @@ export const GamesHub: React.FC<{
         hint={DT.cardHint}
         stats={[
           { value: drawLobby ? String(drawLobby.activeChains) : '…', label: DT.hubInWay, tone: drawLobby?.activeChains ? 'text-zine-sage' : '' },
-          { value: drawLobby ? String(drawLobby.finishedToday) : '…', label: DT.hubToday },
-          { value: drawLobby ? drawLobby.totalFinished.toLocaleString('ru-RU') : '…', label: DT.hubTotal }
+          { value: drawLobby ? String(drawLobby.totalSteps ?? drawLobby.activeChains) : '…', label: DT.hubSteps },
+          { value: drawLobby ? String(drawLobby.totalPlayers ?? (drawLobby.activeChains > 0 ? 1 : 0)) : '…', label: DT.hubPlayers }
         ]}
       />
       <GameCard

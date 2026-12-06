@@ -14,6 +14,8 @@ export interface DrawLobby {
   activeChains: number;
   finishedToday: number;
   totalFinished: number;
+  totalSteps?: number;
+  totalPlayers?: number;
   unseenReady: number;
   myComics: DrawMyComic[];
 }
