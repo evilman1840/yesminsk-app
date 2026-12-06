@@ -45,13 +45,23 @@ html.dark .meetup-postcard__bubble {
   .meetup-postcard__more {
     display: block;
   }
+  .meetup-postcard__paper .meetup-postcard__row {
+    padding-block: 6px;
+  }
+  .meetup-postcard__paper .meetup-postcard__title {
+    -webkit-line-clamp: 1;
+  }
+  .meetup-postcard__paper .meetup-postcard__footer {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+  .meetup-postcard__paper .meetup-postcard__bubble {
+    font-size: 13px;
+    line-height: 1.22;
+  }
 }
 
 @container meetup-postcard (max-height: 290px) {
-  .meetup-postcard__title {
-    -webkit-line-clamp: 1;
-  }
-  .meetup-postcard__art {
+  .meetup-postcard__paper .meetup-postcard__art {
     width: 76%;
     justify-self: end;
   }
