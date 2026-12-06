@@ -194,11 +194,11 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   })();
   const tabUsers = tab === 'likes' ? likedMe : tab === 'matches' ? sortedMatches : nearbyFiltered;
   const filteredUsers = tabUsers.filter((u) => matchesGoalFilter(u, selectedGoal));
-  // «Сыграем?» после 7-й анкеты, потом через 10, потом через 15, и хватит
+  // «Сыграем?» после 12-й анкеты (подальше от рекомендованных сходок), потом после 23-й и 37-й
   const gameSlots = (() => {
     if (tab !== 'all' || !gameOn) return [];
     const slots: number[] = [];
-    for (const target of [6, 16, 31]) {
+    for (const target of [11, 22, 36]) {
       for (let i = target; i <= target + 3 && i <= filteredUsers.length - 2; i++) {
         if (wishSlotAt(i) === null && !isPactAt(i) && meetupSlotAt(i) === null) {
           if (i < gameHiddenFrom) slots.push(i);
@@ -469,7 +469,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
             />
             {isPactAt(index) && <PactReel onAgree={() => setPactAgreedAt(index)} />}
             {onPlayGame && gameSlots.includes(index) && (
-              <GameReel kind={gameKinds[[6, 16, 31].findIndex((t) => index >= t && index <= t + 3)]} fallback={gameKinds[1] === 'mascots' ? 'move' : 'mascots'} onPlay={onPlayGame} onHide={() => setGameHiddenFrom(index)} />
+              <GameReel kind={gameKinds[[11, 22, 36].findIndex((t) => index >= t && index <= t + 3)]} fallback={gameKinds[1] === 'mascots' ? 'move' : 'mascots'} onPlay={onPlayGame} onHide={() => setGameHiddenFrom(index)} />
             )}
             {slot !== null && (
               <WishReel wish={reelWishes[slot] || null} proposeAt={proposeAt} stats={meetupStats} onWho={onOpenWishPeople} onOpen={() => onOpenWish!()} onOpenMine={() => onOpenWish!(true)} onChanged={onWishesChanged} promptTitle={WISH_TEXTS.reelPromptTitlePeople} />

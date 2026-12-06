@@ -44,20 +44,20 @@ export const DrawArt: React.FC<{ className?: string }> = ({ className = '' }) =>
 const HeroDoodle: React.FC = () => (
   <svg
     viewBox="0 0 180 160"
-    className="pointer-events-none absolute -right-2 -bottom-2 w-[170px] h-[150px] opacity-25"
+    className="pointer-events-none absolute -right-2 -bottom-2 w-[155px] h-[138px] opacity-20 text-zine-ink"
     aria-hidden="true"
   >
-    <path d="M35 52 Q24 22 48 34" fill="none" stroke="#f3bd63" strokeWidth="5" strokeLinecap="round" />
-    <path d="M112 46 Q132 18 106 32" fill="none" stroke="#f3bd63" strokeWidth="5" strokeLinecap="round" />
-    <ellipse cx="78" cy="76" rx="44" ry="38" fill="none" stroke="#faf7f2" strokeWidth="5" />
-    <circle cx="63" cy="68" r="9" fill="#faf7f2" />
-    <circle cx="65" cy="68" r="4" fill="#2b2623" />
-    <circle cx="94" cy="66" r="11" fill="#faf7f2" />
-    <circle cx="91" cy="66" r="4.5" fill="#2b2623" />
-    <path d="M66 94 Q78 84 92 96" fill="none" stroke="#e8714f" strokeWidth="4.5" strokeLinecap="round" />
-    <rect x="122" y="92" width="34" height="36" rx="6" fill="none" stroke="#f3bd63" strokeWidth="4.5" />
-    <path d="M156 100 Q170 100 170 112 Q170 122 156 122" fill="none" stroke="#f3bd63" strokeWidth="4.5" />
-    <path d="M132 82 Q128 70 136 62 M144 82 Q140 70 148 62" fill="none" stroke="#faf7f2" strokeWidth="3.5" strokeLinecap="round" />
+    <path d="M35 52 Q24 22 48 34" fill="none" stroke="rgb(var(--c-mustard))" strokeWidth="5" strokeLinecap="round" />
+    <path d="M112 46 Q132 18 106 32" fill="none" stroke="rgb(var(--c-mustard))" strokeWidth="5" strokeLinecap="round" />
+    <ellipse cx="78" cy="76" rx="44" ry="38" fill="none" stroke="currentColor" strokeWidth="5" />
+    <circle cx="63" cy="68" r="9" fill="currentColor" />
+    <circle cx="65" cy="68" r="4" fill="rgb(var(--c-paper))" />
+    <circle cx="94" cy="66" r="11" fill="currentColor" />
+    <circle cx="91" cy="66" r="4.5" fill="rgb(var(--c-paper))" />
+    <path d="M66 94 Q78 84 92 96" fill="none" stroke="rgb(var(--c-terracotta))" strokeWidth="4.5" strokeLinecap="round" />
+    <rect x="122" y="92" width="34" height="36" rx="6" fill="none" stroke="rgb(var(--c-mustard))" strokeWidth="4.5" />
+    <path d="M156 100 Q170 100 170 112 Q170 122 156 122" fill="none" stroke="rgb(var(--c-mustard))" strokeWidth="4.5" />
+    <path d="M132 82 Q128 70 136 62 M144 82 Q140 70 148 62" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
   </svg>
 );
 
@@ -532,7 +532,7 @@ export const DrawGame: React.FC<{
         {mode === 'home' && (
           <>
             {/* Тёмная карточка с дурацким фоном */}
-            <div className="reel-night relative overflow-hidden rounded-[24px] p-5 bg-zine-paper border border-zine-border text-zine-ink">
+            <div className="reel-night shrink-0 relative overflow-hidden rounded-[24px] p-4 bg-zine-paper border border-zine-border text-zine-ink">
               <HeroDoodle />
               <div className="relative z-10">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -542,10 +542,10 @@ export const DrawGame: React.FC<{
                   </span>
                   <span className="font-hand text-xl text-zine-mustardInk">{DT.heroTag}</span>
                 </div>
-                <h2 className="font-serif font-bold text-[24px] leading-tight mt-2.5 mb-1.5">
+                <h2 className="font-serif font-bold text-[22px] leading-tight mt-2 mb-1.5">
                   {DT.heroTitle}
                 </h2>
-                <p className="text-sm text-zine-inkMuted leading-relaxed max-w-[270px] m-0">
+                <p className="text-sm text-zine-inkMuted leading-snug m-0">
                   {DT.heroSub}
                 </p>
               </div>
@@ -665,8 +665,8 @@ export const DrawGame: React.FC<{
 
         {/* Экран рисования */}
         {mode === 'turn' && turn?.kind === 'draw' && (
-          <div className="flex flex-col gap-3 pb-4">
-            <div className="p-3.5 rounded-2xl bg-zine-cardElevated border border-zine-border flex items-center justify-between gap-2">
+          <div className="flex flex-col gap-2.5 pb-2">
+            <div className="shrink-0 p-3 rounded-2xl bg-zine-cardElevated border border-zine-border flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="text-xs text-zine-inkMuted">{DT.drawHint}</div>
                 <div className="font-serif font-bold text-lg text-zine-ink leading-snug mt-0.5">
@@ -684,7 +684,7 @@ export const DrawGame: React.FC<{
               )}
             </div>
 
-            <div className="relative w-full aspect-[1/0.92] rounded-[22px] border-2 border-zine-border bg-[#FFFDF9] overflow-hidden touch-none">
+            <div className="shrink-0 relative w-full h-[238px] rounded-[20px] border-2 border-zine-border bg-[#FFFDF9] overflow-hidden touch-none">
               <canvas
                 ref={canvasRef}
                 onPointerDown={onPointerDown}
@@ -702,7 +702,7 @@ export const DrawGame: React.FC<{
             </div>
 
             {/* Палитра и инструменты */}
-            <div className="flex items-center justify-between gap-2 p-2 rounded-2xl bg-zine-card border border-zine-border">
+            <div className="shrink-0 flex items-center justify-between gap-2 p-2 rounded-2xl bg-zine-card border border-zine-border">
               <div className="flex items-center gap-2">
                 {COLORS.map((c) => {
                   const active = !eraser && !activeStamp && color === c.hex;
@@ -718,7 +718,7 @@ export const DrawGame: React.FC<{
                       aria-label={c.label}
                       style={{ backgroundColor: c.hex }}
                       className={`w-8 h-8 rounded-full border-2 transition-transform ${
-                        active ? 'scale-110 border-zine-ink ring-2 ring-zine-cardElevated' : 'border-transparent'
+                        active ? 'scale-110 border-zine-ink ring-2 ring-zine-cardElevated' : 'border-zine-border'
                       }`}
                     />
                   );
@@ -732,7 +732,7 @@ export const DrawGame: React.FC<{
                     setActiveStamp(null);
                   }}
                   aria-label="Ластик"
-                  className={`w-10 h-10 rounded-xl border flex items-center justify-center text-base ${
+                  className={`w-9 h-9 rounded-xl border flex items-center justify-center text-base ${
                     eraser ? 'border-zine-terracotta bg-zine-terracotta/15' : 'border-zine-border bg-zine-cardElevated'
                   }`}
                 >
@@ -746,7 +746,7 @@ export const DrawGame: React.FC<{
                     redrawCanvas();
                   }}
                   aria-label="Отменить"
-                  className="w-10 h-10 rounded-xl border border-zine-border bg-zine-cardElevated flex items-center justify-center text-zine-ink"
+                  className="w-9 h-9 rounded-xl border border-zine-border bg-zine-cardElevated flex items-center justify-center text-zine-ink"
                 >
                   <RotateCcw className="w-4 h-4" />
                 </button>
@@ -758,7 +758,7 @@ export const DrawGame: React.FC<{
                     redrawCanvas();
                   }}
                   aria-label="Очистить"
-                  className="w-10 h-10 rounded-xl border border-zine-border bg-zine-cardElevated flex items-center justify-center text-zine-ink"
+                  className="w-9 h-9 rounded-xl border border-zine-border bg-zine-cardElevated flex items-center justify-center text-zine-ink"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -766,7 +766,7 @@ export const DrawGame: React.FC<{
             </div>
 
             {/* 7 наклеек на холст с понятным пояснением */}
-            <div className="p-2.5 rounded-2xl bg-zine-cardElevated border border-zine-border flex flex-col gap-2">
+            <div className="shrink-0 p-2 rounded-2xl bg-zine-cardElevated border border-zine-border flex flex-col gap-1.5">
               <div className="text-xs font-bold text-zine-inkMuted">{DT.stampsHint}</div>
               <div className="grid grid-cols-7 gap-1.5">
                 {STAMPS.map((st) => (
@@ -780,7 +780,7 @@ export const DrawGame: React.FC<{
                       if (next) showToast(`Тыкни на холст, чтобы шлёпнуть ${next}`);
                     }}
                     aria-label={`Наклейка ${st}`}
-                    className={`min-h-[40px] rounded-xl border text-xl flex items-center justify-center active:scale-95 transition-transform ${
+                    className={`min-h-[38px] rounded-xl border text-lg flex items-center justify-center active:scale-95 transition-transform ${
                       activeStamp === st
                         ? 'border-zine-terracotta bg-zine-terracotta/15 scale-105'
                         : 'border-zine-border bg-zine-card'
@@ -793,14 +793,6 @@ export const DrawGame: React.FC<{
             </div>
 
             {errMsg && <div className="text-sm font-semibold text-zine-danger text-center">{errMsg}</div>}
-
-            <button
-              onClick={handleSubmit}
-              disabled={busy}
-              className="w-full min-h-[52px] rounded-2xl bg-zine-terracotta text-white font-bold text-base shadow-zine-sm active:scale-[0.98] transition-transform disabled:opacity-60"
-            >
-              {busy ? DT.sendingTurn : DT.sendTurn}
-            </button>
           </div>
         )}
 
@@ -853,11 +845,15 @@ export const DrawGame: React.FC<{
             <div className="text-6xl">🚀</div>
             <h2 className="font-serif font-bold text-2xl text-zine-ink m-0">{DT.sentTitle}</h2>
             <p className="text-sm text-zine-inkMuted max-w-[300px] m-0 leading-relaxed">{DT.sentSub}</p>
-            {sentInfo && (
-              <span className="px-3 py-1 rounded-full bg-zine-card border border-zine-border text-xs font-bold text-zine-inkMuted">
-                Сделано шагов: {sentInfo.stepsCount} из {sentInfo.maxSteps}
-              </span>
-            )}
+            {sentInfo && (() => {
+              const left = Math.max(1, sentInfo.maxSteps - sentInfo.stepsCount);
+              const leftText = left === 1 ? 'остался последний человек!' : `ждут ещё ${left} человека из ГУЛЯЙ!`;
+              return (
+                <span className="px-3.5 py-1.5 rounded-full bg-zine-card border border-zine-border text-xs font-bold text-zine-inkMuted">
+                  Твой ход готов · {leftText}
+                </span>
+              );
+            })()}
             <div className="w-full flex flex-col gap-2.5 mt-4">
               <button
                 onClick={handleTakeTurn}
@@ -1049,6 +1045,19 @@ export const DrawGame: React.FC<{
           </div>
         )}
       </main>
+
+      {/* Закреплённая кнопка отправки на экране рисования — всегда видна на любом телефоне */}
+      {mode === 'turn' && turn?.kind === 'draw' && (
+        <div className="shrink-0 px-4 pt-2 pb-safe bg-zine-paper border-t border-zine-border/70">
+          <button
+            onClick={handleSubmit}
+            disabled={busy}
+            className="w-full min-h-[50px] rounded-2xl bg-zine-terracotta text-white font-bold text-base shadow-zine-sm active:scale-[0.98] transition-transform disabled:opacity-60"
+          >
+            {busy ? DT.sendingTurn : DT.sendTurn}
+          </button>
+        </div>
+      )}
 
       {/* Нижняя шторка «Поделиться в Threads» */}
       {shareOpen && comic && (
