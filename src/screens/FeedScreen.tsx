@@ -490,7 +490,8 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
                       notePeopleMeetupHidden();
                       setHiddenMeetupGroups(previous => new Set([...previous, meetup.group]));
                     }}
-                    onNotify={meetup.wishId && onOpenWish ? () => onOpenWish(true, meetup.wishId) : undefined}
+                    hasMatchingWish={Boolean(meetup.wishId)}
+                    onWishAction={onOpenWish ? () => onOpenWish(Boolean(meetup.wishId), meetup.wishId) : undefined}
                   />
                 )}
               </section>

@@ -6,15 +6,17 @@ import { MeetupSuggestionRows } from '../common/MeetupSuggestionRows';
 import { telegramService } from '../../services/telegram';
 import './MeetupPostcard.css';
 
-export function MeetupPostcard({ items, onOpen, onHide, onNotify }: {
+export function MeetupPostcard({ items, onOpen, onHide, onWishAction, hasMatchingWish = false }: {
   items: ForYouItem[];
   onOpen: (item: { event: AppEvent; wishId?: string }) => void;
   onHide: () => void;
-  onNotify?: () => void;
+  onWishAction?: () => void;
+  hasMatchingWish?: boolean;
 }) {
   const [showAll, setShowAll] = useState(false);
   return (
-    <div className="meetup-postcard flex h-full overflow-y-auto px-3 py-2">
+    <div className="meetup-postcard h-full overflow-y-auto px-3 py-2">
+      <img src="/meetup-trails.png" width="660" height="220" alt="" className="meetup-postcard__trails" />
       <div className="meetup-postcard__paper w-full rounded-zine border border-zine-border px-4 pt-2">
         <MeetupSuggestionRows items={items} onOpen={onOpen} compact />
         {items.length > 2 && (
@@ -31,9 +33,11 @@ export function MeetupPostcard({ items, onOpen, onHide, onNotify }: {
           <img src="/meetup-postcard.png" width="360" height="240" alt="" className="meetup-postcard__art w-full" />
         </div>
         <div className="flex min-h-[44px] items-center justify-end">
-          {onNotify && (
-            <button type="button" onClick={onNotify} className="flex min-h-[44px] items-center gap-1.5 text-cap font-semibold text-zine-sage">
-              <Bell size={16} aria-hidden="true" /> Оповещение по «Хочу»
+          {onWishAction && (
+            <button type="button" onClick={() => { telegramService.haptic('light'); onWishAction(); }}
+              className="flex min-h-[44px] items-center gap-1.5 text-cap font-semibold text-zine-sage">
+              {hasMatchingWish && <Bell size={16} aria-hidden="true" />}
+              {hasMatchingWish ? 'Звать на такие сходки' : 'Отметить, куда хочется'}
             </button>
           )}
           <button type="button" onClick={onHide} aria-label="Скрыть подборку" className="grid size-[44px] place-items-center text-zine-inkMuted">
