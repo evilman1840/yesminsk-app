@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
-import { Check, Loader2, Pencil } from 'lucide-react';
+import { Check, ChevronRight, Loader2, Pencil } from 'lucide-react';
 import { BottomSheet } from '../ui/BottomSheet';
 import { api } from '../../services/api';
 import { telegramService } from '../../services/telegram';
 import { PollData, POLL_CUSTOM } from '../../types';
 import { POLL_TEXTS as T } from '../../texts/poll';
+import { PARTNERS, type Partner } from '../partners/partners';
 
 const CUSTOM_MAX = 200;
+const PARTNER_REFERENCE = /\[\[partner_([a-z0-9]+)\]\]/g;
 
 // Строка в шапке после голоса: «🗳 Отдам даром · 54%»; ничья — «🗳 Пока поровну»
 export const pollLeaderText = (poll: PollData) => {
@@ -31,13 +33,43 @@ export const PollSheet: React.FC<{
   onVoted: (poll: PollData) => void;
   onDonate: () => void;
   onAction?: (tab: string) => void;
-}> = ({ poll, onClose, onVoted, onDonate, onAction }) => {
+  onOpenPartner: (partner: Partner) => void;
+}> = ({ poll, onClose, onVoted, onDonate, onAction, onOpenPartner }) => {
   const [isRevoting, setIsRevoting] = useState(false);
   const [picked, setPicked] = useState<string[]>(poll.myVote?.options || []);
   const [custom, setCustom] = useState(poll.myVote?.custom || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isCustomOpen = picked.includes(POLL_CUSTOM);
+
+  // Команда /poll передаёт ссылки в пояснении, например [[partner_remarka]].
+  const rawNote = poll.note || '';
+  const note = rawNote.replace(PARTNER_REFERENCE, '').trim();
+  const partnerIds = new Set(Array.from(rawNote.matchAll(PARTNER_REFERENCE), (match) => match[1]));
+  const partners = Array.from(partnerIds).flatMap((id) => PARTNERS.filter((partner) => partner.id === id));
+  const partnerLinks = partners.length > 0 && (
+    <div className="mt-3 space-y-2">
+      {partners.map((partner) => (
+        <a
+          key={partner.id}
+          href={telegramService.partnerLink(partner.id)}
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            telegramService.haptic('light');
+            onOpenPartner(partner);
+          }}
+          className="flex min-h-[48px] items-center gap-3 rounded-zine-sm bg-zine-card px-3 py-2 text-zine-ink active:scale-[0.98] transition-transform"
+        >
+          <span className="flex-1 min-w-0">
+            <span className="block text-body font-bold">{partner.name}</span>
+            <span className="block text-sm2 text-zine-inkMuted">{partner.discount.value} {partner.discount.what}</span>
+          </span>
+          <ChevronRight size={18} className="shrink-0 text-zine-terracotta" aria-hidden="true" />
+        </a>
+      ))}
+    </div>
+  );
 
   const toggle = (key: string) => {
     telegramService.haptic('selection');
@@ -106,6 +138,7 @@ export const PollSheet: React.FC<{
           <span className="shrink-0 h-6 px-2.5 rounded-full bg-zine-sage/15 text-zine-sage text-cap font-bold leading-6">{T.counted}</span>
         </div>
         <p className="mt-1 text-sm2 text-zine-inkMuted">{poll.question}</p>
+        {partnerLinks}
 
         <div className="mt-4 space-y-3.5">
           {poll.results!.map(({ key, percent }) => {
@@ -181,7 +214,8 @@ export const PollSheet: React.FC<{
       }
     >
       <p className="text-lead font-bold text-zine-ink">{poll.question}</p>
-      {poll.note && <p className="mt-1.5 text-sm2 text-zine-inkMuted">{poll.note}</p>}
+      {note && <p className="mt-1.5 text-sm2 text-zine-inkMuted">{note}</p>}
+      {partnerLinks}
       <p className="mt-2 text-cap text-zine-inkMuted">{T.pickHint}</p>
 
       <div className="mt-3 space-y-2">

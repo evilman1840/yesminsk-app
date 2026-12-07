@@ -428,11 +428,15 @@ export const telegramService = {
     });
   },
 
+  partnerLink(id: Partner['id']) {
+    return `https://t.me/${BOT}/start?startapp=partner_${id}`;
+  },
+
   async sharePartner(partner: Partner) {
     const data: ShareData = {
       title: 'Поделиться местом',
       text: `${partner.sharePrompt} Ищу компанию хороших людей! И у ГУЛЯК здесь скидка ${partner.discount.value.replace(/^[−-]/, '')} ${partner.discount.what}`,
-      link: `https://t.me/${BOT}/start?startapp=partner_${partner.id}`
+      link: this.partnerLink(partner.id)
     };
     const message = { title: partner.name, text: data.text, url: data.link };
     try {

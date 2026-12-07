@@ -2710,6 +2710,10 @@ export const App: React.FC = () => {
               poll={poll}
               onClose={() => setIsPollOpen(false)}
               onVoted={setPoll}
+              onOpenPartner={(partner) => {
+                setInitialPartner(partner);
+                handleNavigate('main');
+              }}
               onAction={(tab) => {
                 setIsPollOpen(false);
                 if (POLL_TABS.includes(tab as TabId)) handleNavigate(tab as TabId);
