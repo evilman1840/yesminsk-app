@@ -9,6 +9,7 @@ import { ActivityGoal, UserProfile, LiveStatus, AppEvent, JoinOptions, placesFor
 import { MoodChips, MoodPicker, MoodFilter } from '../components/places/MoodPicker';
 import { PlaceSheet } from '../components/places/PlaceSheet';
 import { PlaceTypeFilter } from '../components/places/PlaceTypeFilter';
+import type { Partner } from '../components/partners/partners';
 import { telegramService } from '../services/telegram';
 import { MinskMap } from '../components/map/MinskMap';
 import { LiveStatusAnnouncement } from '../components/map/LiveStatusAnnouncement';
@@ -65,8 +66,11 @@ export interface MapScreenProps {
   onOpenEvents: () => void;
   onOpenPeople: () => void;
   onCreateEventAtPlace: (place: PlaceItem) => void;
+  onCreateEventAtPartner: (partner: Partner) => void;
   onToggleSavePlace: (place: PlaceItem) => Promise<PlaceItem>;
   initialPlaceId?: string | null;
+  initialPartner?: Partner;
+  onInitialPartnerUsed: () => void;
   poll?: PollData | null;               // опрос автора: пока не проголосовал, подпись в шапке зовёт голосовать
   onOpenPoll?: () => void;
 }
@@ -116,7 +120,10 @@ export const MapScreen: React.FC<MapScreenProps> = ({
   mapMode,
   onChangeMapMode,
   onCreateEventAtPlace,
+  onCreateEventAtPartner,
   initialPlaceId,
+  initialPartner,
+  onInitialPartnerUsed,
   poll,
   onOpenPoll,
   onOpenEvents,
@@ -267,6 +274,9 @@ export const MapScreen: React.FC<MapScreenProps> = ({
   return (
     <div className="relative h-full w-full overflow-hidden bg-zine-paper">
       <MinskMap
+        initialPartner={initialPartner}
+        onInitialPartnerUsed={onInitialPartnerUsed}
+        onCreateEventAtPartner={onCreateEventAtPartner}
         statusTopInset={mapMode === 'people' ? 176 : 124}
         users={mapMode === 'people' ? filteredUsers : mapMode === 'all' ? usersForMe : NO_USERS}
         events={mapMode === 'events' ? filteredEvents : mapMode === 'all' ? upcomingEvents : NO_EVENTS}

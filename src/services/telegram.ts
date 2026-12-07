@@ -1,3 +1,5 @@
+import { PARTNERS, type Partner } from '../components/partners/partners';
+
 export interface TelegramUser {
   id: number;
   first_name: string;
@@ -426,6 +428,24 @@ export const telegramService = {
     });
   },
 
+  async sharePartner(partner: Partner) {
+    const data: ShareData = {
+      title: 'Поделиться местом',
+      text: `Заглянем в «${partner.name}»? ${partner.address}. У гуляк здесь скидка ${partner.discount.value.replace(/^[−-]/, '')} ${partner.discount.what}. Купон найдёшь в ГУЛЯЙ!`,
+      link: `https://t.me/${BOT}/start?startapp=partner_${partner.id}`
+    };
+    const message = { title: partner.name, text: data.text, url: data.link };
+    try {
+      if (typeof navigator.share === 'function' && (!navigator.canShare || navigator.canShare(message))) {
+        await navigator.share(message);
+        return;
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+    }
+    openShare(data);
+  },
+
   // Отправить ссылку в чат Telegram (выбор чата)
   shareToTelegram(link: string, text: string) {
     const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
@@ -437,9 +457,10 @@ export const telegramService = {
   /**
    * Что открыть при запуске: сходку по ссылке (?event=<id>) или вкладку (?tab=events)
    */
-  getLaunchTarget(): { eventId?: string; repeatEventId?: string; claim?: boolean; forYou?: boolean; smartInviteId?: string; legacySmartInvite?: boolean; meetupQuestion?: { askerId?: number }; nearPing?: string; settings?: string; rsvp?: 'yes' | 'no'; buddy?: boolean; attendance?: boolean; tab?: string; placeId?: string; create?: CreateMeetupLink; want?: { placeId?: string }; userId?: string; together?: boolean; chat?: boolean; hello?: boolean; duel?: boolean; wishGroupId?: string; serial?: number; game?: { id?: string; code?: string; tractor?: boolean; sea?: { id?: string; code?: string }; draw?: { id?: string } } } {
+  getLaunchTarget(): { eventId?: string; repeatEventId?: string; claim?: boolean; forYou?: boolean; smartInviteId?: string; legacySmartInvite?: boolean; meetupQuestion?: { askerId?: number }; nearPing?: string; settings?: string; rsvp?: 'yes' | 'no'; buddy?: boolean; attendance?: boolean; tab?: string; placeId?: string; partner?: Partner; create?: CreateMeetupLink; want?: { placeId?: string }; userId?: string; together?: boolean; chat?: boolean; hello?: boolean; duel?: boolean; wishGroupId?: string; serial?: number; game?: { id?: string; code?: string; tractor?: boolean; sea?: { id?: string; code?: string }; draw?: { id?: string } } } {
     const params = new URLSearchParams(window.location.search);
     const startParam = tg()?.initDataUnsafe?.start_param || '';
+    const partnerId = startParam.startsWith('partner_') ? startParam.slice('partner_'.length) : undefined;
     const claimFromStart = startParam.startsWith('claim_') ? startParam.slice(6) : '';
     const eventId = params.get('event') || claimFromStart || (startParam.startsWith('event_') ? startParam.slice(6) : '') || undefined;
     const repeatEventId = params.get('repeat') || (startParam.startsWith('repeat_') ? startParam.slice(7) : '') || undefined;
@@ -475,6 +496,7 @@ export const telegramService = {
       settings: params.get('settings') || undefined, // «⚙️ Настроить или выключить»: анкета сразу на блоке «Сходки рядом»
       tab: params.get('tab') || undefined,
       placeId: create || want ? undefined : params.get('place') || undefined,
+      partner: PARTNERS.find((partner) => partner.id === partnerId),
       create,
       want,
       userId: params.get('user') || undefined, // «Посмотреть анкету» из «хочет пообщаться»

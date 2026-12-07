@@ -10,6 +10,7 @@ import { WAVE_TEXTS } from './texts/waves';
 import { telegramService, ShareData, SHARE_EVENT } from './services/telegram';
 import { api } from './services/api';
 import { MapScreen } from './screens/MapScreen';
+import type { Partner } from './components/partners/partners';
 import { FeedScreen } from './screens/FeedScreen';
 import { EventsScreen } from './screens/EventsScreen';
 import { OnboardingScreen } from './screens/OnboardingScreen';
@@ -220,7 +221,8 @@ export const App: React.FC = () => {
   const [focusQuestionnaire, setFocusQuestionnaire] = useState(false);
   const [inviteDismissed, setInviteDismissed] = useState(false);
   // Deep links always open their intended content first; no startup announcements during this session.
-  const inviteDeepLink = useMemo(() => Object.values(telegramService.getLaunchTarget()).some(v => v !== undefined && v !== false), []);
+  const launchTarget = useMemo(() => telegramService.getLaunchTarget(), []);
+  const inviteDeepLink = Object.values(launchTarget).some(v => v !== undefined && v !== false);
   // Автопоказ полноэкранного приглашения на входе убран (76,4% закрывали за 5 с): теперь оно спокойно живёт внутри карточки «Мой профиль»
   const invitePending = false;
   const markProfileInviteSeen = useCallback(() => {
@@ -425,6 +427,7 @@ export const App: React.FC = () => {
     }
   };
   const [initialPlaceId, setInitialPlaceId] = useState<string | null>(null);
+  const [initialPartner, setInitialPartner] = useState(launchTarget.partner);
   // Открыть форму сходки: из карточки места, по ссылке из бота или поста
   const [isAgePromptDismissed, setIsAgePromptDismissed] = useState(false);
   // Для openUserById: актуальные списки без пересоздания функции
@@ -484,7 +487,7 @@ export const App: React.FC = () => {
     try {
       const launches = Number(localStorage.getItem('yesminsk_launches') || '0') + 1;
       localStorage.setItem('yesminsk_launches', String(launches));
-      if (launches < 2 || localStorage.getItem('yesminsk_home_tip_shown')) return;
+      if (launchTarget.partner || launches < 2 || localStorage.getItem('yesminsk_home_tip_shown')) return;
       telegramService.homeScreenStatus().then((status) => {
         if (status === 'added') return;
         window.setTimeout(() => setIsHomeTipOpen(true), 4000);
@@ -1564,6 +1567,21 @@ export const App: React.FC = () => {
     setPendingCreate({ place: placeForMeetup(p), source: 'place' });
     handleNavigate('events');
   };
+  const createEventAtPartner = (partner: Partner) => {
+    const place = places.find((p) => p.mapUrl === partner.mapUrl);
+    setPendingCreate({
+      place: {
+        name: `${partner.name}, ${partner.address}`,
+        coordinates: partner.coordinates,
+        placeId: place?.id,
+        placeType: partner.kind
+      },
+      template: 'coffee',
+      source: 'place'
+    });
+    setIsNewspaperMode(false);
+    handleNavigate('events');
+  };
 
   // Число на вкладке «Сходки»: новые чужие сходки с прошлого захода на вкладку (куда не записан, ещё не начались)
   const [eventsBadgeSeen, setEventsBadgeSeen] = useState<Set<string>>(loadBadgeSeenEvents);
@@ -2000,9 +2018,12 @@ export const App: React.FC = () => {
                 activityUnread={unseenActivity}
                 onOpenActivity={openActivity}
                 initialPlaceId={initialPlaceId}
+                initialPartner={currentUser.profileCompleted && currentUser.hasAgreedToRules ? initialPartner : undefined}
+                onInitialPartnerUsed={() => setInitialPartner(undefined)}
                 poll={poll}
                 onOpenPoll={() => setIsPollOpen(true)}
                 onCreateEventAtPlace={createEventAtPlace}
+                onCreateEventAtPartner={createEventAtPartner}
               />
             )}
 

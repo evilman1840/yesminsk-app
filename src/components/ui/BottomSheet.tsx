@@ -15,8 +15,9 @@ export const BottomSheet: React.FC<{
   onClose: () => void;
   title?: string;
   children: React.ReactNode;
+  headerAction?: React.ReactNode;
   footer?: React.ReactNode; // закреплено внизу шторки — главные кнопки всегда на виду
-}> = ({ onClose, title, children, footer }) => {
+}> = ({ onClose, title, children, headerAction, footer }) => {
   const sheetRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -136,13 +137,16 @@ export const BottomSheet: React.FC<{
           >
             <div className="absolute top-2 left-1/2 -translate-x-1/2 w-10 h-1.5 rounded-full bg-zine-border" />
             <h3 className="font-serif font-bold text-title text-zine-ink pt-3 break-words min-w-0">{title}</h3>
-            <button
-              onClick={onClose}
-              aria-label="Закрыть"
-              className="mt-2 w-11 h-11 shrink-0 rounded-full bg-zine-card text-zine-inkMuted flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
-            >
-              <X size={22} />
-            </button>
+            <div className="mt-2 flex shrink-0 items-center gap-2">
+              {headerAction}
+              <button
+                onClick={onClose}
+                aria-label="Закрыть"
+                className="w-11 h-11 shrink-0 rounded-full bg-zine-card text-zine-inkMuted flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
+              >
+                <X size={22} />
+              </button>
+            </div>
           </div>
           <div ref={contentRef} className={`overflow-y-auto overscroll-contain px-5 ${footer ? '' : 'pb-safe'}`}>
             <div className="pb-4">{children}</div>

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, Clock, MapPin, Instagram, AtSign, Ticket, X } from 'lucide-react';
+import { ChevronDown, Clock, MapPin, Instagram, AtSign, Plus, Share2, Ticket, X } from 'lucide-react';
 import { BottomSheet } from '../ui/BottomSheet';
 import { telegramService } from '../../services/telegram';
 import { useBackButton } from '../../hooks/useTelegram';
@@ -15,7 +15,11 @@ const openLink = (partner: Partner, kind: AnalyticsPartnerLinkKind, url: string)
 };
 
 /** Компактная карточка партнёра: купон сверху, часы и адрес раскрываются по тапу */
-export const PartnerSheet: React.FC<{ partner: Partner; onClose: () => void }> = ({ partner, onClose }) => {
+export const PartnerSheet: React.FC<{
+  partner: Partner;
+  onClose: () => void;
+  onCreateMeetup?: () => void;
+}> = ({ partner, onClose, onCreateMeetup }) => {
   const [hoursOpen, setHoursOpen] = useState(false);
   const [couponOpen, setCouponOpen] = useState(false);
   const state = partnerOpenState(partner);
@@ -25,7 +29,21 @@ export const PartnerSheet: React.FC<{ partner: Partner; onClose: () => void }> =
 
   return (
     <>
-      <BottomSheet onClose={onClose}>
+      <BottomSheet
+        onClose={onClose}
+        headerAction={
+          <button
+            onClick={() => {
+              telegramService.haptic('light');
+              void telegramService.sharePartner(partner);
+            }}
+            aria-label="Поделиться"
+            className="w-11 h-11 rounded-full bg-zine-card text-zine-ink flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
+          >
+            <Share2 size={20} />
+          </button>
+        }
+      >
         {/* Шапка: лого, имя, подпись и соцсети */}
         <div className="flex items-center gap-3 pt-1">
           <img
@@ -83,6 +101,16 @@ export const PartnerSheet: React.FC<{ partner: Partner; onClose: () => void }> =
             Показать на кассе
           </button>
         </div>
+
+        {onCreateMeetup && (
+          <button
+            onClick={onCreateMeetup}
+            className="mt-3 w-full min-h-[48px] rounded-zine-sm border border-zine-border bg-zine-card text-zine-ink font-bold text-body flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer"
+          >
+            <Plus size={20} className="text-zine-terracotta" />
+            Собрать здесь сходку
+          </button>
+        )}
 
         {/* Чем заняться (если у партнёра есть список активностей) */}
         {partner.highlights && partner.highlights.length > 0 && (

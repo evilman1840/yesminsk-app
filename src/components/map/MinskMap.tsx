@@ -44,6 +44,9 @@ export interface MinskMapProps {
   onToggleJoinEvent?: (event: AppEvent) => void;
   places?: PlaceItem[];
   onSelectPlace?: (place: PlaceItem) => void;
+  initialPartner?: Partner;
+  onInitialPartnerUsed?: () => void;
+  onCreateEventAtPartner?: (partner: Partner) => void;
   onUpdateLocation?: (coords: [number, number]) => void;
   onUpdateUserCoordinates?: (coords: [number, number]) => void;
   userLocation?: [number, number];
@@ -823,6 +826,9 @@ export const MinskMap: React.FC<MinskMapProps> = ({
   applyFuzzyOffset = false,
   places = [],
   onSelectPlace,
+  initialPartner,
+  onInitialPartnerUsed,
+  onCreateEventAtPartner,
   shownCoords,
   statusTopInset = 124,
   picking = false,
@@ -838,6 +844,11 @@ export const MinskMap: React.FC<MinskMapProps> = ({
   const [clusterItems, setClusterItems] = useState<ClusterItem[] | null>(null);
   const [isGpsLoading, setIsGpsLoading] = useState(false);
   const [selectedPartner, setSelectedPartner] = useState<Partner | null>(null);
+  useEffect(() => {
+    if (!initialPartner) return;
+    setSelectedPartner(initialPartner);
+    onInitialPartnerUsed?.();
+  }, [initialPartner, onInitialPartnerUsed]);
   const handleUpdate = onUpdateLocation || onUpdateUserCoordinates;
 
   // Восстановление сохраненных координат из localStorage
@@ -996,7 +1007,15 @@ export const MinskMap: React.FC<MinskMapProps> = ({
         />
       </Map>
 
-      {selectedPartner && <PartnerSheet partner={selectedPartner} onClose={() => setSelectedPartner(null)} />}
+      {selectedPartner && (
+        <PartnerSheet
+          partner={selectedPartner}
+          onClose={() => setSelectedPartner(null)}
+          onCreateMeetup={selectedPartner.kind === 'Кофейня' && onCreateEventAtPartner
+            ? () => onCreateEventAtPartner(selectedPartner)
+            : undefined}
+        />
+      )}
 
       {clusterItems && (
         <BottomSheet title={`Здесь ${clusterItems.length}`} onClose={() => setClusterItems(null)}>
