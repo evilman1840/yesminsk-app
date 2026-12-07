@@ -368,16 +368,21 @@ const MinskMapContent: React.FC<{
     );
   }, [ymaps]);
 
-  // 3в. Партнёры (скидка для своих): 3D-иконка с паром или искрами. Приближено: крупная, с табличкой
+  // 3в. Партнёры (скидка для своих): у каждого своя 3D-иконка, анимация и контрастная тема
   const partnerLayouts = useMemo(() => {
     if (!ymaps) return null;
     const f = (ymaps as any).templateLayoutFactory;
-    return {
-      steamLeftBig: f.createClass(partnerPinMarkup(PARTNER_BIG, true, 'steam', 'left')),
-      steamLeftSmall: f.createClass(partnerPinMarkup(PARTNER_SMALL, false, 'steam', 'left')),
-      sparksRightBig: f.createClass(partnerPinMarkup(PARTNER_BIG, true, 'sparks', 'right')),
-      sparksRightSmall: f.createClass(partnerPinMarkup(PARTNER_SMALL, false, 'sparks', 'right')),
-    };
+    const map: Record<string, { big: any; small: any }> = {};
+    for (const p of PARTNERS) {
+      const fx = p.effect ?? 'steam';
+      const side = p.discountSide ?? 'left';
+      const theme = p.pinTheme ?? 'emerald';
+      map[p.id] = {
+        big: f.createClass(partnerPinMarkup(PARTNER_BIG, true, fx, side, theme)),
+        small: f.createClass(partnerPinMarkup(PARTNER_SMALL, false, fx, side, theme)),
+      };
+    }
+    return map;
   }, [ymaps]);
 
   // 4. Макет кластера людей (несколько человек рядом)
@@ -657,8 +662,8 @@ const MinskMapContent: React.FC<{
     if (picking || !partnerLayouts) return null;
     const s = isZoomedIn ? PARTNER_BIG : PARTNER_SMALL;
     return PARTNERS.map((partner) => {
-      const key = partner.effect === 'sparks' ? 'sparksRight' : 'steamLeft';
-      const layout = isZoomedIn ? partnerLayouts[`${key}Big`] : partnerLayouts[`${key}Small`];
+      const pair = partnerLayouts[partner.id];
+      const layout = isZoomedIn ? pair?.big : pair?.small;
       return (
         <Placemark
           key={`partner-${partner.id}-${isZoomedIn ? 'big' : 'small'}`}

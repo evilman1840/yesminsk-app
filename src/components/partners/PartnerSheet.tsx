@@ -184,11 +184,11 @@ const PartnerCoupon: React.FC<{ partner: Partner; plaqueTop: string; plaqueBotto
           )}
           <img src={partner.cup} alt="" className="relative w-full h-full" />
           <div
-            className="pointer-events-none absolute left-[64.5%] top-[19%] w-[35%] -translate-x-1/2 -translate-y-1/2 rotate-[13deg] text-center leading-none text-[#4A2E1C]"
-            style={{ textShadow: '0 1px 0 rgba(255,240,215,.55)' }}
+            className="pointer-events-none absolute left-[64.5%] top-[20.4%] w-[37%] -translate-x-1/2 -translate-y-1/2 rotate-[14.5deg] text-center leading-none"
+            style={{ color: partner.pinTheme === 'violet' ? '#3B0764' : '#4A2E1C', textShadow: '0 1px 0 rgba(255,255,255,.6)' }}
           >
-            <div className="font-hand font-bold text-[14px] leading-[0.92] whitespace-nowrap">{plaqueTop}</div>
-            <div className="font-serif font-extrabold text-[15px] leading-[1.05] whitespace-nowrap">{plaqueBottom}</div>
+            <div className="font-hand font-bold text-[13px] leading-[0.95] whitespace-nowrap">{plaqueTop}</div>
+            <div className="font-serif font-extrabold text-[13px] tracking-tight leading-[1.05] whitespace-nowrap">{plaqueBottom}</div>
           </div>
         </div>
 

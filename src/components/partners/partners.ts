@@ -26,6 +26,7 @@ export interface Partner {
   logo: string;
   cup: string;             // 3D-картинка для метки на карте
   effect?: 'steam' | 'sparks'; // анимация над меткой: пар для кофе, искры для активного отдыха
+  pinTheme?: 'emerald' | 'violet'; // контрастная тема метки (не оранжевая, чтобы не сливалась с людьми)
   discountSide?: 'left' | 'right'; // с какой стороны крепить бирку скидки, чтобы не закрывать детали
   highlights?: string[];   // короткий список, чем заняться (если есть)
   discount: { value: string; what: string; note: string };
@@ -39,6 +40,8 @@ const BALKON_WEND = { open: '08:30', close: '21:00' };
 
 const PARK_WDAY = { open: '10:00', close: '21:00' };
 const PARK_WEND = { open: '10:00', close: '22:00' };
+
+const REMARKA_DAY = { open: '09:00', close: '21:00' };
 
 export const PARTNERS: Partner[] = [
   {
@@ -98,6 +101,33 @@ export const PARTNERS: Partner[] = [
     hoursShort: [
       { days: 'Пн–Чт', ...PARK_WDAY, dayIndexes: [1, 2, 3, 4] },
       { days: 'Пт–Вс', ...PARK_WEND, dayIndexes: [5, 6, 0] },
+    ],
+  },
+  {
+    id: 'remarka',
+    name: 'Remarka',
+    kind: 'Кофейня',
+    plaqueTop: 'кофейня',
+    plaqueBottom: 'Remarka',
+    shortLabel: 'КОФЕ',
+    tagline: 'кофе на Хоружей',
+    coordinates: [53.917676, 27.578216],
+    address: 'ул. Веры Хоружей, 5',
+    addressHint: 'у метро пл. Якуба Коласа',
+    mapUrl: 'https://yandex.by/maps/-/CXDG4U0A',
+    instagram: 'https://www.instagram.com/remarka_na_horuzhej/',
+    threads: 'https://www.threads.com/@remarka_na_horuzhej',
+    logo: '/partners/remarka-logo.jpg',
+    cup: '/partners/remarka-cup.png',
+    effect: 'steam',
+    pinTheme: 'violet',
+    highlights: [
+      '💜 Скидка 10% действует на весь чек',
+    ],
+    discount: { value: '−10%', what: 'на весь чек', note: 'Покажи купон на кассе до оплаты' },
+    week: [REMARKA_DAY, REMARKA_DAY, REMARKA_DAY, REMARKA_DAY, REMARKA_DAY, REMARKA_DAY, REMARKA_DAY],
+    hoursShort: [
+      { days: 'Ежедневно', ...REMARKA_DAY, dayIndexes: [0, 1, 2, 3, 4, 5, 6] },
     ],
   },
 ];
