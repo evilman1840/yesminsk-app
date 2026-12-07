@@ -1576,7 +1576,7 @@ export const App: React.FC = () => {
         placeId: place?.id,
         placeType: partner.kind
       },
-      template: 'coffee',
+      template: partner.kind === 'Кофейня' ? 'coffee' : undefined,
       source: 'place'
     });
     setIsNewspaperMode(false);

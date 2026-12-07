@@ -17,6 +17,7 @@ export interface Partner {
   plaqueBottom?: string;   // нижняя строка на деревянной табличке (по умолчанию name)
   shortLabel: string;      // короткая подпись на маленькой метке: «КОФЕ», «ПАРК»
   tagline: string;         // подпись рукописным шрифтом
+  sharePrompt: string;
   coordinates: [number, number]; // [lat, lng]
   address: string;
   addressHint?: string;
@@ -52,6 +53,7 @@ export const PARTNERS: Partner[] = [
     plaqueBottom: 'Балкон',
     shortLabel: 'КОФЕ',
     tagline: 'кофе • рассветы',
+    sharePrompt: 'Кто на кофе в «Балконе»?',
     coordinates: [53.907488, 27.438223],
     address: 'ул. Притыцкого, 144',
     addressHint: 'у метро Каменная Горка',
@@ -80,6 +82,7 @@ export const PARTNERS: Partner[] = [
     plaqueBottom: '0,67',
     shortLabel: 'ПАРК',
     tagline: 'отдыхай активно!',
+    sharePrompt: 'Кто со мной в Парк 0,67?',
     coordinates: [53.789416, 27.505395],
     address: 'Сеницкий сельсовет',
     addressHint: '4 км от МКАД, Слуцкое направление',
@@ -111,6 +114,7 @@ export const PARTNERS: Partner[] = [
     plaqueBottom: 'Remarka',
     shortLabel: 'КОФЕ',
     tagline: 'кофе на Хоружей',
+    sharePrompt: 'Кто на кофе в Remarka?',
     coordinates: [53.917676, 27.578216],
     address: 'ул. Веры Хоружей, 5',
     addressHint: 'у метро пл. Якуба Коласа',

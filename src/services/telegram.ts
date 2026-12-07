@@ -431,7 +431,7 @@ export const telegramService = {
   async sharePartner(partner: Partner) {
     const data: ShareData = {
       title: 'Поделиться местом',
-      text: `Заглянем в «${partner.name}»? ${partner.address}. У гуляк здесь скидка ${partner.discount.value.replace(/^[−-]/, '')} ${partner.discount.what}. Купон найдёшь в ГУЛЯЙ!`,
+      text: `${partner.sharePrompt} Ищу компанию хороших людей! И у ГУЛЯК здесь скидка ${partner.discount.value.replace(/^[−-]/, '')} ${partner.discount.what}`,
       link: `https://t.me/${BOT}/start?startapp=partner_${partner.id}`
     };
     const message = { title: partner.name, text: data.text, url: data.link };

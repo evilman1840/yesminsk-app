@@ -1011,9 +1011,7 @@ export const MinskMap: React.FC<MinskMapProps> = ({
         <PartnerSheet
           partner={selectedPartner}
           onClose={() => setSelectedPartner(null)}
-          onCreateMeetup={selectedPartner.kind === 'Кофейня' && onCreateEventAtPartner
-            ? () => onCreateEventAtPartner(selectedPartner)
-            : undefined}
+          onCreateMeetup={onCreateEventAtPartner && (() => onCreateEventAtPartner(selectedPartner))}
         />
       )}
 
