@@ -61,71 +61,6 @@ const HeroDoodle: React.FC = () => (
   </svg>
 );
 
-async function buildSharePng(comic: DrawComic): Promise<Blob | null> {
-  try {
-    const canvas = document.createElement('canvas');
-    const W = 900;
-    const H = 680;
-    canvas.width = W;
-    canvas.height = H;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-
-    ctx.fillStyle = '#FAF7F2';
-    ctx.fillRect(0, 0, W, H);
-
-    ctx.fillStyle = '#D95C3C';
-    ctx.font = '700 22px -apple-system, BlinkMacSystemFont, sans-serif';
-    ctx.fillText('ГУЛЯЙ! · МИНСК РИСУЕТ', 44, 56);
-
-    const lastGuess = comic.steps[comic.steps.length - 1]?.text || 'Смешной финал';
-    ctx.fillStyle = '#2B2623';
-    ctx.font = '700 32px Georgia, serif';
-    ctx.fillText(`Было: «${comic.prompt.slice(0, 34)}»`, 44, 108);
-    ctx.fillStyle = '#D95C3C';
-    ctx.fillText(`Стало: «${lastGuess.slice(0, 34)}»`, 44, 152);
-
-    const drawings = comic.steps.filter((s) => s.kind === 'draw' && s.image).slice(0, 2);
-    const loadImg = (src: string) =>
-      new Promise<HTMLImageElement | null>((resolve) => {
-        const img = new Image();
-        img.onload = () => resolve(img);
-        img.onerror = () => resolve(null);
-        img.src = src;
-      });
-
-    for (let i = 0; i < drawings.length; i++) {
-      const boxX = 44 + i * 416;
-      const boxY = 186;
-      const boxW = 396;
-      const boxH = 380;
-      ctx.fillStyle = '#FFFDF9';
-      ctx.strokeStyle = '#E8DFD5';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.roundRect(boxX, boxY, boxW, boxH, 24);
-      ctx.fill();
-      ctx.stroke();
-
-      const img = await loadImg(drawings[i].image!);
-      if (img) {
-        ctx.drawImage(img, boxX + 12, boxY + 12, boxW - 24, boxH - 52);
-      }
-      ctx.fillStyle = '#6B635C';
-      ctx.font = '600 18px -apple-system, BlinkMacSystemFont, sans-serif';
-      ctx.fillText(`🎨 ${drawings[i].firstName}`, boxX + 18, boxY + boxH - 16);
-    }
-
-    ctx.fillStyle = '#6B635C';
-    ctx.font = '600 20px -apple-system, BlinkMacSystemFont, sans-serif';
-    ctx.fillText('Сыграй с Минском: t.me/yesminsk_app_bot', 44, H - 36);
-
-    return await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-  } catch {
-    return null;
-  }
-}
-
 export const DrawGame: React.FC<{
   initialComicId?: string;
   onExit: () => void;
@@ -156,6 +91,7 @@ export const DrawGame: React.FC<{
   const [errMsg, setErrMsg] = useState('');
   const [toast, setToast] = useState('');
   const [shareOpen, setShareOpen] = useState(false);
+  const [sendingCard, setSendingCard] = useState(false);
 
   const showToast = useCallback((text: string) => {
     setToast(text);
@@ -476,32 +412,21 @@ export const DrawGame: React.FC<{
     setShareOpen(false);
   };
 
-  const handleSaveCard = async () => {
-    if (!comic) return;
+  const handleSendCardToBot = async () => {
+    if (!comic || sendingCard) return;
     telegramService.haptic('medium');
-    const blob = await buildSharePng(comic);
-    if (!blob) {
-      showToast('Не получилось собрать картинку');
-      return;
+    setSendingCard(true);
+    try {
+      await api.drawSendCard(comic.id);
+      telegramService.haptic('success');
+      showToast('Открытка уже у тебя в чате с ботом @yesminsk_app_bot 📩');
+      setShareOpen(false);
+    } catch (e: any) {
+      telegramService.haptic('error');
+      showToast(e?.message || 'Не получилось прислать открытку');
+    } finally {
+      setSendingCard(false);
     }
-    const file = new File([blob], `gulyai-comic-${comic.id.slice(-5)}.png`, { type: 'image/png' });
-    if (navigator.share && navigator.canShare?.({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file], title: 'Комикс из ГУЛЯЙ!' });
-        setShareOpen(false);
-        return;
-      } catch {
-        /* fallback к скачиванию */
-      }
-    }
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = file.name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
-    showToast('Картинка сохранена! Можно кидать прямо в Threads 🖼');
-    setShareOpen(false);
   };
 
   const readyUnseen = lobby?.myComics.find((c) => c.unseen);
@@ -1082,16 +1007,17 @@ export const DrawGame: React.FC<{
             </div>
             <div className="text-xs text-zine-inkMuted text-center">{DT.shareSheetNote}</div>
             <button
-              onClick={handleOpenThreads}
-              className="w-full min-h-[50px] rounded-2xl bg-zine-terracotta text-white font-bold text-sm active:scale-[0.98]"
+              onClick={handleSendCardToBot}
+              disabled={sendingCard}
+              className="w-full min-h-[50px] rounded-2xl bg-zine-terracotta text-white font-bold text-sm active:scale-[0.98] disabled:opacity-60"
             >
-              {DT.shareOpenThreads}
+              {sendingCard ? DT.shareSendingPng : DT.shareSavePng}
             </button>
             <button
-              onClick={handleSaveCard}
+              onClick={handleOpenThreads}
               className="w-full min-h-[46px] rounded-2xl bg-zine-cardElevated border border-zine-border font-bold text-sm text-zine-ink active:scale-[0.98]"
             >
-              {DT.shareSavePng}
+              {DT.shareOpenThreads}
             </button>
           </div>
       </BottomSheet>

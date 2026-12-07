@@ -1052,6 +1052,10 @@ class ApiService {
   async drawReport(id: string, stepIdx: number): Promise<void> {
     await this.request(`/draw/${id}/report`, { method: 'POST', body: JSON.stringify({ stepIdx }) }, true);
   }
+
+  async drawSendCard(id: string): Promise<{ ok: boolean }> {
+    return this.request<{ ok: boolean }>(`/draw/${id}/send-card`, { method: 'POST' });
+  }
 }
 
 export const api = new ApiService();
