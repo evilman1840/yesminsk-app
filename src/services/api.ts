@@ -366,6 +366,14 @@ class ApiService {
   }
 
   // Экран «Спасибо» после перевода: значок в анкете и разрешение сказать спасибо по имени
+  async markAlreadySupporting(): Promise<void> {
+    await this.request("/support/already", { method: "POST" });
+  }
+
+  async sendSupportFeedback(answer: string): Promise<void> {
+    await this.request("/support/feedback", { method: "POST", body: JSON.stringify({ answer }) });
+  }
+
   async sendDonateThanks(badge: boolean, thanks: boolean): Promise<{ success: boolean }> {
     return this.request('/fund/thanks', { method: 'POST', body: JSON.stringify({ badge, thanks }) });
   }

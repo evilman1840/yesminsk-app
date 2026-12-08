@@ -98,7 +98,7 @@ export const HostBadges: React.FC<{ host?: Partial<HostInfo> | null; className?:
             </BottomSheet>
           )}
           {isHostsOpen && <HostsSheet onClose={() => setIsHostsOpen(false)} />}
-          {isDonateOpen && <DonateSheet onClose={() => setIsDonateOpen(false)} />}
+          {isDonateOpen && <DonateSheet source="badges" onClose={() => setIsDonateOpen(false)} />}
         </span>
       )}
     </>

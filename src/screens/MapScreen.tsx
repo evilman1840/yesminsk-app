@@ -594,6 +594,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
 
       {isDonateOpen && (
         <DonateSheet
+          source="map"
           onClose={() => setIsDonateOpen(false)}
           onOpenNews={() => {
             setIsDonateOpen(false);

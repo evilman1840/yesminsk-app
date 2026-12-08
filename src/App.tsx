@@ -1,3 +1,4 @@
+import { DONATION_SOURCES, type DonationSource } from './analytics/contract';
 import { configureAnalytics, analyticsSessionScreen } from './analytics/runtime';
 import { AnalyticsScreen } from './analytics/contract';
 import { ProfileInviteBanner } from './profile/ProfileInviteBanner';
@@ -343,6 +344,22 @@ export const App: React.FC = () => {
     }
   });
   const [isDonateOpen, setIsDonateOpen] = useState(false);
+  const [donationSource, setDonationSource] = useState<DonationSource>();
+  const [alreadySupporting, setAlreadySupporting] = useState(false);
+  const supportLinkOpened = useRef(false);
+  const openSupport = (source?: DonationSource, already = false) => {
+    setDonationSource(source);
+    setAlreadySupporting(already);
+    setIsDonateOpen(true);
+  };
+  useEffect(() => {
+    const start = window.Telegram?.WebApp?.initDataUnsafe?.start_param;
+    const raw = start?.startsWith('support_') ? start.slice(8) : new URLSearchParams(window.location.search).get('support');
+    const source = DONATION_SOURCES.find(value => value === raw || value + '_already' === raw);
+    if (!source || supportLinkOpened.current || !isMeLoaded || !currentUser.ageConfirmed || !currentUser.hasAgreedToRules || currentUser.legalVersion !== LEGAL_VERSION || ['deleted', 'banned'].includes(currentScreen)) return;
+    supportLinkOpened.current = true;
+    openSupport(source, raw?.endsWith('_already'));
+  }, [isMeLoaded, currentUser.ageConfirmed, currentUser.hasAgreedToRules, currentUser.legalVersion, currentScreen]);
   // Организатор сходки с оплатой ему (отметили позже, не при создании): при входе — окно «Донат для ГУЛЯЙ»
   const [isHostDonateOpen, setIsHostDonateOpen] = useState(false);
   const hostDonateChecked = useRef(false);
@@ -2099,7 +2116,7 @@ export const App: React.FC = () => {
               <NewsScreen
                 news={news}
                 isLoading={isNewsLoading}
-                onOpenDonate={() => setIsDonateOpen(true)}
+                onOpenDonate={() => openSupport("news")}
                 onBack={() => handleNavigate(lastMainTabRef.current || 'main')}
               />
             )}
@@ -2485,7 +2502,7 @@ export const App: React.FC = () => {
             onOpenMyWishes={() => openWishSheet({ mine: true })}
             onOpenMonthHosts={() => setIsMonthHostsOpen(true)}
             onOpenPlaces={() => handleNavigate('places')}
-            onOpenDonate={() => setIsDonateOpen(true)}
+            onOpenDonate={() => openSupport("menu")}
           />
 
           {isAccountOpen && (
@@ -2720,13 +2737,15 @@ export const App: React.FC = () => {
               }}
               onDonate={() => {
                 setIsPollOpen(false);
-                setIsDonateOpen(true);
+                openSupport("poll");
               }}
             />
           )}
 
           {isDonateOpen && (
             <DonateSheet
+              source={donationSource}
+              already={alreadySupporting}
               onClose={() => {
                 setIsDonateOpen(false);
                 // Открыли донат из серии — досматриваем с того же места

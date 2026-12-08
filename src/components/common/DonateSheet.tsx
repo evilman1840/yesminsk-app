@@ -1,6 +1,7 @@
+import type { DonationSource } from '../../analytics/contract';
 import { track } from '../../analytics/runtime';
 import { useAnalyticsView } from '../../analytics/hooks';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useFund } from './FundBar';
 import { Loader2, Copy, Check, ChevronDown } from 'lucide-react';
 import { BottomSheet } from '../ui/BottomSheet';
@@ -11,7 +12,7 @@ import { isOwnPhoto, NO_PHOTO } from '../../utils/thumb';
 import { Pechka, Donut, TierIcon, moodFor } from '../ui/Pechka';
 
 const num = (n: number) => (Math.round(n * 100) / 100).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
-const dayMonth = (iso: string) => new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+export const SUPPORT_MESSAGE = 'Я один делаю ГУЛЯЙ! и уделяю проекту минимум пять часов каждый день, даже в выходные. Донаты помогают оплачивать серверы и платные инструменты ИИ. Ты помогаешь развитию дружбы, знакомств и сходок 💛';
 
 // «из 500 рублей», «из 21 рубля»
 const ofRubles = (n: number) => (Number.isInteger(n) && n % 10 === 1 && n % 100 !== 11 ? 'рубля' : 'рублей');
@@ -38,10 +39,10 @@ const DONUTS = 20; // пончиков на шкале = цель месяца
  * Заголовок → цель месяца (/fund, /goal) → кнопка «Поддержать картой» → другие способы (свёрнуты)
  * → две строки доверия → «Готово, перевод сделан ✓» (экран «Спасибо», на честном слове)
  */
-export const DonateSheet: React.FC<{ onClose: () => void; onOpenNews?: () => void }> = ({ onClose, onOpenNews }) => {
-  useAnalyticsView('gulyai_donation_opened', undefined);
+export const DonateSheet: React.FC<{ onClose: () => void; onOpenNews?: () => void; source?: DonationSource; already?: boolean }> = ({ onClose, onOpenNews, source, already }) => {
+  useAnalyticsView('gulyai_donation_opened', undefined, { donation_source: source });
   const [busyStars, setBusyStars] = useState<number | null>(null);
-  const [thanks, setThanks] = useState(false);
+  const [thanks, setThanks] = useState(Boolean(already));
   const [showOther, setShowOther] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
@@ -66,7 +67,7 @@ export const DonateSheet: React.FC<{ onClose: () => void; onOpenNews?: () => voi
   };
 
   const donateStars = async (stars: number) => {
-    track('gulyai_donation_checkout', { donation_method: 'stars' });
+    track('gulyai_donation_checkout', { donation_source: source, donation_method: 'stars' });
     setError(null);
     setBusyStars(stars);
     try {
@@ -83,12 +84,12 @@ export const DonateSheet: React.FC<{ onClose: () => void; onOpenNews?: () => voi
     }
   };
 
-  if (thanks) return <ThanksSheet onClose={onClose} />;
+  if (thanks) return <ThanksSheet onClose={onClose} source={source} markSupporting />;
 
   const month = fund?.month;
   const filled = month ? Math.min(100, (month.raised / Math.max(1, month.goal)) * 100) : null;
   const donuts = filled === null ? 0 : Math.round((filled / 100) * DONUTS);
-  const last = fund?.lastTransfer;
+  const erip = DONATE_COPY.find(item => item.method === "erip")!;
 
   return (
     <BottomSheet title="Накорми донатами 🍩" onClose={onClose}>
@@ -96,7 +97,7 @@ export const DonateSheet: React.FC<{ onClose: () => void; onOpenNews?: () => voi
       <div className="flex items-center gap-3">
         <Pechka mood={moodFor(filled)} size={72} className="shrink-0" />
         <p className="text-sm2 text-zine-ink">
-          Я делаю ГУЛЯЙ! один, без инвесторов и рекламы. Каждый донат-пончик — это сервер, новое в приложении и помощь приютам.{' '}
+          {SUPPORT_MESSAGE}{' '}
           <b>Миша Спасатель</b>
         </p>
       </div>
@@ -120,7 +121,6 @@ export const DonateSheet: React.FC<{ onClose: () => void; onOpenNews?: () => voi
             <Donut key={i} empty={i >= donuts} />
           ))}
         </div>
-        <p className="mt-1.5 text-cap text-zine-inkMuted">🐾 51% приютам и сходкам · 🛠 49% на ГУЛЯЙ!</p>
       </div>
 
       {/* 3. Сколько пончиков (1 пончик = 1 рубль) — подсказка, и главная кнопка с суммой */}
@@ -147,19 +147,28 @@ export const DonateSheet: React.FC<{ onClose: () => void; onOpenNews?: () => voi
       </div>
       <button
         data-analytics="donation_checkout" onClick={() => {
-          track('gulyai_donation_checkout', { donation_method: 'card' });
+          track('gulyai_donation_checkout', { donation_source: source, donation_method: 'card' });
           telegramService.openLink(CARD_URL_BY_RUB[TIERS[tier].rub] || CARD_URL);
         }}
         className="mt-3 w-full min-h-14 py-2 rounded-zine-sm bg-zine-terracotta text-white cursor-pointer active:scale-[0.99] transition-transform"
       >
-        <span className="block text-lead font-bold">Накормить донатом · {TIERS[tier].rub} р.</span>
-        <span className="block text-cap font-medium opacity-90">онлайн на карту</span>
+        <span className="block text-lead font-bold">Поддержать картой · {TIERS[tier].rub} р.</span>
       </button>
+      <button
+        onClick={() => {
+          track('gulyai_donation_details_clicked', { donation_source: source, donation_method: 'erip' });
+          void copyValue(erip.copy);
+        }}
+        className="mt-2 w-full min-h-14 rounded-zine-sm border border-zine-terracotta font-bold text-zine-terracotta active:scale-[0.98] transition-transform"
+      >
+        {copied === erip.copy ? 'Реквизиты ЕРИП скопированы ✓' : 'Поддержать через ЕРИП'}
+      </button>
+      {copied === erip.copy && <p className="mt-1 text-cap text-zine-inkMuted">Открой ЕРИП в своём банке и вставь скопированные реквизиты.</p>}
       <p className="mt-1.5 text-cap text-zine-inkMuted text-center">
         <b className="text-zine-ink">1 пончик = 1 рубль.</b> Другая сумма?{' '}
         <button
           data-analytics="donation_checkout" onClick={() => {
-            track('gulyai_donation_checkout', { donation_method: 'card' });
+            track('gulyai_donation_checkout', { donation_source: source, donation_method: 'card' });
             telegramService.openLink(CARD_URL);
           }}
           className="font-semibold text-zine-terracotta underline underline-offset-2 cursor-pointer"
@@ -170,25 +179,25 @@ export const DonateSheet: React.FC<{ onClose: () => void; onOpenNews?: () => voi
 
       <button
         onClick={() => {
-          if (!showOther) track('gulyai_donation_methods_opened');
+          if (!showOther) track('gulyai_donation_methods_opened', { donation_source: source });
           setShowOther(!showOther);
         }}
         aria-expanded={showOther}
         className="mt-1 w-full h-11 flex items-center justify-center gap-1 text-sm2 font-semibold text-zine-inkMuted cursor-pointer"
       >
-        Другие способы: ЕРИП, телефон, звёзды
+        Другие способы: телефон и звёзды
         <ChevronDown size={18} className={`transition-transform ${showOther ? 'rotate-180' : ''}`} />
       </button>
 
       {showOther && (
         <div className="space-y-2">
-          {DONATE_COPY.map((item) => {
+          {DONATE_COPY.filter(item => item.method !== "erip").map((item) => {
             const isCopied = copied === item.copy;
             return (
               <button
                 key={item.title}
                 onClick={() => {
-                  track('gulyai_donation_details_clicked', { donation_method: item.method });
+                  track('gulyai_donation_details_clicked', { donation_source: source, donation_method: item.method });
                   void copyValue(item.copy);
                 }}
                 className="w-full p-3 rounded-zine-sm bg-zine-card flex items-center gap-3 text-left cursor-pointer active:scale-[0.99] transition-transform"
@@ -227,28 +236,19 @@ export const DonateSheet: React.FC<{ onClose: () => void; onOpenNews?: () => voi
 
       {/* 4. Две строки доверия */}
       <div className="mt-3 space-y-1">
-        {fund?.people ? <p className="text-sm2 text-zine-ink">🧡 {fedLine(fund.people)}</p> : null}
-        {last &&
-          (onOpenNews ? (
-            <button onClick={onOpenNews} className="block w-full text-left text-sm2 text-zine-ink cursor-pointer">
-              🐾 Помог: {dayMonth(last.at)}, {num(last.amount)} р. → <span className="underline decoration-zine-terracotta/50 underline-offset-2">{last.to}</span>
-            </button>
-          ) : (
-            <p className="text-sm2 text-zine-ink">
-              🐾 Помог: {dayMonth(last.at)}, {num(last.amount)} р. → {last.to}
-            </p>
-          ))}
+        <p className="text-sm2 text-zine-ink">🧡 {(fund?.people ?? 0) > 80 ? fedLine(fund!.people!) : 'ГУЛЯЙ! уже поддержали больше 80 человек'}. Многие помогают снова, в том числе каждую неделю.</p>
+        {onOpenNews && <button onClick={onOpenNews} className="min-h-11 text-sm2 text-zine-terracotta underline">Что нового в проекте</button>}
       </div>
 
       {/* 5. После перевода */}
       <button
         onClick={() => {
-          track('gulyai_donation_self_reported');
+          track('gulyai_donation_self_reported', { donation_source: source });
           setThanks(true);
         }}
         className="mt-3 mx-auto block px-3 h-10 text-cap font-semibold text-zine-inkMuted underline underline-offset-2 cursor-pointer"
       >
-        Готово, Печка накормлена ✓
+        Я уже поддерживаю 🍩
       </button>
     </BottomSheet>
   );
@@ -286,19 +286,34 @@ interface MyCard {
  * Суммы и счётчик людей не меняются. Вторая галочка попадает в список /thanks у автора.
  * После «Готово» со значком показываем «СПАСИБО!» и превью своей анкеты, чтобы было видно, как она теперь выглядит
  */
-export const ThanksSheet: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+export const ThanksSheet: React.FC<{ onClose: () => void; source?: DonationSource; markSupporting?: boolean }> = ({ onClose, source, markSupporting }) => {
   const [badge, setBadge] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  const [alreadyHasBadge, setAlreadyHasBadge] = useState(false);
+  useEffect(() => {
+    if (markSupporting) void api.markAlreadySupporting().catch(() => setSaveError(true));
+    void api.getMe().then(me => setAlreadyHasBadge(Boolean(me?.isSupporter))).catch(() => {});
+  }, [markSupporting]);
   const [named, setNamed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ card: MyCard | null; named: boolean } | null>(null);
 
+
   const submit = async () => {
-    if (!badge && !named) {
+    if (!badge && !named && !saveError) {
       onClose();
       return;
     }
     setBusy(true);
-    await api.sendDonateThanks(badge, named).catch(() => {});
+    try {
+      if (markSupporting) await api.markAlreadySupporting();
+      await api.sendDonateThanks(badge, named);
+      if (badge) track('gulyai_donation_badge_claimed', { donation_source: source });
+    } catch {
+      setSaveError(true);
+      setBusy(false);
+      return;
+    }
     let card: MyCard | null = null;
     if (badge) {
       const me = await api.getMe().catch(() => null);
@@ -340,7 +355,7 @@ export const ThanksSheet: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             </p>
           </>
         ) : (
-          <p className="text-body text-zine-ink">Твоя поддержка очень важна для меня и для приютов.</p>
+          <p className="text-body text-zine-ink">Спасибо, что помогаешь мне развивать ГУЛЯЙ!</p>
         )}
         {done.named && <p className="mt-2 text-sm2 text-zine-ink text-center">Скоро скажу тебе спасибо по имени в новостях и Тредсе 🤗</p>}
         <button onClick={onClose} className="mt-4 w-full h-12 rounded-zine-sm bg-zine-terracotta text-white text-body font-bold cursor-pointer">
@@ -355,13 +370,14 @@ export const ThanksSheet: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       <Pechka mood="eating" size={130} className="mx-auto" />
       <p className="mt-2 mb-3 text-body text-zine-ink text-center">Печка тёплая, ГУЛЯЙ! работает. А пончики она вернёт сходками.</p>
       <div className="space-y-2">
-        <Option checked={badge} onChange={() => setBadge((v) => !v)}>
+        {!alreadyHasBadge && <Option checked={badge} onChange={() => setBadge((v) => !v)}>
           Добавить значок «🍩 Кормлю ГУЛЯЙ-Печку» в мою анкету
-        </Option>
+        </Option>}
         <Option checked={named} onChange={() => setNamed((v) => !v)}>
           Можно сказать мне спасибо по имени в новостях приложения и Тредсе
         </Option>
       </div>
+      {saveError && <p role="alert" className="mt-2 text-sm2 text-zine-danger">Не получилось сохранить. Попробуй ещё раз.</p>}
       <button
         onClick={submit}
         disabled={busy}

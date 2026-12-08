@@ -666,7 +666,7 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
             </span>
           </button>
         )}
-        {isDonateOpen && <DonateSheet onClose={() => setIsDonateOpen(false)} />}
+        {isDonateOpen && <DonateSheet source="profile" onClose={() => setIsDonateOpen(false)} />}
 
 
         <div className="mt-5 space-y-4">

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { FundBar } from '../components/common/FundBar';
+import { useFund } from '../components/common/FundBar';
+import { Pechka, moodFor } from '../components/ui/Pechka';
 import { ArrowLeft } from 'lucide-react';
 import { useBackButton } from '../hooks/useTelegram';
 import { NewsItem, serverUrl } from '../services/api';
@@ -16,6 +17,8 @@ export const NewsScreen: React.FC<{ news: NewsItem[]; isLoading: boolean; onOpen
   onOpenDonate,
   onBack
 }) => {
+  const month = useFund()?.month;
+  const filled = month ? Math.min(100, Math.round(100 * month.raised / Math.max(1, month.goal))) : null;
   const [openedPhoto, setOpenedPhoto] = useState<{ photos: string[]; index: number } | null>(null);
   useBackButton(onBack); // в Telegram — нативная «Назад», своя стрелка только в браузере
 
@@ -28,22 +31,24 @@ export const NewsScreen: React.FC<{ news: NewsItem[]; isLoading: boolean; onOpen
           </button>
           <h1 className="font-serif font-bold text-display text-zine-ink">Новости проекта</h1>
         </div>
-        <p className="mt-1 text-body text-zine-inkMuted">Что нового в «ГУЛЯЙ!» и куда идут донаты</p>
+        <p className="mt-1 text-body text-zine-inkMuted">Что нового в «ГУЛЯЙ!»</p>
       </header>
 
       <main className="flex-1 overflow-y-auto px-4 pb-6 space-y-4">
-        {/* Сколько собрано донатов */}
-        <FundBar />
-        <button
-          onClick={onOpenDonate}
-          className="w-full p-4 rounded-zine bg-zine-terracotta/10 border border-zine-terracotta/25 flex items-center gap-3 text-left cursor-pointer"
-        >
-          <span className="text-[28px] leading-none">💛</span>
-          <span>
-            <span className="block text-body font-bold text-zine-ink">Поддержать проект</span>
-            <span className="block text-sm2 text-zine-inkMuted">51% донатов идёт приютам и на кофе организаторам. Куда потратили, пишу здесь</span>
-          </span>
-        </button>
+        <section className="p-4 rounded-zine bg-zine-cardElevated border border-zine-border">
+          <div className="flex items-center gap-3">
+            <Pechka mood={moodFor(filled)} size={64} className="shrink-0" />
+            <div>
+              <h2 className="font-serif font-bold text-zine-ink">ГУЛЯЙ-Печка</h2>
+              <p className="text-sm2 text-zine-inkMuted">Ты помогаешь развитию дружбы, знакомств и сходок.</p>
+              {filled !== null && <p className="mt-1 text-sm2 font-semibold text-zine-terracotta">Цель месяца собрана на {filled}%</p>}
+            </div>
+          </div>
+          <button onClick={onOpenDonate} className="mt-3 min-h-11 w-full rounded-zine-sm bg-zine-terracotta text-white font-bold active:scale-[0.98] transition-transform">
+            Поддержать ГУЛЯЙ! 🍩
+          </button>
+        </section>
+
         {/* Переводы приютам: список, который составили вместе (раньше был в окне доната) */}
         <button
           onClick={() => telegramService.openLink(SHELTERS_URL)}

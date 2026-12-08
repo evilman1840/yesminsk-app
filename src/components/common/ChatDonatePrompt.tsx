@@ -11,8 +11,11 @@ import {
   snoozeChatDonateLater
 } from '../../utils/chatDonate';
 import { BottomSheet } from '../ui/BottomSheet';
-import { ThanksSheet } from './DonateSheet';
+import { SUPPORT_MESSAGE, ThanksSheet } from './DonateSheet';
 import { useFund } from './FundBar';
+
+const FEEDBACK_REASONS = ['Сейчас нет возможности', 'Неудобно переводить', 'Хочу понять, куда идут деньги', 'Просьба появилась не вовремя'];
+const sourceFor = (kind: ChatDonateKind) => kind === 'direct' ? 'direct_chat' as const : 'meetup_chat' as const;
 
 const MISHA_AVATAR = '/misha-questionnaire-v1.jpg';
 
@@ -55,7 +58,7 @@ export const ChatDonateEnvelope: React.FC<{
     shownRef.current = true;
     track('gulyai_chat_donate_shown', {
       chat_donate_variant: variant,
-      chat_donate_kind: kind
+      donation_source: sourceFor(kind), chat_donate_kind: kind
     });
   }, [kind, variant]);
 
@@ -63,7 +66,7 @@ export const ChatDonateEnvelope: React.FC<{
     telegramService.haptic('light');
     track('gulyai_chat_donate_opened', {
       chat_donate_variant: variant,
-      chat_donate_kind: kind
+      donation_source: sourceFor(kind), chat_donate_kind: kind
     });
     onOpen();
   };
@@ -72,7 +75,7 @@ export const ChatDonateEnvelope: React.FC<{
     telegramService.haptic('light');
     track('gulyai_chat_donate_later', {
       chat_donate_variant: variant,
-      chat_donate_kind: kind
+      donation_source: sourceFor(kind), chat_donate_kind: kind
     });
     snoozeChatDonateLater();
     onLater();
@@ -117,7 +120,7 @@ export const ChatDonateEnvelope: React.FC<{
           onClick={handleOpen}
           className="min-h-[44px] flex-1 rounded-zine-sm bg-zine-terracotta px-3 text-sm2 font-bold text-white transition-transform active:scale-[0.98] cursor-pointer"
         >
-          Открыть
+          Как поддержать ГУЛЯЙ!
         </button>
         <button
           type="button"
@@ -146,6 +149,20 @@ export const ChatDonateSheet: React.FC<{
   const [copied, setCopied] = useState<string | null>(null);
   const [busyStars, setBusyStars] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState(false);
+  const [answer, setAnswer] = useState('');
+  const [feedbackState, setFeedbackState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+  const submitFeedback = async () => {
+    if (!answer.trim() || feedbackState === 'sending') return;
+    setFeedbackState('sending');
+    try {
+      await api.sendSupportFeedback(answer);
+      track('gulyai_donation_feedback_sent', { donation_source: sourceFor(kind) });
+      setFeedbackState('sent');
+    } catch {
+      setFeedbackState('error');
+    }
+  };
   const [paidClicked, setPaidClicked] = useState(false);
   const [thanks, setThanks] = useState(false);
   const fund = useFund();
@@ -159,7 +176,7 @@ export const ChatDonateSheet: React.FC<{
     telegramService.haptic('light');
     track('gulyai_chat_donate_later', {
       chat_donate_variant: variant,
-      chat_donate_kind: kind
+      donation_source: sourceFor(kind), chat_donate_kind: kind
     });
     snoozeChatDonateLater();
     onSnoozed();
@@ -170,9 +187,9 @@ export const ChatDonateSheet: React.FC<{
     telegramService.haptic('success');
     track('gulyai_chat_donate_done', {
       chat_donate_variant: variant,
-      chat_donate_kind: kind
+      donation_source: sourceFor(kind), chat_donate_kind: kind
     });
-    track('gulyai_donation_self_reported');
+    track('gulyai_donation_self_reported', { donation_source: sourceFor(kind) });
     snoozeChatDonateDone();
     onSnoozed();
     setThanks(true);
@@ -182,11 +199,11 @@ export const ChatDonateSheet: React.FC<{
     telegramService.haptic('medium');
     track('gulyai_chat_donate_checkout', {
       chat_donate_variant: variant,
-      chat_donate_kind: kind,
+      donation_source: sourceFor(kind), chat_donate_kind: kind,
       donation_method: 'card',
       ...(rub ? { donation_rub: rub } : {})
     });
-    track('gulyai_donation_checkout', { donation_method: 'card' });
+    track('gulyai_donation_checkout', { donation_source: sourceFor(kind), donation_method: 'card' });
     setPaidClicked(true);
     telegramService.openLink(url);
   };
@@ -205,10 +222,10 @@ export const ChatDonateSheet: React.FC<{
     telegramService.haptic('success');
     track('gulyai_chat_donate_checkout', {
       chat_donate_variant: variant,
-      chat_donate_kind: kind,
+      donation_source: sourceFor(kind), chat_donate_kind: kind,
       donation_method: method
     });
-    track('gulyai_donation_details_clicked', { donation_method: method });
+    track('gulyai_donation_details_clicked', { donation_source: sourceFor(kind), donation_method: method });
     setPaidClicked(true);
     setCopied(value);
     window.setTimeout(() => setCopied(null), 2000);
@@ -217,10 +234,11 @@ export const ChatDonateSheet: React.FC<{
   const donateStars = async (stars: number) => {
     track('gulyai_chat_donate_checkout', {
       chat_donate_variant: variant,
-      chat_donate_kind: kind,
+      donation_source: sourceFor(kind), chat_donate_kind: kind,
       donation_method: 'stars'
     });
-    track('gulyai_donation_checkout', { donation_method: 'stars' });
+    track('gulyai_donation_checkout', { donation_source: sourceFor(kind), donation_method: 'stars' });
+    setPaidClicked(true);
     setError(null);
     setBusyStars(stars);
     try {
@@ -237,8 +255,31 @@ export const ChatDonateSheet: React.FC<{
   };
 
   if (thanks) {
-    return <ThanksSheet onClose={onClose} />;
+    return <ThanksSheet onClose={onClose} source={sourceFor(kind)} markSupporting />;
   }
+
+  if (feedback) return (
+    <BottomSheet title="Что мешает поддержать?" onClose={onClose}>
+      {feedbackState === 'sent' ? (
+        <p className="p-3 text-zine-ink">Спасибо за ответ 💛 Я прочту его и подумаю, что улучшить. 🤗 Миша</p>
+      ) : (
+        <div className="space-y-2">
+          <p className="text-sm2 text-zine-ink">Мне придёт только твой ответ, без имени. Собеседник его не увидит. 🤗 Миша</p>
+          {FEEDBACK_REASONS.map(reason => (
+            <button key={reason} type="button" aria-pressed={answer === reason} onClick={() => setAnswer(reason)} className="block w-full min-h-11 px-3 text-left rounded-zine-sm border border-zine-border aria-pressed:border-zine-terracotta">
+              {reason}
+            </button>
+          ))}
+          <textarea aria-label="Твой ответ" placeholder="Или напиши своими словами" value={answer} onChange={event => setAnswer(event.target.value)} maxLength={500} className="w-full p-3 rounded-zine-sm border border-zine-border bg-zine-card" />
+          {feedbackState === 'error' && <p role="alert" className="text-sm2 text-zine-danger">Ответ не отправился. Попробуй ещё раз.</p>}
+          <button onClick={submitFeedback} disabled={!answer.trim() || feedbackState === 'sending'} className="w-full min-h-11 rounded-zine-sm bg-zine-terracotta text-white font-bold disabled:opacity-50">
+            {feedbackState === 'sending' ? 'Отправляю…' : 'Отправить анонимно'}
+          </button>
+          <button onClick={onClose} className="w-full min-h-11 text-sm2 text-zine-inkMuted">Пропустить</button>
+        </div>
+      )}
+    </BottomSheet>
+  );
 
   return (
     <BottomSheet title="Записка от Миши 💛" onClose={handleLater}>
@@ -267,7 +308,7 @@ export const ChatDonateSheet: React.FC<{
         {/* Основная просьба */}
         <div className="rounded-zine border border-zine-mustard/35 bg-zine-card/65 p-3.5">
           <p className="font-serif text-[16px] font-semibold leading-snug text-zine-ink">
-            Если ГУЛЯЙ помогает тебе и нравится, поддержи меня донатом, пожалуйста 💛
+            {SUPPORT_MESSAGE}
           </p>
           <p className="mt-1 font-hand text-[22px] font-bold leading-none text-zine-inkMuted">
             🤗 Миша Спасатель
@@ -295,7 +336,7 @@ export const ChatDonateSheet: React.FC<{
             <div className="h-6 animate-pulse rounded bg-zine-border/60" aria-label="Загружаю цель месяца" />
           )}
           <p className="mt-1.5 text-[11.5px] text-zine-inkMuted">
-            🐾 51% приютам и сходкам · 🛠 49% на ГУЛЯЙ!
+            ГУЛЯЙ! уже поддержали больше 80 человек. Многие помогают каждую неделю.
           </p>
         </div>
 
@@ -328,10 +369,23 @@ export const ChatDonateSheet: React.FC<{
           onClick={() => handleCardPay(CARD_URL_BY_RUB[selected.rub] || CARD_URL, selected.rub)}
           className="w-full min-h-[52px] rounded-zine-sm bg-zine-terracotta py-2 text-white transition-transform active:scale-[0.98] cursor-pointer"
         >
-          <span className="block text-body font-bold">Поддержать · {selected.rub} р.</span>
+          <span className="block text-body font-bold">Поддержать картой · {selected.rub} р.</span>
           <span className="block text-[11.5px] font-medium opacity-90">онлайн на карту</span>
         </button>
 
+        <button
+        type="button"
+        onClick={() => {
+          const erip = DONATE_COPY.find(item => item.method === 'erip');
+          if (erip) void copyValue(erip.copy, 'erip');
+        }}
+        className="w-full min-h-14 rounded-zine-sm border border-zine-terracotta text-zine-terracotta font-bold active:scale-[0.98] transition-transform"
+      >
+        {copied && DONATE_COPY.some(item => item.method === 'erip' && item.copy === copied) ? 'Реквизиты ЕРИП скопированы ✓' : 'Поддержать через ЕРИП'}
+      </button>
+        {copied && DONATE_COPY.some(item => item.method === 'erip' && item.copy === copied) && (
+          <p className="text-cap text-zine-inkMuted">Открой ЕРИП в своём банке и вставь скопированные реквизиты.</p>
+        )}
         {/* Другие способы: своя сумма, ЕРИП, телефон, звёзды */}
         <div>
           <button
@@ -339,12 +393,12 @@ export const ChatDonateSheet: React.FC<{
             aria-expanded={showOther}
             onClick={() => {
               telegramService.haptic('light');
-              if (!showOther) track('gulyai_donation_methods_opened');
+              if (!showOther) track('gulyai_donation_methods_opened', { donation_source: sourceFor(kind) });
               setShowOther((v) => !v);
             }}
             className="flex min-h-[44px] w-full items-center justify-center gap-1 text-sm2 font-semibold text-zine-inkMuted cursor-pointer"
           >
-            <span>Другая сумма, ЕРИП, звёзды</span>
+            <span>Другая сумма, телефон, звёзды</span>
             <ChevronDown size={17} className={`transition-transform ${showOther ? 'rotate-180' : ''}`} />
           </button>
 
@@ -359,7 +413,7 @@ export const ChatDonateSheet: React.FC<{
                 <span>→</span>
               </button>
 
-              {DONATE_COPY.map((item) => {
+              {DONATE_COPY.filter(item => item.method !== "erip").map((item) => {
                 const isCopied = copied === item.copy;
                 return (
                   <button
@@ -433,9 +487,15 @@ export const ChatDonateSheet: React.FC<{
               onClick={handleDone}
               className="min-h-[44px] px-2 text-cap font-semibold text-zine-inkMuted underline underline-offset-2 cursor-pointer"
             >
-              Перевод уже сделан ✓
+              Я уже поддерживаю 🍩
             </button>
           </div>
+        )}
+        {kind === 'direct' && !paidClicked && (
+          <button className="w-full min-h-11 text-sm2 text-zine-inkMuted underline" onClick={() => {
+            track('gulyai_donation_feedback_opened', { donation_source: sourceFor(kind) });
+            setFeedback(true);
+          }}>Что мешает поддержать? Ответить анонимно</button>
         )}
       </div>
     </BottomSheet>

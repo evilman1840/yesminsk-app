@@ -9,8 +9,8 @@ export const MEETUP_CHAT_DONATE_MIN_MESSAGES = 3;
 const STORAGE_KEY = 'gulyai_chat_donate_v1';
 const FALLBACK_VARIANT_KEY = 'gulyai_chat_donate_variant_v1';
 
-// «Позже» прячет записку на 1 час; после подтверждённого доната пауза 7 дней (до 4 раз в месяц)
-const LATER_COOLDOWN_MS = 60 * 60 * 1000;
+// «Позже» прячет записку на неделю; после подтверждённого доната пауза 7 дней (до 4 раз в месяц)
+const LATER_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 const DONE_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
 interface StoredState {
