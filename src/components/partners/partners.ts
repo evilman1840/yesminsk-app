@@ -1,6 +1,8 @@
 // Друзья ГУЛЯЙ!: заведения и места, которые дают скидку своим.
 // Пока партнёров немного, данные живут здесь. Когда их станет больше, переедут на сервер.
 import type { AnalyticsPartnerId } from '../../analytics/contract';
+import type { AppEvent } from '../../types';
+import { calculateDistance } from '../../utils/geo';
 
 export interface PartnerHours {
   days: string;       // «Пн–Пт»
@@ -12,6 +14,7 @@ export interface PartnerHours {
 export interface Partner {
   id: AnalyticsPartnerId;
   name: string;
+  aliases?: string[];
   kind: string;            // «Кофейня», «Парк активного отдыха»
   plaqueTop?: string;      // верхняя строка на деревянной табличке (по умолчанию kind)
   plaqueBottom?: string;   // нижняя строка на деревянной табличке (по умолчанию name)
@@ -109,6 +112,7 @@ export const PARTNERS: Partner[] = [
   {
     id: 'remarka',
     name: 'Remarka',
+    aliases: ['Ремарка'],
     kind: 'Кофейня',
     plaqueTop: 'кофейня',
     plaqueBottom: 'Remarka',
@@ -135,6 +139,22 @@ export const PARTNERS: Partner[] = [
     ],
   },
 ];
+
+const normalizePlaceName = (name: string) =>
+  name.toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+export function partnerForMeetup({ locationName, coordinates }: Pick<AppEvent, 'locationName' | 'coordinates'>) {
+  if (!locationName || !coordinates?.every(Number.isFinite)) return;
+  const location = normalizePlaceName(locationName);
+  return PARTNERS.find((partner) => {
+    const distance = calculateDistance(...coordinates, ...partner.coordinates);
+    if (distance === 0 && location === normalizePlaceName(partner.address)) return true;
+    // Название и близкая точка отличают заведение от соседей и филиалов.
+    return distance <= 150 && [partner.name, ...(partner.aliases ?? [])].some((name) =>
+      ` ${location} `.includes(` ${normalizePlaceName(name)} `)
+    );
+  });
+}
 
 const toMin = (hhmm: string) => {
   const [h, m] = hhmm.split(':').map(Number);

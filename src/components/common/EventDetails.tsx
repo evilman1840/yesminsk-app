@@ -1,7 +1,7 @@
 import { useAnalyticsView } from '../../analytics/hooks';
 import React, { useEffect, useRef, useState } from 'react';
 import { thumb } from '../../utils/thumb';
-import { Check, ChevronDown, Clock, MapPin, Users, Send, Share2, Navigation, Loader2, UserMinus, Pencil, Minus, Plus, Edit2, Trash2, Repeat2, MessageCircle, MessagesSquare, ExternalLink } from 'lucide-react';
+import { Check, ChevronDown, Clock, MapPin, Users, Send, Share2, Navigation, Loader2, UserMinus, Pencil, Minus, Plus, Edit2, Trash2, Repeat2, MessageCircle, MessagesSquare, ExternalLink, Ticket } from 'lucide-react';
 import { AppEvent, JoinOptions, MeetupChatKind, eventCategoryOf, EVENT_TAGS, companyNote, SUPPORT_RULES, audienceLabel, isGathering, isUnclaimedExternal } from '../../types';
 import { HelpLine } from './HelpLine';
 import { telegramService } from '../../services/telegram';
@@ -25,6 +25,8 @@ import { NEARBY_TEXTS } from '../../texts/nearby';
 import { toast } from 'sonner';
 import { EventLikeButton } from './EventLikeButton';
 import { HostSmartStatsCard } from './SmartGatherBlock';
+import { PartnerCoupon } from '../partners/PartnerSheet';
+import { partnerForMeetup } from '../partners/partners';
 
 /**
  * Подробности сходки: когда, где, сколько идёт, кнопки «Пойду!», «Позвать друзей» и «Организатору»
@@ -98,6 +100,9 @@ export const EventDetails: React.FC<{
   const [isAttendanceSaving, setIsAttendanceSaving] = useState(false);
   const attendanceRef = useRef<HTMLDivElement>(null);
   const event = localEvent && localEvent.id === eventProp.id ? { ...eventProp, ...localEvent } : eventProp;
+  const partner = partnerForMeetup(event);
+  const [couponOpen, setCouponOpen] = useState(false);
+  useEffect(() => setCouponOpen(false), [event.id, partner?.id]);
   const unclaimedExt = isUnclaimedExternal(event);
   const [isJoinOpen, setIsJoinOpen] = useState(false);
   const [isBuddyOpen, setIsBuddyOpen] = useState(false);
@@ -337,6 +342,24 @@ export const EventDetails: React.FC<{
           <MapPin size={19} className="shrink-0 text-zine-terracotta" />
           <span className="min-w-0 text-body text-zine-ink underline decoration-zine-border underline-offset-4">{event.locationName}</span>
         </button>
+        {partner && (
+          <a
+            href={telegramService.partnerLink(partner.id)}
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+              e.preventDefault();
+              telegramService.haptic('light');
+              setCouponOpen(true);
+            }}
+            className="flex min-h-[44px] items-center gap-3 px-4 py-2 text-sm2 text-zine-ink active:scale-[0.98] transition-transform"
+          >
+            <Ticket size={19} className="shrink-0 text-zine-terracotta" aria-hidden="true" />
+            <span>
+              <strong>{partner.discount.value} {partner.discount.what}</strong>{' · '}
+              <span className="underline underline-offset-4">Как получить</span>
+            </span>
+          </a>
+        )}
       </div>
 
       {/* «По записи»: что это значит и что делать — своё для организатора, нового человека, заявки и подтверждённой записи */}
@@ -1089,6 +1112,7 @@ export const EventDetails: React.FC<{
           }}
         />
       )}
+      {partner && couponOpen && <PartnerCoupon partner={partner} onClose={() => setCouponOpen(false)} />}
       {isJoinOpen && <JoinSheet event={event} onConfirm={async (o) => onJoin(o)} onLeave={async () => onJoin(null)} onClose={() => setIsJoinOpen(false)} />}
       {isReportOpen && <ReportSheet targetType="event" targetId={event.id} targetName={event.title} onClose={() => setIsReportOpen(false)} onReported={() => onReported?.()} />}
     </div>

@@ -164,13 +164,15 @@ export const PartnerSheet: React.FC<{
         </button>
       </BottomSheet>
 
-      {couponOpen && <PartnerCoupon partner={partner} plaqueTop={plaqueTop} plaqueBottom={plaqueBottom} onClose={() => setCouponOpen(false)} />}
+      {couponOpen && <PartnerCoupon partner={partner} onClose={() => setCouponOpen(false)} />}
     </>
   );
 };
 
 /** Купон на весь экран: живые часы и анимация, чтобы на кассе видели, что это не скриншот */
-const PartnerCoupon: React.FC<{ partner: Partner; plaqueTop: string; plaqueBottom: string; onClose: () => void }> = ({ partner, plaqueTop, plaqueBottom, onClose }) => {
+export const PartnerCoupon: React.FC<{ partner: Partner; onClose: () => void }> = ({ partner, onClose }) => {
+  const plaqueTop = partner.plaqueTop ?? partner.kind.toLowerCase();
+  const plaqueBottom = partner.plaqueBottom ?? partner.name;
   const [now, setNow] = useState(() => new Date());
   useBackButton(onClose);
   useEffect(() => {
