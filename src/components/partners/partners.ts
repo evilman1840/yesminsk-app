@@ -21,6 +21,7 @@ export interface Partner {
   shortLabel: string;      // короткая подпись на маленькой метке: «КОФЕ», «ПАРК»
   tagline: string;         // подпись рукописным шрифтом
   sharePrompt: string;
+  placeTypes: string[];    // для каких шаблонов сходок показывать в быстром выборе мест
   coordinates: [number, number]; // [lat, lng]
   address: string;
   addressHint?: string;
@@ -47,6 +48,9 @@ const PARK_WEND = { open: '10:00', close: '22:00' };
 
 const REMARKA_DAY = { open: '09:00', close: '21:00' };
 
+const TORI_WDAY = { open: '08:00', close: '23:00' };
+const TORI_WEND = { open: '10:00', close: '23:00' };
+
 export const PARTNERS: Partner[] = [
   {
     id: 'balkon',
@@ -57,6 +61,7 @@ export const PARTNERS: Partner[] = [
     shortLabel: 'КОФЕ',
     tagline: 'кофе • рассветы',
     sharePrompt: 'Кто на кофе в «Балконе»?',
+    placeTypes: ['Кофейня', 'Кафе'],
     coordinates: [53.907488, 27.438223],
     address: 'ул. Притыцкого, 144',
     addressHint: 'у метро Каменная Горка',
@@ -86,6 +91,7 @@ export const PARTNERS: Partner[] = [
     shortLabel: 'ПАРК',
     tagline: 'отдыхай активно!',
     sharePrompt: 'Кто со мной в Парк 0,67?',
+    placeTypes: ['Спорт', 'Парк'],
     coordinates: [53.789416, 27.505395],
     address: 'Сеницкий сельсовет',
     addressHint: '4 км от МКАД, Слуцкое направление',
@@ -119,6 +125,7 @@ export const PARTNERS: Partner[] = [
     shortLabel: 'КОФЕ',
     tagline: 'кофе на Хоружей',
     sharePrompt: 'Кто на кофе в Remarka?',
+    placeTypes: ['Кофейня', 'Кафе'],
     coordinates: [53.917676, 27.578216],
     address: 'ул. Веры Хоружей, 5',
     addressHint: 'у метро пл. Якуба Коласа',
@@ -138,10 +145,51 @@ export const PARTNERS: Partner[] = [
       { days: 'Ежедневно', ...REMARKA_DAY, dayIndexes: [0, 1, 2, 3, 4, 5, 6] },
     ],
   },
+  {
+    id: 'tori',
+    name: 'ТОРИ',
+    aliases: ['Tori', 'Тори', 'Фалафель бар Тори'],
+    kind: 'Фалафель бар & арт-бистро',
+    plaqueTop: 'бистро',
+    plaqueBottom: 'ТОРИ',
+    shortLabel: 'ЕДА',
+    tagline: 'фалафель • кофе • арт',
+    sharePrompt: 'Кто в ТОРИ на фалафель и кофе?',
+    placeTypes: ['Кафе', 'Кофейня', 'Антикафе'],
+    coordinates: [53.905345, 27.570347],
+    address: 'пр. Независимости, 32а/2',
+    addressHint: 'вход со стороны набережной',
+    mapUrl: 'https://yandex.by/maps/-/CXDXfGZR',
+    instagram: 'https://www.instagram.com/tori.minsk/',
+    threads: 'https://www.threads.com/@tori.minsk',
+    logo: '/partners/tori-logo.png',
+    cup: '/partners/tori-icon.svg',
+    effect: 'steam',
+    pinTheme: 'emerald',
+    highlights: [
+      '🥙 Вегетарианская кухня и фалафель (скидка 7% на еду)',
+      '☕ Спешелти кофе и чай (скидка 10% на напитки)',
+      '🎨 Арт-бистро у набережной Свислочи',
+    ],
+    discount: { value: '−10%', what: 'на напитки и 7% на еду', note: 'Покажи купон на кассе до оплаты' },
+    week: [TORI_WEND, TORI_WDAY, TORI_WDAY, TORI_WDAY, TORI_WDAY, TORI_WDAY, TORI_WEND],
+    hoursShort: [
+      { days: 'Пн–Пт', ...TORI_WDAY, dayIndexes: [1, 2, 3, 4, 5] },
+      { days: 'Сб–Вс', ...TORI_WEND, dayIndexes: [0, 6] },
+    ],
+  },
 ];
 
 const normalizePlaceName = (name: string) =>
   name.toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+export function partnerByQuery(query: string) {
+  const q = normalizePlaceName(query);
+  if (!q) return;
+  return PARTNERS.find((partner) =>
+    [partner.name, ...(partner.aliases ?? [])].some((name) => ` ${q} `.includes(` ${normalizePlaceName(name)} `))
+  );
+}
 
 export function partnerForMeetup({ locationName, coordinates }: Pick<AppEvent, 'locationName' | 'coordinates'>) {
   if (!locationName || !coordinates?.every(Number.isFinite)) return;

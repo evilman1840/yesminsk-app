@@ -43,6 +43,7 @@ import { DemandMapBox } from '../components/common/SmartGatherBlock';
 import { DraftCardUser, isDraftNoteSnoozed, PersonalDraftNoteReel } from '../components/common/PersonalDraftNoteCard';
 import { EVENT_UPDATED } from '../context/eventUpdates';
 import { EVENT_DELETED } from '../context/admin';
+import { PARTNERS, partnerByQuery } from '../components/partners/partners';
 
 export const MINSK_SPOTS_PRESETS: Array<{ name: string; aliases: string[]; coords: [number, number] }> = [
   { name: 'ул. Ленина 5', aliases: ['ленина 5', 'ленина, 5', 'ул. ленина 5', 'ленина'], coords: [53.8998, 27.5585] },
@@ -127,6 +128,10 @@ const geocodeOsm = async (q: string): Promise<FoundPlace | null> => {
 export const findEventPlace = async (address: string): Promise<FoundPlace | null> => {
   const trimmed = address.trim();
   if (!trimmed) return null;
+
+  // Партнёрские места ГУЛЯЙ! — сразу точные координаты и название, чтобы подтянулась скидка
+  const partner = partnerByQuery(trimmed);
+  if (partner) return { coords: partner.coordinates, label: `${partner.name}, ${partner.address}` };
 
   for (const variant of addressVariants(trimmed)) {
     try {
@@ -597,11 +602,27 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     // Знаем, где человек, — сначала ближайшие
     return (me ? [...matching].sort((a, b) => distanceMeters(me, a.coordinates) - distanceMeters(me, b.coordinates)) : matching).slice(0, 8);
   })();
+  // Партнёры ГУЛЯЙ! со скидкой — всегда в начале подсказок, если подходят по формату (или в «Своей идее»)
+  const partnerHints = (() => {
+    const matching = placeTypes.length
+      ? PARTNERS.filter((p) => p.placeTypes.some((t) => placeTypes.includes(t)))
+      : PARTNERS;
+    return me ? [...matching].sort((a, b) => distanceMeters(me, a.coordinates) - distanceMeters(me, b.coordinates)) : matching;
+  })();
   // Популярные точки Минска (парки, скверы, площади) — для прогулки, спорта и своей идеи; в кафе, кино и бане они мимо
   const showSpots = !template || template.key === CUSTOM_TEMPLATE || placeTypes.some((t) => t === 'Парк' || t === 'Сквер');
-  // Один ряд кнопок: подходящие места из «Мест» (с placeId), за ними точки Минска. Пусто — ряда нет, остаются адрес и карта
+  // Один ряд кнопок: сначала партнёры со скидкой, за ними подходящие «Места» (с placeId) и точки Минска
   const placeChips = [
-    ...placeHints.map((p) => ({ key: `p-${p.id}`, placeId: p.id as string | null, name: p.name, text: p.address && p.address !== p.name ? `${p.name}, ${p.address}` : p.name, coords: p.coordinates })),
+    ...partnerHints.map((p) => ({
+      key: `partner-${p.id}`,
+      placeId: null as string | null,
+      name: `${p.name} · ${p.discount.value}`,
+      text: `${p.name}, ${p.address}`,
+      coords: p.coordinates
+    })),
+    ...placeHints
+      .filter((p) => !partnerHints.some((partner) => partner.name.toLowerCase() === p.name.toLowerCase()))
+      .map((p) => ({ key: `p-${p.id}`, placeId: p.id as string | null, name: p.name, text: p.address && p.address !== p.name ? `${p.name}, ${p.address}` : p.name, coords: p.coordinates })),
     ...(showSpots ? (me ? [...MINSK_SPOTS_PRESETS].sort((a, b) => distanceMeters(me, a.coords) - distanceMeters(me, b.coords)) : MINSK_SPOTS_PRESETS) : [])
       .slice(0, 6)
       .filter((spot) => !placeHints.some((p) => p.name === spot.name))
