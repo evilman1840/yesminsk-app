@@ -60,6 +60,7 @@ import { AppPinchZoom } from './components/common/AppPinchZoom';
 import type { ForYouItem } from './types';
 import { MeetupChatSheet } from './components/common/MeetupChatSheet';
 import { DonateSheet } from './components/common/DonateSheet';
+import { DonationFeedbackSheet } from './components/common/DonationFeedbackSheet';
 import { HostDonateSheet } from './components/common/HostDonateSheet';
 import { markHostDonateSeen, takeHostDonateTurn, unseenHostEvents } from './utils/hostDonate';
 import { PollSheet } from './components/common/PollSheet';
@@ -346,6 +347,7 @@ export const App: React.FC = () => {
   const [isDonateOpen, setIsDonateOpen] = useState(false);
   const [donationSource, setDonationSource] = useState<DonationSource>();
   const [alreadySupporting, setAlreadySupporting] = useState(false);
+  const [donationFeedbackSource, setDonationFeedbackSource] = useState<DonationSource>();
   const supportLinkOpened = useRef(false);
   const openSupport = (source?: DonationSource, already = false) => {
     setDonationSource(source);
@@ -355,10 +357,12 @@ export const App: React.FC = () => {
   useEffect(() => {
     const start = window.Telegram?.WebApp?.initDataUnsafe?.start_param;
     const raw = start?.startsWith('support_') ? start.slice(8) : new URLSearchParams(window.location.search).get('support');
-    const source = DONATION_SOURCES.find(value => value === raw || value + '_already' === raw);
+    const feedbackSource = (['bot_week1', 'bot_week3'] as const).find(value => value + '_later' === raw);
+    const source = feedbackSource ?? DONATION_SOURCES.find(value => value === raw || value + '_already' === raw);
     if (!source || supportLinkOpened.current || !isMeLoaded || !currentUser.ageConfirmed || !currentUser.hasAgreedToRules || currentUser.legalVersion !== LEGAL_VERSION || ['deleted', 'banned'].includes(currentScreen)) return;
     supportLinkOpened.current = true;
-    openSupport(source, raw?.endsWith('_already'));
+    if (feedbackSource) setDonationFeedbackSource(feedbackSource);
+    else openSupport(source, raw?.endsWith('_already'));
   }, [isMeLoaded, currentUser.ageConfirmed, currentUser.hasAgreedToRules, currentUser.legalVersion, currentScreen]);
   // Организатор сходки с оплатой ему (отметили позже, не при создании): при входе — окно «Донат для ГУЛЯЙ»
   const [isHostDonateOpen, setIsHostDonateOpen] = useState(false);
@@ -2740,6 +2744,10 @@ export const App: React.FC = () => {
                 openSupport("poll");
               }}
             />
+          )}
+
+          {donationFeedbackSource && (
+            <DonationFeedbackSheet source={donationFeedbackSource} onClose={() => setDonationFeedbackSource(undefined)} />
           )}
 
           {isDonateOpen && (
