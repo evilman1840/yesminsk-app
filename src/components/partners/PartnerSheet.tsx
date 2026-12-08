@@ -215,7 +215,7 @@ export const PartnerCoupon: React.FC<{ partner: Partner; onClose: () => void }> 
           <img src={partner.cup} alt="" className="relative w-full h-full" />
           <div
             className="pointer-events-none absolute left-[64.5%] top-[20.4%] w-[37%] -translate-x-1/2 -translate-y-1/2 rotate-[14.5deg] text-center leading-none"
-            style={{ color: partner.pinTheme === 'violet' ? '#3B0764' : '#4A2E1C', textShadow: '0 1px 0 rgba(255,255,255,.6)' }}
+            style={{ color: partner.pinTheme === 'violet' ? '#3B0764' : partner.pinTheme === 'sky' ? '#0C4A6E' : '#4A2E1C', textShadow: '0 1px 0 rgba(255,255,255,.6)' }}
           >
             <div className="font-hand font-bold text-[13px] leading-[0.95] whitespace-nowrap">{plaqueTop}</div>
             <div className="font-serif font-extrabold text-[13px] tracking-tight leading-[1.05] whitespace-nowrap">{plaqueBottom}</div>

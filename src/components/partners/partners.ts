@@ -31,7 +31,7 @@ export interface Partner {
   logo: string;
   cup: string;             // 3D-картинка для метки на карте
   effect?: 'steam' | 'sparks'; // анимация над меткой: пар для кофе, искры для активного отдыха
-  pinTheme?: 'emerald' | 'violet'; // контрастная тема метки (не оранжевая, чтобы не сливалась с людьми)
+  pinTheme?: 'emerald' | 'violet' | 'sky'; // контрастная тема метки (не оранжевая, чтобы не сливалась с людьми)
   discountSide?: 'left' | 'right'; // с какой стороны крепить бирку скидки, чтобы не закрывать детали
   highlights?: string[];   // короткий список, чем заняться (если есть)
   discount: { value: string; what: string; note: string };
@@ -165,7 +165,7 @@ export const PARTNERS: Partner[] = [
     logo: '/partners/tori-logo.png',
     cup: '/partners/tori-icon.svg',
     effect: 'steam',
-    pinTheme: 'emerald',
+    pinTheme: 'sky',
     highlights: [
       '🥙 Вегетарианская кухня и фалафель (скидка 7% на еду)',
       '☕ Спешелти кофе и чай (скидка 10% на напитки)',

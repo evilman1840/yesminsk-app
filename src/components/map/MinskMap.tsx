@@ -16,9 +16,46 @@ import { PARTNER_PIN_CSS, partnerPinMarkup } from '../partners/partnerPin';
 import { PartnerSheet } from '../partners/PartnerSheet';
 
 const NO_FEATURED_PINS: ReadonlyMap<string, StatusSide> = new globalThis.Map();
-// Размер чашки партнёра: карта приближена / весь город
+// Размер иконки партнёра: карта приближена / весь город
 const PARTNER_BIG = 112;
 const PARTNER_SMALL = 72;
+
+// Разводит близких партнёров по экрану на отдалённом масштабе, чтобы таблички не залезали друг на друга.
+// При приближении карты реальное расстояние в пикселях растёт и смещение само сходит к нулю.
+function partnerPixelOffsets(partners: Partner[], zoom: number, pinSize: number): Record<string, [number, number]> {
+  const scale = 256 * Math.pow(2, zoom);
+  const pxPerLng = scale / 360;
+  const pxPerLat = scale / (360 * Math.cos((53.9 * Math.PI) / 180));
+  const minGap = pinSize * 1.08;
+  const pts = partners.map((p) => ({
+    id: p.id,
+    x: p.coordinates[1] * pxPerLng,
+    y: -p.coordinates[0] * pxPerLat,
+    dx: 0,
+    dy: 0,
+  }));
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = i + 1; j < pts.length; j++) {
+        const a = pts[i], b = pts[j];
+        const vx = (b.x + b.dx) - (a.x + a.dx);
+        const vy = (b.y + b.dy) - (a.y + a.dy);
+        const dist = Math.hypot(vx, vy);
+        if (dist >= minGap) continue;
+        const push = (minGap - dist) / 2 + 2;
+        const ux = dist > 0.5 ? vx / dist : 0.7;
+        const uy = dist > 0.5 ? vy / dist : 0.7;
+        a.dx -= ux * push;
+        a.dy -= uy * push;
+        b.dx += ux * push;
+        b.dy += uy * push;
+      }
+    }
+  }
+  const out: Record<string, [number, number]> = {};
+  for (const p of pts) out[p.id] = [Math.round(p.dx), Math.round(p.dy)];
+  return out;
+}
 const mapUserId = (user: UserProfile) => String(user.id || user.telegramId || (user as any)._id || '');
 
 export interface MinskMapProps {
@@ -193,6 +230,7 @@ const MinskMapContent: React.FC<{
   statusTopInset: number;
   currentUserCoords: [number, number] | null;
   isZoomedIn: boolean;
+  mapZoom: number;
   onClusterItems?: (items: ClusterItem[]) => void;
   places: PlaceItem[];
   onSelectPlace?: (place: PlaceItem) => void;
@@ -204,6 +242,7 @@ const MinskMapContent: React.FC<{
   onSelectPlace,
   onSelectPartner,
   isZoomedIn,
+  mapZoom,
   onClusterItems,
   currentUser,
   selectedUser,
@@ -664,12 +703,14 @@ const MinskMapContent: React.FC<{
   const partnerMarks = useMemo(() => {
     if (picking || !partnerLayouts) return null;
     const s = isZoomedIn ? PARTNER_BIG : PARTNER_SMALL;
+    const offsets = partnerPixelOffsets(PARTNERS, mapZoom, s);
     return PARTNERS.map((partner) => {
       const pair = partnerLayouts[partner.id];
       const layout = isZoomedIn ? pair?.big : pair?.small;
+      const [dx, dy] = offsets[partner.id] ?? [0, 0];
       return (
         <Placemark
-          key={`partner-${partner.id}-${isZoomedIn ? 'big' : 'small'}`}
+          key={`partner-${partner.id}-${isZoomedIn ? 'big' : 'small'}-${dx}-${dy}`}
           geometry={partner.coordinates}
           properties={{
             partnerId: partner.id,
@@ -682,7 +723,7 @@ const MinskMapContent: React.FC<{
           }}
           options={{
             iconLayout: layout,
-            iconOffset: [-Math.round(s / 2), -Math.round(s * 0.93)],
+            iconOffset: [-Math.round(s / 2) + dx, -Math.round(s * 0.93) + dy],
             iconShape: { type: 'Rectangle', coordinates: [[Math.round(s * 0.08), 0], [Math.round(s * 0.92), Math.round(s * 0.95)]] } as any,
             interactivityModel: 'default#geoObject',
             cursor: 'pointer',
@@ -699,7 +740,7 @@ const MinskMapContent: React.FC<{
       );
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [partnerLayouts, isZoomedIn, picking]);
+  }, [partnerLayouts, isZoomedIn, mapZoom, picking]);
 
   const clusterOptions = useMemo(
     () =>
@@ -836,8 +877,9 @@ export const MinskMap: React.FC<MinskMapProps> = ({
   onPickCenter
 }) => {
   const mapRef = useRef<any>(null);
-  // Приближена ли карта — от этого зависит размер меток сходок
-  const [isZoomedIn, setIsZoomedIn] = useState(false);
+  // Приближена ли карта — от этого зависит размер меток сходок и разведение партнёров
+  const [mapZoom, setMapZoom] = useState(11);
+  const isZoomedIn = mapZoom >= 15;
   // Экземпляр карты в состоянии — чтобы метки получили его после загрузки и могли приближать карту
   const [mapInstance, setMapInstance] = useState<YandexMap | null>(null);
   // Список «Здесь несколько» для меток в одной точке
@@ -982,8 +1024,9 @@ export const MinskMap: React.FC<MinskMapProps> = ({
             // Отступы — под шапку сверху и кнопки снизу
             ref.setBounds(MINSK_BOUNDS, { checkZoomRange: true, preciseZoom: true, zoomMargin: [140, 0, 110, 0] }).catch?.(() => {});
             setMapInstance(ref);
-            setIsZoomedIn(ref.getZoom() >= 15);
-            ref.events.add('boundschange', (e: any) => setIsZoomedIn(e.get('newZoom') >= 15));
+            const syncZoom = (z: number) => setMapZoom(Math.round(z * 2) / 2);
+            syncZoom(ref.getZoom());
+            ref.events.add('boundschange', (e: any) => syncZoom(e.get('newZoom')));
           }
         }}
       >
@@ -1002,6 +1045,7 @@ export const MinskMap: React.FC<MinskMapProps> = ({
           places={places}
           onSelectPlace={onSelectPlace}
           isZoomedIn={isZoomedIn}
+          mapZoom={mapZoom}
           onClusterItems={setClusterItems}
           onSelectPartner={setSelectedPartner}
         />
