@@ -13,6 +13,12 @@ export const PARTNER_PIN_CSS = `
   30% { opacity: 1; }
   100% { transform: translateY(-22px) scale(1.1); opacity: 0; }
 }
+@keyframes gulyai-drip {
+  0% { transform: translateY(0) scale(0.5); opacity: 0; }
+  18% { transform: translateY(2px) scale(1); opacity: 1; }
+  80% { transform: translateY(15px) scale(0.95); opacity: 1; }
+  100% { transform: translateY(18px) scale(0.5); opacity: 0; }
+}
 @keyframes gulyai-rays { to { transform: translate(-50%, -50%) rotate(360deg); } }
 @keyframes gulyai-glow {
   0%, 100% { opacity: 0.65; transform: translate(-50%, -50%) scale(0.94); }
@@ -32,6 +38,8 @@ export const PARTNER_PIN_CSS = `
 .gulyai-partner-pin .gp-sparks path { animation: gulyai-spark 2.4s ease-out infinite; transform-box: fill-box; transform-origin: 50% 50%; }
 .gulyai-partner-pin .gp-sparks path:nth-child(2) { animation-delay: 0.8s; }
 .gulyai-partner-pin .gp-sparks path:nth-child(3) { animation-delay: 1.6s; }
+.gulyai-partner-pin .gp-drip-drop { animation: gulyai-drip 1.5s ease-in infinite; transform-box: fill-box; transform-origin: 50% 0%; }
+.gulyai-partner-pin .gp-drip-drop.d2 { animation-delay: 0.75s; }
 .gulyai-partner-pin:active .gp-bob { transform: scale(0.94); }
 /* Светлая тема: чёткая подложка-контур и глубокая тень, чтобы 3D-фигурка не сливалась с картой */
 .gulyai-partner-pin .gp-img {
@@ -46,6 +54,12 @@ html.dark .gulyai-partner-pin[data-theme="violet"] .gp-img {
 }
 html.dark .gulyai-partner-pin[data-theme="sky"] .gp-img {
   filter: drop-shadow(0 0 3px rgba(224,242,254,.85)) drop-shadow(0 0 12px rgba(56,189,248,.75)) drop-shadow(0 5px 10px rgba(0,0,0,.6));
+}
+html.dark .gulyai-partner-pin[data-theme="berry"] .gp-img {
+  filter: drop-shadow(0 0 3px rgba(252,231,243,.85)) drop-shadow(0 0 12px rgba(236,72,153,.75)) drop-shadow(0 5px 10px rgba(0,0,0,.6));
+}
+html.dark .gulyai-partner-pin[data-theme="noir"] .gp-img {
+  filter: drop-shadow(0 0 3px rgba(254,249,195,.9)) drop-shadow(0 0 12px rgba(250,204,21,.7)) drop-shadow(0 5px 10px rgba(0,0,0,.65));
 }
 html.dark .gulyai-partner-pin .gp-glow { opacity: 0.95; }
 html.dark .gulyai-partner-pin .gp-rays { opacity: 0.9; }
@@ -76,6 +90,22 @@ const PIN_THEMES = {
     rays: 'repeating-conic-gradient(from 0deg, rgba(56,189,248,.48) 0deg 7deg, rgba(56,189,248,0) 7deg 22.5deg)',
     plaqueColor: '#0C4A6E',
   },
+  berry: {
+    badgeBg: '#BE185D',
+    badgeText: '#FFFFFF',
+    badgeShadow: 'rgba(190,24,93,.55)',
+    glow: 'radial-gradient(circle, rgba(244,114,182,.62) 0%, rgba(219,39,119,.26) 45%, rgba(219,39,119,0) 72%)',
+    rays: 'repeating-conic-gradient(from 0deg, rgba(236,72,153,.46) 0deg 7deg, rgba(236,72,153,0) 7deg 22.5deg)',
+    plaqueColor: '#500724',
+  },
+  noir: {
+    badgeBg: '#18181B',
+    badgeText: '#FDE047',
+    badgeShadow: 'rgba(24,24,27,.6)',
+    glow: 'radial-gradient(circle, rgba(250,204,21,.6) 0%, rgba(234,179,8,.25) 45%, rgba(234,179,8,0) 72%)',
+    rays: 'repeating-conic-gradient(from 0deg, rgba(250,204,21,.48) 0deg 7deg, rgba(250,204,21,0) 7deg 22.5deg)',
+    plaqueColor: '#27272A',
+  },
 } as const;
 
 export type PartnerPinTheme = keyof typeof PIN_THEMES;
@@ -84,19 +114,27 @@ export type PartnerPinTheme = keyof typeof PIN_THEMES;
 export function partnerPinMarkup(
   s: number,
   withPlaque: boolean,
-  effect: 'steam' | 'sparks' = 'steam',
-  discountSide: 'left' | 'right' = 'left',
-  theme: PartnerPinTheme = 'emerald'
+  effect: 'steam' | 'sparks' | 'drip' = 'steam',
+  discountSide: 'left' | 'right' | 'bottom' = 'left',
+  theme: PartnerPinTheme = 'emerald',
+  plaqueY = 0.204,
+  plaqueX = 0.645,
+  shortLabelLen = 4,
+  plaqueBox = false
 ): string {
   const r = (k: number) => Math.round(s * k);
   const t = PIN_THEMES[theme];
+  const shortSize = shortLabelLen >= 6 ? Math.max(6.5, +(s * 0.088).toFixed(1)) : Math.max(8, r(0.105));
+  const boxStyle = plaqueBox
+    ? `background:linear-gradient(180deg,#EBC38D 0%,#CF9354 100%); border:1.5px solid #A86B32; border-radius:${Math.max(4, r(0.05))}px; padding:${Math.max(1.5, r(0.022))}px ${Math.max(4, r(0.05))}px; box-shadow:0 2px 0 #8A5220, 0 3px 6px rgba(0,0,0,.22); width:auto;`
+    : `width:${r(withPlaque ? 0.4 : 0.42)}px;`;
   const plaque = withPlaque
-    ? `<div style="position:absolute; left:${r(0.645)}px; top:${r(0.204)}px; width:${r(0.37)}px; transform:translate(-50%,-50%) rotate(14.5deg); text-align:center; line-height:1; color:${t.plaqueColor}; pointer-events:none; text-shadow:0 1px 0 rgba(255,255,255,.65); overflow:hidden;">
+    ? `<div style="position:absolute; left:${r(plaqueX)}px; top:${r(plaqueY)}px; ${boxStyle} transform:translate(-50%,-50%) rotate(14.5deg); text-align:center; line-height:1; color:${t.plaqueColor}; pointer-events:none; text-shadow:0 1px 0 rgba(255,255,255,.6);">
         <div style="font-family:'Caveat',cursive; font-weight:700; font-size:${Math.max(8, r(0.082))}px; line-height:0.95; white-space:nowrap;">$[properties.plaqueTop]</div>
         <div style="font-family:'Lora',Georgia,serif; font-weight:800; font-size:${Math.max(8, r(0.08))}px; line-height:1.05; letter-spacing:-0.02em; white-space:nowrap;">$[properties.plaqueBottom]</div>
       </div>`
-    : `<div style="position:absolute; left:${r(0.645)}px; top:${r(0.204)}px; width:${r(0.36)}px; transform:translate(-50%,-50%) rotate(14.5deg); text-align:center; line-height:1; color:${t.plaqueColor}; pointer-events:none; text-shadow:0 1px 0 rgba(255,255,255,.7);">
-        <div style="font-family:'Plus Jakarta Sans',-apple-system,sans-serif; font-weight:800; font-size:${Math.max(8, r(0.112))}px; letter-spacing:0.02em; white-space:nowrap;">$[properties.shortLabel]</div>
+    : `<div style="position:absolute; left:${r(plaqueX)}px; top:${r(plaqueY)}px; ${boxStyle} transform:translate(-50%,-50%) rotate(14.5deg); text-align:center; line-height:1; color:${t.plaqueColor}; pointer-events:none; text-shadow:0 1px 0 rgba(255,255,255,.65);">
+        <div style="font-family:'Plus Jakarta Sans',-apple-system,sans-serif; font-weight:800; font-size:${shortSize}px; letter-spacing:${shortLabelLen >= 6 ? '-0.02em' : '0.02em'}; white-space:nowrap;">$[properties.shortLabel]</div>
       </div>`;
 
   const fx =
@@ -119,8 +157,14 @@ export function partnerPinMarkup(
     <div class="gp-bob" style="position:absolute; inset:0; animation:gulyai-bob 3s ease-in-out infinite; transition:transform .15s;">
       ${fx}
       <img class="gp-img" src="$[properties.cup]" alt="$[properties.name]" draggable="false" style="position:absolute; inset:0; width:${s}px; height:${s}px; pointer-events:none;" />
+      ${effect === 'drip' ? `<svg viewBox="0 0 24 30" style="position:absolute; left:${r(0.46)}px; top:${r(0.56)}px; width:${r(0.16)}px; height:${r(0.2)}px; transform:translateX(-50%); overflow:visible; pointer-events:none;">
+        <path d="M4 0 L20 0 L15 8 C14 9.5 10 9.5 9 8 Z" fill="#A61855"/>
+        <path d="M7 0 L13 0 L11.5 7 L9.5 7 Z" fill="#D93B7A" opacity="0.55"/>
+        <path class="gp-drip-drop" d="M12 7 C12 7 15 11.5 15 13.5 A3 3 0 1 1 9 13.5 C9 11.5 12 7 12 7 Z" fill="#2A1208" stroke="#6B3A22" stroke-width="0.8"/>
+        <path class="gp-drip-drop d2" d="M12 7 C12 7 15 11.5 15 13.5 A3 3 0 1 1 9 13.5 C9 11.5 12 7 12 7 Z" fill="#2A1208" stroke="#6B3A22" stroke-width="0.8"/>
+      </svg>` : ''}
       ${plaque}
-      <span style="position:absolute; ${discountSide === 'right' ? `right:${r(-0.02)}px; bottom:${r(0.06)}px;` : `left:${r(0.02)}px; bottom:${r(0.14)}px;`} padding:0 ${r(0.06)}px; height:${Math.max(18, r(0.195))}px; display:flex; align-items:center; border-radius:999px; background:${t.badgeBg}; border:2px solid #FFFDF9; color:#fff; font-family:'Plus Jakarta Sans',-apple-system,sans-serif; font-weight:800; font-size:${Math.max(10, r(0.118))}px; box-shadow:0 3px 10px ${t.badgeShadow}; white-space:nowrap; pointer-events:none;">$[properties.discount]</span>
+      <span style="position:absolute; ${discountSide === 'bottom' ? `left:50%; bottom:${r(-0.08)}px; transform:translateX(-50%);` : discountSide === 'right' ? `right:${r(-0.02)}px; bottom:${r(0.06)}px;` : `left:${r(0.02)}px; bottom:${r(0.14)}px;`} padding:0 ${r(0.06)}px; height:${Math.max(17, r(0.185))}px; display:flex; align-items:center; border-radius:999px; background:${t.badgeBg}; border:2px solid #FFFDF9; color:${'badgeText' in t ? t.badgeText : '#fff'}; font-family:'Plus Jakarta Sans',-apple-system,sans-serif; font-weight:800; font-size:${Math.max(10, r(0.115))}px; box-shadow:0 3px 10px ${t.badgeShadow}; white-space:nowrap; pointer-events:none;">$[properties.discount]</span>
     </div>
   </div>`;
 }

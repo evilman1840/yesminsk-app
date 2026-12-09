@@ -18,6 +18,9 @@ export interface Partner {
   kind: string;            // «Кофейня», «Парк активного отдыха»
   plaqueTop?: string;      // верхняя строка на деревянной табличке (по умолчанию kind)
   plaqueBottom?: string;   // нижняя строка на деревянной табличке (по умолчанию name)
+  plaqueY?: number;        // вертикальный центр таблички (доля высоты, по умолчанию 0.204)
+  plaqueX?: number;        // горизонтальный центр таблички (доля ширины, по умолчанию 0.645)
+  plaqueBox?: boolean;     // дорисовывать деревянную подложку под текстом, чтобы длинные слова всегда влезали
   shortLabel: string;      // короткая подпись на маленькой метке: «КОФЕ», «ПАРК»
   tagline: string;         // подпись рукописным шрифтом
   sharePrompt: string;
@@ -30,9 +33,9 @@ export interface Partner {
   threads?: string;
   logo: string;
   cup: string;             // 3D-картинка для метки на карте
-  effect?: 'steam' | 'sparks'; // анимация над меткой: пар для кофе, искры для активного отдыха
-  pinTheme?: 'emerald' | 'violet' | 'sky'; // контрастная тема метки (не оранжевая, чтобы не сливалась с людьми)
-  discountSide?: 'left' | 'right'; // с какой стороны крепить бирку скидки, чтобы не закрывать детали
+  effect?: 'steam' | 'sparks' | 'drip'; // анимация метки: пар, искры или капающий пуровер (пар + капли в колбе)
+  pinTheme?: 'emerald' | 'violet' | 'sky' | 'berry' | 'noir'; // контрастная тема метки (не оранжевая, чтобы не сливалась с людьми)
+  discountSide?: 'left' | 'right' | 'bottom'; // где крепить бирку скидки, чтобы не закрывать детали
   highlights?: string[];   // короткий список, чем заняться (если есть)
   discount: { value: string; what: string; note: string };
   // По дням недели, 0 = воскресенье (как в Date.getDay)
@@ -50,6 +53,11 @@ const REMARKA_DAY = { open: '09:00', close: '21:00' };
 
 const TORI_WDAY = { open: '08:00', close: '23:00' };
 const TORI_WEND = { open: '10:00', close: '23:00' };
+
+const EMBASSY_DAY = { open: '09:00', close: '22:00' };
+
+const STARBALL_WDAY = { open: '11:00', close: '02:00' };
+const STARBALL_WEND = { open: '11:00', close: '04:00' };
 
 export const PARTNERS: Partner[] = [
   {
@@ -178,6 +186,77 @@ export const PARTNERS: Partner[] = [
       { days: 'Сб–Вс', ...TORI_WEND, dayIndexes: [0, 6] },
     ],
   },
+  {
+    id: 'embassy',
+    name: 'Coffee Embassy',
+    aliases: ['Кофе Эмбасси', 'Эмбасси', 'Embassy', 'Coffee Embassy Захарова'],
+    kind: 'Кофейня',
+    plaqueTop: 'кофейня',
+    plaqueBottom: 'Embassy',
+    plaqueX: 0.74,
+    plaqueY: 0.23,
+    plaqueBox: true,
+    shortLabel: 'КОФЕ',
+    tagline: 'альтернатива • завтраки',
+    sharePrompt: 'Кто на кофе и завтрак в Coffee Embassy на Захарова?',
+    placeTypes: ['Кофейня', 'Кафе'],
+    coordinates: [53.907880, 27.576752],
+    address: 'ул. Захарова, 19',
+    addressHint: 'у метро пл. Победы, вход со стороны ул. Румянцева',
+    mapUrl: 'https://yandex.by/maps/-/CXD-664w',
+    instagram: 'https://www.instagram.com/coffee.embassy.zaharova/',
+    threads: 'https://www.threads.com/@coffee.embassy.zaharova',
+    logo: '/partners/embassy-logo.jpg',
+    cup: '/partners/embassy-v60.png',
+    effect: 'drip',
+    pinTheme: 'berry',
+    discountSide: 'bottom',
+    highlights: [
+      '☕ Кофе (классика и альтернатива V60), чай и какао',
+      '🥐 Завтраки (скидка 10% на напитки и завтраки)',
+    ],
+    discount: { value: '−10%', what: 'на напитки и завтраки', note: 'Покажи купон на кассе до оплаты' },
+    week: [EMBASSY_DAY, EMBASSY_DAY, EMBASSY_DAY, EMBASSY_DAY, EMBASSY_DAY, EMBASSY_DAY, EMBASSY_DAY],
+    hoursShort: [
+      { days: 'Ежедневно', ...EMBASSY_DAY, dayIndexes: [0, 1, 2, 3, 4, 5, 6] },
+    ],
+  },
+  {
+    id: 'starball',
+    name: 'Star Ball',
+    aliases: ['Стар Болл', 'Старбол', 'Starball', 'Бильярд Star Ball', 'Тивали бильярд'],
+    kind: 'Бильярд-бар',
+    plaqueTop: 'бильярд',
+    plaqueBottom: 'Star Ball',
+    plaqueX: 0.73,
+    plaqueY: 0.23,
+    plaqueBox: true,
+    shortLabel: 'БИЛЬЯРД',
+    tagline: 'бильярд • бар • компания',
+    sharePrompt: 'Кто сыграть в бильярд в Star Ball?',
+    placeTypes: ['Антикафе', 'Кафе', 'Спорт'],
+    coordinates: [53.907228, 27.483893],
+    address: 'ул. Дунина-Марцинкевича, 3',
+    addressHint: 'ТРЦ «Тивали», 1 этаж, у метро Спортивная',
+    mapUrl: 'https://yandex.by/maps/-/CXD3eZ2o',
+    instagram: 'https://www.instagram.com/billiardstarball/',
+    threads: 'https://www.threads.com/@billiardstarball',
+    logo: '/partners/starball-logo.jpg',
+    cup: '/partners/starball-icon.png',
+    effect: 'sparks',
+    pinTheme: 'noir',
+    discountSide: 'right',
+    highlights: [
+      '🎱 Бильярдный клуб и бар в ТРЦ «Тивали»',
+      '⚡ Скидка 50% в будние дни с 11:00 до 18:00',
+    ],
+    discount: { value: '−50%', what: 'в будни с 11:00 до 18:00', note: 'Покажи купон на кассе до оплаты' },
+    week: [STARBALL_WDAY, STARBALL_WDAY, STARBALL_WDAY, STARBALL_WDAY, STARBALL_WDAY, STARBALL_WEND, STARBALL_WEND],
+    hoursShort: [
+      { days: 'Вс–Чт', ...STARBALL_WDAY, dayIndexes: [0, 1, 2, 3, 4] },
+      { days: 'Пт–Сб', ...STARBALL_WEND, dayIndexes: [5, 6] },
+    ],
+  },
 ];
 
 const normalizePlaceName = (name: string) =>
@@ -223,11 +302,16 @@ export function minskNow(date = new Date()) {
   return { day: day < 0 ? date.getDay() : day, minutes: Number(get('hour')) * 60 + Number(get('minute')) };
 }
 
-/** «Открыто до 20:30» / «Закрыто, откроется в 07:30» */
+/** «Открыто до 20:30» / «Закрыто, откроется в 07:30» (поддерживает и ночной график после полуночи) */
 export function partnerOpenState(p: Partner, date = new Date()): { open: boolean; label: string } {
   const { day, minutes } = minskNow(date);
+  const yesterday = p.week[(day + 6) % 7];
+  if (toMin(yesterday.close) <= toMin(yesterday.open) && minutes < toMin(yesterday.close)) {
+    return { open: true, label: `Открыто до ${yesterday.close}` };
+  }
   const today = p.week[day];
-  if (minutes >= toMin(today.open) && minutes < toMin(today.close)) {
+  const overnight = toMin(today.close) <= toMin(today.open);
+  if (minutes >= toMin(today.open) && (overnight || minutes < toMin(today.close))) {
     return { open: true, label: `Открыто до ${today.close}` };
   }
   if (minutes < toMin(today.open)) return { open: false, label: `Закрыто, откроется в ${today.open}` };

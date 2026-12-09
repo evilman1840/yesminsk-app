@@ -213,9 +213,23 @@ export const PartnerCoupon: React.FC<{ partner: Partner; onClose: () => void }> 
             </svg>
           )}
           <img src={partner.cup} alt="" className="relative w-full h-full" />
+          {partner.effect === 'drip' && (
+            <svg viewBox="0 0 24 30" className="pointer-events-none absolute left-[46%] top-[56%] w-[16%] h-[20%] -translate-x-1/2 overflow-visible">
+              <path d="M4 0 L20 0 L15 8 C14 9.5 10 9.5 9 8 Z" fill="#A61855" />
+              <path d="M7 0 L13 0 L11.5 7 L9.5 7 Z" fill="#D93B7A" opacity="0.55" />
+              <path className="gp-drip-drop" d="M12 7 C12 7 15 11.5 15 13.5 A3 3 0 1 1 9 13.5 C9 11.5 12 7 12 7 Z" fill="#2A1208" stroke="#6B3A22" strokeWidth="0.8" />
+              <path className="gp-drip-drop d2" d="M12 7 C12 7 15 11.5 15 13.5 A3 3 0 1 1 9 13.5 C9 11.5 12 7 12 7 Z" fill="#2A1208" stroke="#6B3A22" strokeWidth="0.8" />
+            </svg>
+          )}
           <div
-            className="pointer-events-none absolute left-[64.5%] top-[20.4%] w-[37%] -translate-x-1/2 -translate-y-1/2 rotate-[14.5deg] text-center leading-none"
-            style={{ color: partner.pinTheme === 'violet' ? '#3B0764' : partner.pinTheme === 'sky' ? '#0C4A6E' : '#4A2E1C', textShadow: '0 1px 0 rgba(255,255,255,.6)' }}
+            className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rotate-[14.5deg] text-center leading-none ${partner.plaqueBox ? 'rounded-[7px] border border-[#A86B32] px-2 py-1' : 'w-[37%]'}`}
+            style={{
+              left: `${(partner.plaqueX ?? 0.645) * 100}%`,
+              top: `${(partner.plaqueY ?? 0.204) * 100}%`,
+              ...(partner.plaqueBox ? { background: 'linear-gradient(180deg,#EBC38D 0%,#CF9354 100%)', boxShadow: '0 2px 0 #8A5220' } : {}),
+              color: partner.pinTheme === 'violet' ? '#3B0764' : partner.pinTheme === 'sky' ? '#0C4A6E' : partner.pinTheme === 'berry' ? '#500724' : partner.pinTheme === 'noir' ? '#27272A' : '#4A2E1C',
+              textShadow: '0 1px 0 rgba(255,255,255,.6)'
+            }}
           >
             <div className="font-hand font-bold text-[13px] leading-[0.95] whitespace-nowrap">{plaqueTop}</div>
             <div className="font-serif font-extrabold text-[13px] tracking-tight leading-[1.05] whitespace-nowrap">{plaqueBottom}</div>

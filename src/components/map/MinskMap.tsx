@@ -419,9 +419,11 @@ const MinskMapContent: React.FC<{
       const fx = p.effect ?? 'steam';
       const side = p.discountSide ?? 'left';
       const theme = p.pinTheme ?? 'emerald';
+      const plaqueY = p.plaqueY ?? 0.204;
+      const plaqueX = p.plaqueX ?? 0.645;
       map[p.id] = {
-        big: f.createClass(partnerPinMarkup(PARTNER_BIG, true, fx, side, theme)),
-        small: f.createClass(partnerPinMarkup(PARTNER_SMALL, false, fx, side, theme)),
+        big: f.createClass(partnerPinMarkup(PARTNER_BIG, true, fx, side, theme, plaqueY, plaqueX, p.shortLabel.length, Boolean(p.plaqueBox))),
+        small: f.createClass(partnerPinMarkup(PARTNER_SMALL, false, fx, side, theme, plaqueY, plaqueX, p.shortLabel.length, Boolean(p.plaqueBox))),
       };
     }
     return map;
