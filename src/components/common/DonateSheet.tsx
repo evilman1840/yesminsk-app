@@ -3,6 +3,7 @@ import { track } from '../../analytics/runtime';
 import { useAnalyticsView } from '../../analytics/hooks';
 import React, { useEffect, useState } from 'react';
 import { useFund } from './FundBar';
+import { EripDonate } from './EripDonate';
 import { Loader2, Copy, Check, ChevronDown } from 'lucide-react';
 import { BottomSheet } from '../ui/BottomSheet';
 import { api } from '../../services/api';
@@ -89,7 +90,6 @@ export const DonateSheet: React.FC<{ onClose: () => void; onOpenNews?: () => voi
   const month = fund?.month;
   const filled = month ? Math.min(100, (month.raised / Math.max(1, month.goal)) * 100) : null;
   const donuts = filled === null ? 0 : Math.round((filled / 100) * DONUTS);
-  const erip = DONATE_COPY.find(item => item.method === "erip")!;
 
   return (
     <BottomSheet title="Накорми донатами 🍩" onClose={onClose}>
@@ -154,16 +154,12 @@ export const DonateSheet: React.FC<{ onClose: () => void; onOpenNews?: () => voi
       >
         <span className="block text-lead font-bold">Поддержать картой · {TIERS[tier].rub} р.</span>
       </button>
-      <button
-        onClick={() => {
+      <div className="mt-2">
+        <EripDonate copied={copied} onCopy={value => {
           track('gulyai_donation_details_clicked', { donation_source: source, donation_method: 'erip' });
-          void copyValue(erip.copy);
-        }}
-        className="mt-2 w-full min-h-14 rounded-zine-sm border border-zine-terracotta font-bold text-zine-terracotta active:scale-[0.98] transition-transform"
-      >
-        {copied === erip.copy ? 'Реквизиты ЕРИП скопированы ✓' : 'Поддержать через ЕРИП'}
-      </button>
-      {copied === erip.copy && <p className="mt-1 text-cap text-zine-inkMuted">Открой ЕРИП в своём банке и вставь скопированные реквизиты.</p>}
+          void copyValue(value);
+        }} />
+      </div>
       <p className="mt-1.5 text-cap text-zine-inkMuted text-center">
         <b className="text-zine-ink">1 пончик = 1 рубль.</b> Другая сумма?{' '}
         <button

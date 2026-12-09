@@ -13,6 +13,7 @@ import {
 import { BottomSheet } from '../ui/BottomSheet';
 import { SUPPORT_MESSAGE, ThanksSheet } from './DonateSheet';
 import { useFund } from './FundBar';
+import { EripDonate } from './EripDonate';
 import { DonationFeedbackSheet } from './DonationFeedbackSheet';
 
 const sourceFor = (kind: ChatDonateKind) => kind === 'direct' ? 'direct_chat' as const : 'meetup_chat' as const;
@@ -339,20 +340,7 @@ export const ChatDonateSheet: React.FC<{
           <span className="block text-[11.5px] font-medium opacity-90">онлайн на карту</span>
         </button>
 
-        <button
-        type="button"
-        onClick={() => {
-          const erip = DONATE_COPY.find(item => item.method === 'erip');
-          if (erip) void copyValue(erip.copy, 'erip');
-        }}
-        className="w-full min-h-14 rounded-zine-sm border border-zine-terracotta text-zine-terracotta font-bold active:scale-[0.98] transition-transform"
-      >
-        {copied && DONATE_COPY.some(item => item.method === 'erip' && item.copy === copied) ? 'Реквизиты ЕРИП скопированы ✓' : 'Поддержать через ЕРИП'}
-      </button>
-        {copied && DONATE_COPY.some(item => item.method === 'erip' && item.copy === copied) && (
-          <p className="text-cap text-zine-inkMuted">Открой ЕРИП в своём банке и вставь скопированные реквизиты.</p>
-        )}
-        {/* Другие способы: своя сумма, ЕРИП, телефон, звёзды */}
+        <EripDonate copied={copied} onCopy={value => void copyValue(value, 'erip')} />
         <div>
           <button
             type="button"
