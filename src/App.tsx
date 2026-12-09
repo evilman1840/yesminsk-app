@@ -51,7 +51,7 @@ import { MatchModal, ReactionType } from './components/common/Reactions';
 import { ServerWakingBanner } from './components/common/ServerWakingBanner';
 import { TabBar, TabId } from './components/ui/TabBar';
 import { BottomSheet } from './components/ui/BottomSheet';
-import { EventDetails } from './components/common/EventDetails';
+import { MeetupDetailsSheet } from './components/common/MeetupDetailsSheet';
 import { ForYouSheet } from './components/common/SmartGatherBlock';
 import { SmartInviteSheet } from './components/common/SmartInviteSheet';
 import { WarmNewspaperScreen } from './components/common/WarmNewspaperScreen';
@@ -2259,39 +2259,33 @@ export const App: React.FC = () => {
             />
           )}
 
-          {sharedEvent && isTab && !matchPopupUser && (
-            <BottomSheet
-              title={sharedEvent.title}
-              onClose={() => {
-                setSharedEvent(null);
-                setSmartInviteEventId(null);
-                setNoticeEventId(null);
-                setSharedEventBuddy(false);
-                setSharedEventAttendance(false);
-                setSharedEventClaim(false);
-              }}
-            >
-              <EventDetails
-                event={sharedEvent}
-                entryPoint={noticeEventId === sharedEvent.id ? 'bottom_notice' : undefined}
-                onJoinIntent={smartInviteEventId === String(sharedEvent.id)
-                  ? () => api.markSmartInvite(String(sharedEvent.id), 'join_click')
-                  : undefined}
-                openBuddy={sharedEventBuddy}
-                openAttendance={sharedEventAttendance}
-                openClaim={sharedEventClaim}
-                onJoin={async (options) => {
-                  const updated = await handleJoinEvent(sharedEvent, options ? {
-                    ...options,
-                    entryPoint: smartInviteEventId === String(sharedEvent.id)
-                      ? 'smart_gather_bot'
-                      : noticeEventId === sharedEvent.id ? 'bottom_notice' : undefined
-                  } : null);
-                  if (updated) setSharedEvent(updated);
-                }}
-              />
-            </BottomSheet>
-          )}
+          <MeetupDetailsSheet
+            event={isTab && !matchPopupUser ? sharedEvent : null}
+            onClose={() => {
+              setSharedEvent(null);
+              setSmartInviteEventId(null);
+              setNoticeEventId(null);
+              setSharedEventBuddy(false);
+              setSharedEventAttendance(false);
+              setSharedEventClaim(false);
+            }}
+            entryPoint={sharedEvent && noticeEventId === sharedEvent.id ? 'bottom_notice' : undefined}
+            onJoinIntent={sharedEvent && smartInviteEventId === String(sharedEvent.id)
+              ? () => api.markSmartInvite(String(sharedEvent.id), 'join_click')
+              : undefined}
+            openBuddy={sharedEventBuddy}
+            openAttendance={sharedEventAttendance}
+            openClaim={sharedEventClaim}
+            onJoin={async (event, options) => {
+              const updated = await handleJoinEvent(event, options ? {
+                ...options,
+                entryPoint: smartInviteEventId === String(event.id)
+                  ? 'smart_gather_bot'
+                  : noticeEventId === event.id ? 'bottom_notice' : undefined
+              } : null);
+              if (updated) setSharedEvent(updated);
+            }}
+          />
 
           {linkedMeetupQuestion && isTab && (
             <MeetupChatSheet {...linkedMeetupQuestion} kind="question" onClose={() => setLinkedMeetupQuestion(null)} />

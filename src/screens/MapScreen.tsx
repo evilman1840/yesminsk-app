@@ -16,7 +16,7 @@ import { LiveStatusAnnouncement } from '../components/map/LiveStatusAnnouncement
 import { BottomSheet } from '../components/ui/BottomSheet';
 import { GoalChips } from '../components/ui/GoalChips';
 import { PeopleFiltersSheet, PeopleFilters, MyPrefs, applyPeopleFilters, countActiveFilters } from '../components/people/PeopleFilters';
-import { EventDetails } from '../components/common/EventDetails';
+import { MeetupDetailsSheet } from '../components/common/MeetupDetailsSheet';
 import { DonateSheet } from '../components/common/DonateSheet';
 import { pollLeaderText } from '../components/common/PollSheet';
 import { POLL_TEXTS } from '../texts/poll';
@@ -685,18 +685,14 @@ export const MapScreen: React.FC<MapScreenProps> = ({
       )}
 
       {/* Сходка на карте */}
-      {selectedEvent && (
-        <BottomSheet title={selectedEvent.title} onClose={() => setSelectedEvent(null)}>
-          <EventDetails
-            event={selectedEvent}
-            onReported={() => setSelectedEvent(null)}
-            onJoin={async (options) => {
-              const updated = await onJoinEvent(selectedEvent, options);
-              if (updated) setSelectedEvent(updated);
-            }}
-          />
-        </BottomSheet>
-      )}
+      <MeetupDetailsSheet
+        event={selectedEvent}
+        onClose={() => setSelectedEvent(null)}
+        onJoin={async (event, options) => {
+          const updated = await onJoinEvent(event, options);
+          if (updated) setSelectedEvent(updated);
+        }}
+      />
     </div>
   );
 };

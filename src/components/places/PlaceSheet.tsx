@@ -7,7 +7,8 @@ import { WishSummaryItem, PlaceItem, PlaceTipItem, PLACE_MOODS, PLACE_PRICES, pl
 import { api, serverUrl } from '../../services/api';
 import { telegramService } from '../../services/telegram';
 import { BottomSheet } from '../ui/BottomSheet';
-import { EventDetails, relativeDay } from '../common/EventDetails';
+import { relativeDay } from '../common/EventDetails';
+import { MeetupDetailsSheet } from '../common/MeetupDetailsSheet';
 import { PhotoLightbox } from '../common/PhotoLightbox';
 import { formatEventDate } from '../../screens/MapScreen';
 import { priceShort } from '../../texts/meetups';
@@ -530,11 +531,11 @@ export const PlaceSheet: React.FC<{
         />
       )}
 
-      {openedEvent && (
-        <BottomSheet title={openedEvent.title} onClose={() => setOpenedEventId(null)}>
-          <EventDetails event={openedEvent} onJoin={async (o) => onJoinEvent?.(openedEvent, o)} onReported={() => setOpenedEventId(null)} />
-        </BottomSheet>
-      )}
+      <MeetupDetailsSheet
+        event={openedEvent}
+        onClose={() => setOpenedEventId(null)}
+        onJoin={async (event, options) => onJoinEvent?.(event, options)}
+      />
     </BottomSheet>
   );
 };

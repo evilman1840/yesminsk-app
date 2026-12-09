@@ -396,6 +396,13 @@ class ApiService {
     return this.request('/poll/vote', { method: 'POST', body: JSON.stringify({ pollId, options, custom }) });
   }
 
+  async sendMeetupSurvey(submissionId: string, reasonKeys: string[], suggestion: string): Promise<void> {
+    await this.request('/meetup-survey', {
+      method: 'POST',
+      body: JSON.stringify({ submissionId, reasonKeys, suggestion })
+    });
+  }
+
   // Сериал «Не Одна Дома»: что я посмотрел, сердечки по сериям
   async getSerial(): Promise<{
     seen: Record<number, { maxFrame: number; frames: number; liked: boolean; answer?: string; wished?: boolean }>;

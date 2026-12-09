@@ -15,7 +15,8 @@ import { markHostDonateSeen, takeHostDonateTurn } from '../utils/hostDonate';
 import { formatEventDate } from './MapScreen';
 import { SwipeReel } from '../components/ui/SwipeReel';
 import { MapPicker } from '../components/common/MapPicker';
-import { EventDetails, plural } from '../components/common/EventDetails';
+import { plural } from '../components/common/EventDetails';
+import { MeetupDetailsSheet } from '../components/common/MeetupDetailsSheet';
 import { JoinSheet } from '../components/common/JoinSheet';
 import { formatDistance } from '../components/common/UserBottomSheet';
 import { loadSeenEvents, markEventSeen } from '../utils/seenEvents';
@@ -1597,11 +1598,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
       {/* Подробности сходки — открываются свайпом вправо; там же «Пойду!» */}
       {isHostsOpen && <HostsSheet hosts={monthHosts} nextEventOf={nextEventOf} onOpenEvent={(e) => setDetailsEventId(String(e.id))} onClose={() => setIsHostsOpen(false)} />}
 
-      {detailsEvent && (
-        <BottomSheet title={detailsEvent.title} onClose={() => setDetailsEventId(null)}>
-          <EventDetails event={detailsEvent} onJoin={(o) => handleJoin(detailsEvent, o)} onReported={() => setDetailsEventId(null)} />
-        </BottomSheet>
-      )}
+      <MeetupDetailsSheet event={detailsEvent || null} onClose={() => setDetailsEventId(null)} onJoin={handleJoin} />
 
       {/* Создание / редактирование сходки: сначала выбор идеи, потом заполненная форма */}
       {isModalOpen && formStep === 'pick' && templates && (() => {
