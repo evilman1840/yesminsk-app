@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, Clock, MapPin, Instagram, AtSign, Plus, Share2, Ticket, X } from 'lucide-react';
+import { AlertCircle, ChevronDown, Clock, Globe, MapPin, Instagram, AtSign, Plus, Share2, Ticket, X } from 'lucide-react';
 import { BottomSheet } from '../ui/BottomSheet';
 import { telegramService } from '../../services/telegram';
 import { useBackButton } from '../../hooks/useTelegram';
@@ -89,6 +89,12 @@ export const PartnerSheet: React.FC<{
               <p className="text-sm2 text-zine-inkMuted leading-tight">для своих из ГУЛЯЙ!</p>
             </div>
           </div>
+          {partner.discount.importantNote && (
+            <div className="mt-3 rounded-zine-sm bg-zine-cardElevated/90 border border-zine-terracotta/40 px-3 py-2.5 flex items-start gap-2 text-left">
+              <AlertCircle size={17} className="text-zine-terracotta shrink-0 mt-0.5" />
+              <p className="text-sm2 font-semibold text-zine-ink leading-snug">{partner.discount.importantNote}</p>
+            </div>
+          )}
           <button
             onClick={() => {
               telegramService.haptic('medium');
@@ -98,7 +104,7 @@ export const PartnerSheet: React.FC<{
             className="mt-3 w-full min-h-[48px] rounded-zine-sm bg-zine-terracotta text-white font-bold text-body flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer"
           >
             <Ticket size={20} />
-            Показать на кассе
+            {partner.discount.buttonLabel ?? 'Показать на кассе'}
           </button>
         </div>
 
@@ -162,6 +168,21 @@ export const PartnerSheet: React.FC<{
           </span>
           <span className="text-sm2 font-bold text-zine-terracotta shrink-0">Маршрут</span>
         </button>
+
+        {/* Сайт / бронь (если есть) */}
+        {partner.website && (
+          <button
+            onClick={() => openLink(partner, 'website', partner.website!.url)}
+            className="w-full min-h-[48px] flex items-center gap-3 text-left cursor-pointer active:scale-[0.99] transition-transform"
+          >
+            <Globe size={20} className="text-zine-terracotta shrink-0" />
+            <span className="flex-1 min-w-0">
+              <span className="block text-body font-semibold text-zine-ink break-words">{partner.website.label}</span>
+              {partner.website.hint && <span className="block text-sm2 text-zine-inkMuted">{partner.website.hint}</span>}
+            </span>
+            <span className="text-sm2 font-bold text-zine-terracotta shrink-0">Открыть</span>
+          </button>
+        )}
       </BottomSheet>
 
       {couponOpen && <PartnerCoupon partner={partner} onClose={() => setCouponOpen(false)} />}
@@ -247,7 +268,14 @@ export const PartnerCoupon: React.FC<{ partner: Partner; onClose: () => void }> 
           <p className="mt-1 text-sm2 text-zine-inkMuted">{date}</p>
         </div>
 
-        <p className="mt-5 text-sm2 text-zine-inkMuted">{partner.discount.note}</p>
+        {partner.discount.importantNote ? (
+          <div className="mt-5 w-full rounded-zine-sm bg-zine-terracotta/10 border border-zine-terracotta/40 px-3.5 py-2.5 flex items-start gap-2 text-left">
+            <AlertCircle size={18} className="text-zine-terracotta shrink-0 mt-0.5" />
+            <p className="text-sm2 font-semibold text-zine-ink leading-snug">{partner.discount.importantNote}</p>
+          </div>
+        ) : (
+          <p className="mt-5 text-sm2 text-zine-inkMuted">{partner.discount.note}</p>
+        )}
       </div>
     </div>,
     document.body

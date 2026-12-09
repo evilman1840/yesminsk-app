@@ -31,13 +31,14 @@ export interface Partner {
   mapUrl: string;
   instagram?: string;
   threads?: string;
+  website?: { url: string; label: string; hint?: string };
   logo: string;
   cup: string;             // 3D-картинка для метки на карте
   effect?: 'steam' | 'sparks' | 'drip'; // анимация метки: пар, искры или капающий пуровер (пар + капли в колбе)
   pinTheme?: 'emerald' | 'violet' | 'sky' | 'berry' | 'noir'; // контрастная тема метки (не оранжевая, чтобы не сливалась с людьми)
   discountSide?: 'left' | 'right' | 'bottom'; // где крепить бирку скидки, чтобы не закрывать детали
   highlights?: string[];   // короткий список, чем заняться (если есть)
-  discount: { value: string; what: string; note: string };
+  discount: { value: string; what: string; note: string; importantNote?: string; buttonLabel?: string };
   // По дням недели, 0 = воскресенье (как в Date.getDay)
   week: { open: string; close: string }[];
   hoursShort: PartnerHours[];
@@ -241,6 +242,7 @@ export const PARTNERS: Partner[] = [
     mapUrl: 'https://yandex.by/maps/-/CXD3eZ2o',
     instagram: 'https://www.instagram.com/billiardstarball/',
     threads: 'https://www.threads.com/@billiardstarball',
+    website: { url: 'https://starball.by', label: 'Забронировать стол', hint: 'starball.by' },
     logo: '/partners/starball-logo.jpg',
     cup: '/partners/starball-icon.png',
     effect: 'sparks',
@@ -250,7 +252,13 @@ export const PARTNERS: Partner[] = [
       '🎱 Бильярдный клуб и бар в ТРЦ «Тивали»',
       '⚡ Скидка 50% в будние дни с 11:00 до 18:00',
     ],
-    discount: { value: '−50%', what: 'в будни с 11:00 до 18:00', note: 'Покажи купон на кассе до оплаты' },
+    discount: {
+      value: '−50%',
+      what: 'в будни с 11:00 до 18:00',
+      note: 'Покажи купон администратору заранее, до начала игры. После старта игры система не сможет применить скидку.',
+      importantNote: 'Важно: покажи купон администратору заранее, до начала игры. После старта игры система не сможет применить скидку.',
+      buttonLabel: 'Показать администратору',
+    },
     week: [STARBALL_WDAY, STARBALL_WDAY, STARBALL_WDAY, STARBALL_WDAY, STARBALL_WDAY, STARBALL_WEND, STARBALL_WEND],
     hoursShort: [
       { days: 'Вс–Чт', ...STARBALL_WDAY, dayIndexes: [0, 1, 2, 3, 4] },
