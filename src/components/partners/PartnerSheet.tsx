@@ -53,7 +53,7 @@ export const PartnerSheet: React.FC<{
           />
           <div className="min-w-0 flex-1">
             <p className="text-cap font-bold uppercase tracking-wide text-zine-inkMuted">{partner.kind}</p>
-            <h3 className="font-serif font-bold text-title text-zine-ink leading-tight truncate">{partner.name}</h3>
+            <h3 className="font-serif font-bold text-title text-zine-ink leading-tight break-words">{partner.name}</h3>
             <p className="font-hand text-lead text-zine-terracotta leading-none">{partner.tagline}</p>
           </div>
           <div className="flex gap-2 shrink-0">
@@ -157,7 +157,7 @@ export const PartnerSheet: React.FC<{
         >
           <MapPin size={20} className="text-zine-terracotta shrink-0" />
           <span className="flex-1 min-w-0">
-            <span className="block text-body font-semibold text-zine-ink truncate">{partner.address}</span>
+            <span className="block text-body font-semibold text-zine-ink break-words">{partner.address}</span>
             {partner.addressHint && <span className="block text-sm2 text-zine-inkMuted">{partner.addressHint}</span>}
           </span>
           <span className="text-sm2 font-bold text-zine-terracotta shrink-0">Маршрут</span>
