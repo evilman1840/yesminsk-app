@@ -20,6 +20,7 @@ import { UserBottomSheet } from './components/common/UserBottomSheet';
 import { AgePrompt } from './components/common/AgePrompt';
 import { GenderPrompt } from './components/common/GenderPrompt';
 import { ACCOUNT_TEXTS } from './texts/account';
+import { DeleteAccountSheet } from './components/common/DeleteAccountSheet';
 import { AddToHomeSheet } from './components/common/AddToHomeSheet';
 import { OpenUserContext } from './context/openUser';
 import { GoTogetherContext } from './context/connect';
@@ -208,6 +209,9 @@ export const App: React.FC = () => {
   // иначе значения по умолчанию (25 лет, пустое описание) затрут настоящие
   const [isMeLoaded, setIsMeLoaded] = useState(false);
   const [meFailed, setMeFailed] = useState(false);
+  const [bannedDeleteOpen, setBannedDeleteOpen] = useState(false);
+  const [deletedWhileBanned, setDeletedWhileBanned] = useState(false);
+  const deleteAccountRequest = useRef<Promise<void> | null>(null);
   const isMeLoadedRef = useRef(false);
   useEffect(() => {
     isMeLoadedRef.current = isMeLoaded;
@@ -961,7 +965,8 @@ export const App: React.FC = () => {
           }
 
           if (me.isBanned) {
-            setCurrentScreen('banned');
+            setDeletedWhileBanned(me.accountDeleted === true);
+            setCurrentScreen(me.accountDeleted === true ? 'deleted' : 'banned');
             return;
           }
           if (me.hasAgreedToRules === false) {
@@ -1531,25 +1536,30 @@ export const App: React.FC = () => {
   };
 
   // Удалить себя из приложения: сервер стирает анкету и всё связанное, тут — местные настройки
-  const handleDeleteAccount = async () => {
-    await api.deleteAccount();
-    try {
-      Object.keys(localStorage)
-        .filter((k) => k.startsWith('yesminsk'))
-        .forEach((k) => localStorage.removeItem(k));
-    } catch (e) {}
-    setSelectedUser(null);
-    setCurrentScreen('deleted');
+  const handleDeleteAccount = () => {
+    if (!deleteAccountRequest.current) {
+      deleteAccountRequest.current = api.deleteAccount().then(() => {
+        setDeletedWhileBanned(currentScreen === 'banned');
+        setBannedDeleteOpen(false);
+        try {
+          Object.keys(localStorage)
+            .filter((k) => k.startsWith('yesminsk'))
+            .forEach((k) => localStorage.removeItem(k));
+        } catch (e) {}
+        setSelectedUser(null);
+        setCurrentScreen('deleted');
+      }).finally(() => {
+        deleteAccountRequest.current = null;
+      });
+    }
+    return deleteAccountRequest.current;
   };
 
   const handleAgreeRules = async () => {
-    try {
-      // Запись на сервере создаётся только сейчас, после согласия
-      await api.agreeToRules(LEGAL_VERSION);
-      setCurrentUser((prev) => ({ ...prev, legalVersion: LEGAL_VERSION, hasAgreedToRules: true }));
-    } catch (e) {
-      console.warn('Agree rules warning:', e);
-    }
+    // Запись на сервере создаётся только сейчас, после согласия
+    const res = await api.agreeToRules(LEGAL_VERSION);
+    if (res?.success !== true) throw new Error('Agreement was not saved');
+    setCurrentUser((prev) => ({ ...prev, legalVersion: LEGAL_VERSION, hasAgreedToRules: true }));
     // Первый вход: просим разрешить боту писать (иначе не дойдут ни напоминания, ни совпадения)
     askBotAccess();
     setCurrentScreen('profile_create');
@@ -1954,7 +1964,9 @@ export const App: React.FC = () => {
               <div className="h-full flex flex-col items-center justify-center text-center px-8 bg-zine-paper">
                 <div className="text-[56px] mb-4">👋</div>
                 <h1 className="font-serif font-bold text-display text-zine-ink">{ACCOUNT_TEXTS.doneTitle}</h1>
-                <p className="mt-3 text-body text-zine-inkMuted">{ACCOUNT_TEXTS.doneText}</p>
+                <p className="mt-3 text-body text-zine-inkMuted">
+                  {deletedWhileBanned ? ACCOUNT_TEXTS.bannedDoneText : ACCOUNT_TEXTS.doneText}
+                </p>
                 <button
                   onClick={() => telegramService.close()}
                   className="mt-6 h-12 px-8 rounded-full bg-zine-ink text-zine-paper text-body font-bold cursor-pointer"
@@ -1971,6 +1983,16 @@ export const App: React.FC = () => {
                 <p className="mt-3 text-body text-zine-inkMuted">
                   Мы заблокировали аккаунт за нарушение правил «ГУЛЯЙ!».
                 </p>
+                <button
+                  type="button"
+                  onClick={() => setBannedDeleteOpen(true)}
+                  className="mt-3 min-h-[44px] px-3 text-body font-semibold text-zine-terracotta underline underline-offset-2 cursor-pointer active:scale-[0.98] transition-transform"
+                >
+                  {ACCOUNT_TEXTS.deleteLink}
+                </button>
+                {bannedDeleteOpen && (
+                  <DeleteAccountSheet banned onConfirm={handleDeleteAccount} onClose={() => setBannedDeleteOpen(false)} />
+                )}
               </div>
             )}
 

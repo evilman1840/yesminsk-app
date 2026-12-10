@@ -7,7 +7,11 @@ import { ACCOUNT_TEXTS as T } from '../../texts/account';
 /**
  * «Удалить аккаунт?» — что именно удалится, и кнопка «Удалить навсегда»
  */
-export const DeleteAccountSheet: React.FC<{ onConfirm: () => Promise<void>; onClose: () => void }> = ({ onConfirm, onClose }) => {
+export const DeleteAccountSheet: React.FC<{
+  onConfirm: () => Promise<void>;
+  onClose: () => void;
+  banned?: boolean;
+}> = ({ onConfirm, onClose, banned }) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -21,8 +25,8 @@ export const DeleteAccountSheet: React.FC<{ onConfirm: () => Promise<void>; onCl
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-sm2 text-zine-inkMuted">{T.confirmNote}</p>
-      {error && <p className="mt-3 text-sm2 font-semibold text-zine-danger">{error}</p>}
+      <p className="mt-3 text-sm2 text-zine-inkMuted">{banned ? T.bannedConfirmNote : T.confirmNote}</p>
+      {error && <p role="alert" className="mt-3 text-sm2 font-semibold text-zine-danger">{error}</p>}
       <button
         onClick={async () => {
           setBusy(true);

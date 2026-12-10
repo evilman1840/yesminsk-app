@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ConsentCheckbox, LegalSheet, LegalKind } from '../components/common/Legal';
+import React, { useRef, useState } from 'react';
+import { LegalCheckboxes, LegalSheet, LegalKind } from '../components/common/Legal';
 import { LEGAL_UI } from '../texts/legal';
 import { HeartHandshake, ShieldCheck, Cake } from 'lucide-react';
 import { telegramService } from '../services/telegram';
@@ -7,7 +7,7 @@ import { Logo } from '../components/ui/Logo';
 import { useMainButton } from '../hooks/useTelegram';
 
 interface OnboardingScreenProps {
-  onAgree: () => void;
+  onAgree: () => Promise<void>;
 }
 
 // Что внутри — главные акценты: люди и живые встречи
@@ -37,19 +37,39 @@ const RULES = [
  * Первый экран для новичка: о чём приложение и два правила
  */
 export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onAgree }) => {
-  // Согласие с Соглашением и Политикой — отдельной галочкой (так требует закон о персональных данных)
-  const [consent, setConsent] = useState(false);
+  const [choices, setChoices] = useState({ terms: false, privacy: false });
   const [highlight, setHighlight] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [doc, setDoc] = useState<LegalKind | null>(null);
-  const tryAgree = () => {
-    if (!consent) {
+  const choicesRef = useRef<HTMLDivElement>(null);
+  const checked = choices.terms && choices.privacy;
+  const tryAgree = async () => {
+    if (busy) return;
+    if (!checked) {
       setHighlight(true);
+      choicesRef.current?.scrollIntoView({ block: 'nearest' });
       telegramService.haptic('error');
       return;
     }
-    onAgree();
+    setBusy(true);
+    setFailed(false);
+    try {
+      await onAgree();
+    } catch {
+      setFailed(true);
+      telegramService.haptic('error');
+    } finally {
+      setBusy(false);
+    }
   };
-  const hasNativeAgree = useMainButton({ text: 'Выходим гулять!', onClick: tryAgree });
+  const hasNativeAgree = useMainButton({
+    text: 'Выходим гулять!',
+    onClick: tryAgree,
+    enabled: !busy,
+    loading: busy,
+    active: !doc
+  });
   return (
   <div className="flex flex-col h-full w-full bg-zine-paper overflow-y-auto px-6 pt-7">
     <Logo size="lg" withTagline />
@@ -84,19 +104,27 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onAgree }) =
     </div>
 
     {/* Кнопка всегда видна внизу: в Telegram — нативная MainButton, в браузере — своя */}
-    <div className="sticky bottom-0 mt-auto -mx-6 px-6 pt-5 pb-6 bg-gradient-to-t from-zine-paper via-zine-paper to-zine-paper/0">
-      {/* Согласие — над кнопкой, всегда на виду */}
-      <div className="mb-3">
-        <ConsentCheckbox checked={consent} onChange={setConsent} onOpen={setDoc} highlight={highlight} />
-        {highlight && !consent && <p className="mt-1.5 text-sm2 font-semibold text-zine-danger">{LEGAL_UI.needConsent}</p>}
-      </div>
+    <div ref={choicesRef} className="mt-auto pt-5 pb-4">
+      <LegalCheckboxes
+        choices={choices}
+        onChange={(kind, value) => setChoices((previous) => ({ ...previous, [kind]: value }))}
+        onOpen={setDoc}
+        highlight={highlight}
+        disabled={busy}
+      />
+      {highlight && !checked && <p role="alert" className="mt-1.5 text-sm2 font-semibold text-zine-danger">{LEGAL_UI.needConsent}</p>}
+      {failed && <p role="alert" className="mt-1.5 text-sm2 font-semibold text-zine-danger">{LEGAL_UI.failed}</p>}
+    </div>
+    <div className="pb-6">
       {!hasNativeAgree && (
       <button
+        type="button"
+        disabled={busy}
         onClick={() => {
           telegramService.haptic('medium');
           tryAgree();
         }}
-        className="w-full h-14 rounded-zine-sm bg-zine-terracotta active:bg-zine-terracottaHover text-white text-lead font-bold shadow-zine active:scale-[0.98] transition-transform cursor-pointer"
+        className="w-full h-14 rounded-zine-sm bg-zine-terracotta active:bg-zine-terracottaHover text-white text-lead font-bold shadow-zine active:scale-[0.98] transition-transform cursor-pointer disabled:opacity-60"
       >
         Выходим гулять!
       </button>

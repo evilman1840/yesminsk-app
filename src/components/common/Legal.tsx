@@ -32,36 +32,49 @@ export const LegalSheet: React.FC<{ kind: LegalKind; onClose: () => void }> = ({
   );
 };
 
-/**
- * Галочка «Мне есть 18 лет, я принимаю Соглашение и даю согласие…» со ссылками на документы
- */
-export const ConsentCheckbox: React.FC<{ checked: boolean; onChange: (v: boolean) => void; onOpen: (kind: LegalKind) => void; highlight?: boolean }> = ({
-  checked,
+export const LegalCheckboxes: React.FC<{
+  choices: Record<LegalKind, boolean>;
+  onChange: (kind: LegalKind, checked: boolean) => void;
+  onOpen: (kind: LegalKind) => void;
+  highlight?: boolean;
+  disabled?: boolean;
+}> = ({
+  choices,
   onChange,
   onOpen,
-  highlight
+  highlight,
+  disabled
 }) => (
-  <label className={`flex gap-3 items-start p-3 rounded-zine-sm cursor-pointer bg-zine-card ${highlight && !checked ? 'ring-2 ring-zine-danger' : ''}`}>
-    <input
-      type="checkbox"
-      checked={checked}
-      onChange={(e) => {
-        onChange(e.target.checked);
-        telegramService.haptic('selection');
-      }}
-      className="mt-0.5 w-5 h-5 shrink-0 accent-zine-terracotta cursor-pointer"
-    />
-    <span className="text-sm2 text-zine-ink">
-      {T.consent}{' '}
-      <button type="button" onClick={(e) => (e.preventDefault(), onOpen('terms'))} className="font-semibold text-zine-terracotta underline underline-offset-2 cursor-pointer">
-        {T.terms}
-      </button>{' '}
-      {T.and}{' '}
-      <button type="button" onClick={(e) => (e.preventDefault(), onOpen('privacy'))} className="font-semibold text-zine-terracotta underline underline-offset-2 cursor-pointer">
-        {T.privacy}
-      </button>
-    </span>
-  </label>
+  <div className="space-y-2">
+    {(['terms', 'privacy'] as const).map((kind) => (
+      <div
+        key={kind}
+        className={`flex items-center rounded-zine-sm bg-zine-card ${highlight && !choices[kind] ? 'ring-2 ring-zine-danger' : ''}`}
+      >
+        <label className="flex min-h-[44px] flex-1 items-start gap-2.5 py-2.5 pl-3 text-sm2 text-zine-ink cursor-pointer">
+          <input
+            type="checkbox"
+            checked={choices[kind]}
+            disabled={disabled}
+            onChange={(event) => {
+              onChange(kind, event.target.checked);
+              telegramService.haptic('selection');
+            }}
+            className="mt-0.5 h-5 w-5 shrink-0 accent-zine-terracotta cursor-pointer"
+          />
+          {kind === 'terms' ? T.termsChoice : T.privacyChoice}
+        </label>
+        <button
+          type="button"
+          onClick={() => onOpen(kind)}
+          disabled={disabled}
+          className="min-h-[44px] shrink-0 px-2.5 text-sm2 font-semibold text-zine-terracotta underline underline-offset-2 cursor-pointer active:scale-[0.98] transition-transform"
+        >
+          {kind === 'terms' ? T.termsLink : T.privacyLink}
+        </button>
+      </div>
+    ))}
+  </div>
 );
 
 /**
@@ -70,7 +83,8 @@ export const ConsentCheckbox: React.FC<{ checked: boolean; onChange: (v: boolean
 export const LegalUpdateOverlay: React.FC<{ onAccept: () => Promise<void>; onDecline: () => Promise<void> }> = ({ onAccept, onDecline }) => {
   // Отказаться так же просто, как согласиться: удалить аккаунт (отзыв согласия)
   const [isDeclining, setIsDeclining] = useState(false);
-  const [checked, setChecked] = useState(false);
+  const [choices, setChoices] = useState({ terms: false, privacy: false });
+  const checked = choices.terms && choices.privacy;
   const [highlight, setHighlight] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -127,11 +141,17 @@ export const LegalUpdateOverlay: React.FC<{ onAccept: () => Promise<void>; onDec
 
   return (
     <div className="fixed inset-0 z-40 bg-black/50 flex items-end justify-center">
-      <div className="w-full max-w-md bg-zine-paper rounded-t-zine px-5 pt-6 pb-8">
+      <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-zine-paper rounded-t-zine px-5 pt-6 pb-8">
         <h2 className="font-serif font-bold text-title text-zine-ink">{T.updatedTitle}</h2>
         <p className="mt-2 text-body text-zine-inkMuted">{T.updatedText}</p>
         <div className="mt-4">
-          <ConsentCheckbox checked={checked} onChange={setChecked} onOpen={setDoc} highlight={highlight} />
+          <LegalCheckboxes
+            choices={choices}
+            onChange={(kind, checked) => setChoices((previous) => ({ ...previous, [kind]: checked }))}
+            onOpen={setDoc}
+            highlight={highlight}
+            disabled={busy}
+          />
         </div>
         {highlight && !checked && <p className="mt-2 text-sm2 font-semibold text-zine-danger">{T.needConsent}</p>}
         {error && <p className="mt-2 text-sm2 font-semibold text-zine-danger">{error}</p>}
