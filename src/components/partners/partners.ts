@@ -52,9 +52,6 @@ const PARK_WEND = { open: '10:00', close: '22:00' };
 
 const REMARKA_DAY = { open: '09:00', close: '21:00' };
 
-const TORI_WDAY = { open: '08:00', close: '23:00' };
-const TORI_WEND = { open: '10:00', close: '23:00' };
-
 const EMBASSY_DAY = { open: '09:00', close: '22:00' };
 
 const STARBALL_WDAY = { open: '11:00', close: '02:00' };
@@ -152,39 +149,6 @@ export const PARTNERS: Partner[] = [
     week: [REMARKA_DAY, REMARKA_DAY, REMARKA_DAY, REMARKA_DAY, REMARKA_DAY, REMARKA_DAY, REMARKA_DAY],
     hoursShort: [
       { days: 'Ежедневно', ...REMARKA_DAY, dayIndexes: [0, 1, 2, 3, 4, 5, 6] },
-    ],
-  },
-  {
-    id: 'tori',
-    name: 'ТОРИ',
-    aliases: ['Tori', 'Тори', 'Фалафель бар Тори'],
-    kind: 'Фалафель бар & арт-бистро',
-    plaqueTop: 'бистро',
-    plaqueBottom: 'ТОРИ',
-    shortLabel: 'ЕДА',
-    tagline: 'фалафель • кофе • арт',
-    sharePrompt: 'Кто в ТОРИ на фалафель и кофе?',
-    placeTypes: ['Кафе', 'Кофейня', 'Антикафе'],
-    coordinates: [53.905345, 27.570347],
-    address: 'пр. Независимости, 32а/2',
-    addressHint: 'вход со стороны набережной',
-    mapUrl: 'https://yandex.by/maps/-/CXDXfGZR',
-    instagram: 'https://www.instagram.com/tori.minsk/',
-    threads: 'https://www.threads.com/@tori.minsk',
-    logo: '/partners/tori-logo.png',
-    cup: '/partners/tori-icon.svg',
-    effect: 'steam',
-    pinTheme: 'sky',
-    highlights: [
-      '🥙 Вегетарианская кухня и фалафель (скидка 7% на еду)',
-      '☕ Спешелти кофе и чай (скидка 10% на напитки)',
-      '🎨 Арт-бистро у набережной Свислочи',
-    ],
-    discount: { value: '−10%', what: 'на напитки и 7% на еду', note: 'Покажи купон на кассе до оплаты' },
-    week: [TORI_WEND, TORI_WDAY, TORI_WDAY, TORI_WDAY, TORI_WDAY, TORI_WDAY, TORI_WEND],
-    hoursShort: [
-      { days: 'Пн–Пт', ...TORI_WDAY, dayIndexes: [1, 2, 3, 4, 5] },
-      { days: 'Сб–Вс', ...TORI_WEND, dayIndexes: [0, 6] },
     ],
   },
   {
