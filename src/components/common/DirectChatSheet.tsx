@@ -352,17 +352,6 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
         footer={
           data?.canSend ? (
             <form onSubmit={handleSubmit}>
-              {showDonate && donateVariant === 'docked_sheet' && (
-                <div className="mb-2">
-                  <ChatDonateEnvelope
-                    kind="direct"
-                    variant={donateVariant}
-                    compact
-                    onOpen={() => setDonateSheetOpen(true)}
-                    onLater={() => setDonateDismissed(true)}
-                  />
-                </div>
-              )}
               {sendError && (
                 <p role="alert" className="mb-2 text-sm2 font-semibold text-zine-danger">
                   {sendError}

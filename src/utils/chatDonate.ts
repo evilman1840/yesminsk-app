@@ -7,10 +7,9 @@ export const DIRECT_CHAT_DONATE_MIN_MESSAGES = 6;
 export const MEETUP_CHAT_DONATE_MIN_MESSAGES = 3;
 
 const STORAGE_KEY = 'gulyai_chat_donate_v1';
-const FALLBACK_VARIANT_KEY = 'gulyai_chat_donate_variant_v1';
 
-// «Позже» прячет записку на неделю; после подтверждённого доната пауза 7 дней (до 4 раз в месяц)
-const LATER_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
+// «Позже» прячет записку на 24 часа; после подтверждённого доната пауза 7 дней (до 4 раз в месяц)
+const LATER_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const DONE_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
 interface StoredState {
@@ -37,23 +36,11 @@ const writeState = (next: StoredState) => {
 };
 
 /**
- * Стабильное деление 50/50 для A/B теста:
- * чётный userId -> inline_sheet (вариант 1: конверт в ленте + шторка),
- * нечётный userId -> docked_sheet (вариант 3: конверт над полем ввода + шторка).
+ * По итогам A/B теста (1-10 декабря) победил вариант inline_sheet (конверт в ленте + шторка):
+ * показываем его 100% пользователей.
  */
-export function getChatDonateVariant(userId?: number): ChatDonateVariant {
-  if (typeof userId === 'number' && Number.isFinite(userId) && userId > 0) {
-    return Math.abs(Math.trunc(userId)) % 2 === 0 ? 'inline_sheet' : 'docked_sheet';
-  }
-  try {
-    const saved = localStorage.getItem(FALLBACK_VARIANT_KEY);
-    if (saved === 'inline_sheet' || saved === 'docked_sheet') return saved;
-    const picked: ChatDonateVariant = Math.random() < 0.5 ? 'inline_sheet' : 'docked_sheet';
-    localStorage.setItem(FALLBACK_VARIANT_KEY, picked);
-    return picked;
-  } catch {
-    return 'inline_sheet';
-  }
+export function getChatDonateVariant(_userId?: number): ChatDonateVariant {
+  return 'inline_sheet';
 }
 
 export function isChatDonateSnoozed(now = Date.now()): boolean {

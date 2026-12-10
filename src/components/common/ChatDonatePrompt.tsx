@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Copy, Loader2 } from 'lucide-react';
 import { track } from '../../analytics/runtime';
-import { CARD_URL, CARD_URL_BY_RUB, DONATE_COPY, STAR_AMOUNTS } from '../../config/donate';
+import { CARD_URL, CARD_URL_BY_RUB, DONATE_COPY, ERIP_PHONE, STAR_AMOUNTS } from '../../config/donate';
 import { api } from '../../services/api';
 import { telegramService } from '../../services/telegram';
 import {
@@ -13,12 +13,12 @@ import {
 import { BottomSheet } from '../ui/BottomSheet';
 import { SUPPORT_MESSAGE, ThanksSheet } from './DonateSheet';
 import { useFund } from './FundBar';
-import { EripDonate } from './EripDonate';
 import { DonationFeedbackSheet } from './DonationFeedbackSheet';
 
 const sourceFor = (kind: ChatDonateKind) => kind === 'direct' ? 'direct_chat' as const : 'meetup_chat' as const;
 
 const MISHA_AVATAR = '/misha-questionnaire-v1.jpg';
+const ERIP_ACCOUNT = DONATE_COPY.find((item) => item.method === 'erip')?.copy;
 
 const TIERS = [
   { name: 'Пончик', rub: 1 },
@@ -146,6 +146,7 @@ export const ChatDonateSheet: React.FC<{
   onSnoozed: () => void;
 }> = ({ kind, variant, onClose, onSnoozed }) => {
   const [tier, setTier] = useState(1); // 5 р. по умолчанию
+  const [eripOpen, setEripOpen] = useState(false);
   const [showOther, setShowOther] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const [busyStars, setBusyStars] = useState<number | null>(null);
@@ -303,12 +304,17 @@ export const ChatDonateSheet: React.FC<{
             <div className="h-6 animate-pulse rounded bg-zine-border/60" aria-label="Загружаю цель месяца" />
           )}
           <p className="mt-1.5 text-[11.5px] text-zine-inkMuted">
-            ГУЛЯЙ! уже поддержали больше 80 человек. Многие помогают каждую неделю.
+            🧡 ГУЛЯЙ! уже поддержали больше 80 человек. Многие помогают каждую неделю.
           </p>
         </div>
 
+        {/* Подсказка про значок до оплаты */}
+        <p className="rounded-zine-sm bg-zine-mustard/12 px-3 py-1.5 text-center text-cap font-semibold text-zine-ink">
+          🍩 После перевода можно добавить значок «Кормлю Печку» в анкету
+        </p>
+
         {/* Быстрые суммы в 1 тап */}
-        <div className="grid grid-cols-4 gap-2" role="group" aria-label="Выбор суммы доната">
+        <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="Выбор суммы доната">
           {TIERS.map((t, i) => (
             <button
               key={t.rub}
@@ -318,7 +324,7 @@ export const ChatDonateSheet: React.FC<{
                 telegramService.haptic('selection');
                 setTier(i);
               }}
-              className={`min-h-[48px] rounded-zine-sm border-2 px-1 py-1.5 flex flex-col items-center justify-center transition-colors active:scale-[0.98] cursor-pointer ${
+              className={`min-h-[46px] rounded-zine-sm border-2 px-1 py-1 flex flex-col items-center justify-center transition-colors active:scale-[0.98] cursor-pointer ${
                 tier === i
                   ? 'border-zine-terracotta bg-zine-terracotta/12 text-zine-terracotta'
                   : 'border-zine-border bg-zine-card text-zine-ink'
@@ -330,17 +336,66 @@ export const ChatDonateSheet: React.FC<{
           ))}
         </div>
 
-        {/* Главная кнопка оплаты */}
-        <button
-          type="button"
-          onClick={() => handleCardPay(CARD_URL_BY_RUB[selected.rub] || CARD_URL, selected.rub)}
-          className="w-full min-h-[52px] rounded-zine-sm bg-zine-terracotta py-2 text-white transition-transform active:scale-[0.98] cursor-pointer"
-        >
-          <span className="block text-body font-bold">Поддержать картой · {selected.rub} р.</span>
-          <span className="block text-[11.5px] font-medium opacity-90">онлайн на карту</span>
-        </button>
+        {/* Две равноценные кнопки рядом: Картой и Через ЕРИП */}
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => handleCardPay(CARD_URL_BY_RUB[selected.rub] || CARD_URL, selected.rub)}
+            className="min-h-[54px] rounded-zine-sm bg-zine-terracotta px-2.5 py-2 text-white transition-transform active:scale-[0.98] cursor-pointer"
+          >
+            <span className="block text-sm2 font-bold leading-tight">Картой · {selected.rub} р.</span>
+            <span className="mt-0.5 block text-[11px] font-medium opacity-90">онлайн-ссылка</span>
+          </button>
 
-        <EripDonate copied={copied} onCopy={value => void copyValue(value, 'erip')} />
+          <button
+            type="button"
+            aria-expanded={eripOpen}
+            onClick={() => {
+              telegramService.haptic('selection');
+              setEripOpen((v) => !v);
+            }}
+            className={`min-h-[54px] rounded-zine-sm border-2 border-zine-terracotta px-2.5 py-2 text-zine-terracotta transition-colors active:scale-[0.98] cursor-pointer ${
+              eripOpen ? 'bg-zine-terracotta/12' : 'bg-zine-cardElevated'
+            }`}
+          >
+            <span className="block text-sm2 font-bold leading-tight">Через ЕРИП</span>
+            <span className="mt-0.5 block text-[11px] font-medium opacity-85">по телефону</span>
+          </button>
+        </div>
+
+        {eripOpen && (
+          <div className="space-y-2 rounded-zine-sm border border-zine-border bg-zine-card p-3 text-cap text-zine-ink">
+            <p className="leading-snug">
+              <b>ЕРИП</b> → Банковские, фин. услуги → Банки, НКФО → <b>Альфа-Банк</b> → <b>Пополнение счёта</b>.
+            </p>
+            <button
+              type="button"
+              onClick={() => void copyValue(ERIP_PHONE, 'erip')}
+              className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-zine-sm border border-zine-terracotta bg-zine-cardElevated px-3 text-sm2 font-bold text-zine-terracotta transition-transform active:scale-[0.98] cursor-pointer"
+            >
+              {copied === ERIP_PHONE ? (
+                <>
+                  <Check size={16} strokeWidth={3} />
+                  <span>Номер скопирован</span>
+                </>
+              ) : (
+                <>
+                  <Copy size={15} />
+                  <span>Номер: {ERIP_PHONE}</span>
+                </>
+              )}
+            </button>
+            {ERIP_ACCOUNT && (
+              <button
+                type="button"
+                onClick={() => void copyValue(ERIP_ACCOUNT, 'erip')}
+                className="min-h-[36px] text-left text-[11.5px] font-semibold text-zine-inkMuted underline underline-offset-2 cursor-pointer"
+              >
+                {copied === ERIP_ACCOUNT ? 'Счёт скопирован ✓' : 'Или скопировать номер счёта (IBAN)'}
+              </button>
+            )}
+          </div>
+        )}
         <div>
           <button
             type="button"

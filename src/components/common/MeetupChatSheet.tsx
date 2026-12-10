@@ -292,17 +292,6 @@ function ChatView({ eventId, kind, eventTitle, askerId, avatars, onClose, onChoo
       onClose={onClose}
       footer={thread?.canSend ? (
         <form onSubmit={send}>
-          {showDonate && donateVariant === 'docked_sheet' && (
-            <div className="mb-2">
-              <ChatDonateEnvelope
-                kind="meetup"
-                variant={donateVariant}
-                compact
-                onOpen={() => setDonateSheetOpen(true)}
-                onLater={() => setDonateDismissed(true)}
-              />
-            </div>
-          )}
           {sendError && <p role="alert" className="mb-2 text-sm2 font-semibold text-zine-danger">{sendError}</p>}
           {replyingTo && (
             <div className="mb-2 flex items-center justify-between gap-2 rounded-r-zine-sm border-l-2 border-zine-terracotta bg-zine-card px-3 py-1.5">
