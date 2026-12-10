@@ -57,6 +57,8 @@ const EMBASSY_DAY = { open: '09:00', close: '22:00' };
 const STARBALL_WDAY = { open: '11:00', close: '02:00' };
 const STARBALL_WEND = { open: '11:00', close: '04:00' };
 
+const BUCIK_DAY = { open: '10:00', close: '22:00' };
+
 export const PARTNERS: Partner[] = [
   {
     id: 'balkon',
@@ -227,6 +229,42 @@ export const PARTNERS: Partner[] = [
     hoursShort: [
       { days: 'Вс–Чт', ...STARBALL_WDAY, dayIndexes: [0, 1, 2, 3, 4] },
       { days: 'Пт–Сб', ...STARBALL_WEND, dayIndexes: [5, 6] },
+    ],
+  },
+  {
+    id: 'bucik',
+    name: 'БУЦІК',
+    aliases: ['Буцик', 'Буцік', 'Bucik', 'Стыльнае ядзенне'],
+    kind: 'Беларускамоўнае кафэ',
+    plaqueTop: 'кава і ежа',
+    plaqueBottom: 'БУЦІК',
+    plaqueX: 0.69,
+    plaqueY: 0.285,
+    plaqueBox: true,
+    shortLabel: 'ЕЖА',
+    tagline: 'стыльнае ядзенне',
+    sharePrompt: 'Хто на стыльнае ядзенне ў БУЦІК?',
+    placeTypes: ['Кафе', 'Кофейня'],
+    coordinates: [53.88812, 27.52108],
+    address: 'пр. Дзяржынскага, 11',
+    addressHint: 'каля метро Грушаўка',
+    mapUrl: 'https://yandex.by/maps/-/CXHrmT~w',
+    instagram: 'https://www.instagram.com/bucik_cafe/',
+    threads: 'https://www.threads.com/@bucik_cafe',
+    logo: '/partners/bucik-logo.png',
+    cup: '/partners/bucik-icon.png',
+    effect: 'steam',
+    pinTheme: 'sky',
+    discountSide: 'left',
+    highlights: [
+      '✨ Беларускамоўнае кафэ з утульнай атмасферай',
+      '🍽 Смачная ежа і стыльнае ядзенне',
+      '☕ Вялікі выбар напояў (зніжка 10% на ўсё меню, акрамя алкаголю)',
+    ],
+    discount: { value: '−10%', what: 'на ўсё меню (акрамя алкаголю)', note: 'Пакажы купон на касе да аплаты' },
+    week: [BUCIK_DAY, BUCIK_DAY, BUCIK_DAY, BUCIK_DAY, BUCIK_DAY, BUCIK_DAY, BUCIK_DAY],
+    hoursShort: [
+      { days: 'Штодня', ...BUCIK_DAY, dayIndexes: [0, 1, 2, 3, 4, 5, 6] },
     ],
   },
 ];
