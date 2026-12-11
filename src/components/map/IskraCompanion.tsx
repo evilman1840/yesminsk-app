@@ -137,7 +137,17 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
 
   const [shownText, setShownText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
+  const [launcherPose, setLauncherPose] = useState<'wave' | 'wink'>('wave');
   const fullTextRef = useRef({ text: '', restPose: 'idle' as IskraPose });
+
+  // Когда Искра свёрнута в медальон — периодически подмигивает и машет рукой, приглашая нажать
+  useEffect(() => {
+    if (stage !== 'tucked' || reducedMotion.current) return;
+    const id = window.setInterval(() => {
+      setLauncherPose((prev) => (prev === 'wave' ? 'wink' : 'wave'));
+    }, 4600);
+    return () => window.clearInterval(id);
+  }, [stage]);
 
   const timersRef = useRef<number[]>([]);
   const typeIntervalRef = useRef<number | null>(null);
@@ -471,12 +481,12 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
 
   const actorTransformClass =
     stage === 'hidden'
-      ? 'translate-y-[112px] scale-90'
+      ? 'translate-y-[112px] scale-90 opacity-0'
       : stage === 'peek'
-      ? 'translate-y-[56px] -rotate-6 scale-95'
+      ? 'translate-y-[42px] rotate-6 scale-95 opacity-100'
       : stage === 'tucked'
-      ? 'translate-y-[66px] -rotate-3 scale-90'
-      : '-translate-y-[6px] rotate-0 scale-100';
+      ? 'translate-y-[112px] scale-90 opacity-0 pointer-events-none'
+      : 'translate-y-0 rotate-0 scale-100 opacity-100';
 
   const animClass =
     animMode === 'talk'
@@ -487,16 +497,47 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
 
   return (
     <>
-      {/* Сцена Искры: опущена следом за кнопкой «❤ Донат» (bottom-7), z-[19] строго за Донатом (z-20) */}
+      {/* Свёрнутая Искра: отдельный живой медальон справа над кнопкой GPS (никакой путаницы с «❤ Донат»!) */}
+      {stage === 'tucked' && (
+        <button
+          type="button"
+          onClick={handleSummon}
+          aria-label="Позвать Искру (НЕ)Сводника"
+          className="group absolute bottom-[84px] right-3 z-[25] flex flex-col items-center bg-transparent p-0 cursor-pointer active:scale-95 transition-transform focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D63B78]"
+        >
+          <span className="relative flex h-[54px] w-[54px] items-center justify-center">
+            <span
+              aria-hidden="true"
+              className="iskra-ring-ping pointer-events-none absolute inset-0 rounded-full border-2 border-[#D63B78]/70 dark:border-[#E84B8A]/75"
+            />
+            <span className="iskra-wave-nudge relative flex h-[54px] w-[54px] items-end justify-center overflow-hidden rounded-full border-2 border-[#D63B78] bg-gradient-to-b from-[#FFF3F7] to-[#FFE2EC] shadow-[0_6px_18px_rgba(214,59,120,0.34)] dark:border-[#E84B8A] dark:from-[#3D2631] dark:to-[#2B1D24] dark:shadow-[0_8px_22px_rgba(0,0,0,0.55)]">
+              <img
+                src={POSE_SRC[launcherPose]}
+                alt=""
+                draggable={false}
+                className="h-[78px] w-auto max-w-none translate-y-[26px] select-none object-contain"
+              />
+            </span>
+          </span>
+          <span className="-mt-2 relative inline-flex items-center gap-0.5 whitespace-nowrap rounded-full border border-zine-cardElevated bg-[#D63B78] px-2 py-0.5 text-[10.5px] font-extrabold leading-none text-white shadow-sm dark:bg-[#E84B8A]">
+            <svg width="8.5" height="8.5" viewBox="0 0 24 24" fill="#FFFFFF" className="shrink-0" aria-hidden="true">
+              <path d="M12 1.5L14.7 9.3L22.5 12L14.7 14.7L12 22.5L9.3 14.7L1.5 12L9.3 9.3L12 1.5Z" />
+            </svg>
+            <span>Искра</span>
+          </span>
+        </button>
+      )}
+
+      {/* Развёрнутая Искра в полный рост: выпрыгивает прямо на том же правом месте над кнопкой GPS */}
       <div
-        className="pointer-events-none absolute bottom-[52px] left-4 z-[19] flex h-[112px] w-[92px] items-end justify-center overflow-hidden"
-        aria-hidden={stage === 'hidden'}
+        className="pointer-events-none absolute bottom-[78px] right-2 z-[25] flex h-[108px] w-[86px] items-end justify-center overflow-hidden"
+        aria-hidden={stage === 'hidden' || stage === 'tucked'}
       >
         <button
           type="button"
           onClick={handleSummon}
           aria-label="Искра (НЕ)Сводник"
-          className={`pointer-events-auto relative flex h-[98px] w-[80px] origin-bottom items-end justify-center bg-transparent p-0 cursor-pointer transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-reduce:transition-none ${actorTransformClass}`}
+          className={`pointer-events-auto relative flex h-[96px] w-[78px] origin-bottom items-end justify-center bg-transparent p-0 cursor-pointer transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-reduce:transition-none ${actorTransformClass}`}
         >
           <span className={`flex h-full w-full origin-bottom items-end justify-center ${animClass}`}>
             <img
@@ -509,26 +550,12 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
         </button>
       </div>
 
-      {/* Маленькая искорка-приглашение на верхнем крае «❤ Донат», когда Искра свёрнута */}
-      {stage === 'tucked' && (
-        <button
-          type="button"
-          onClick={handleSummon}
-          aria-label="Позвать Искру (НЕ)Сводника"
-          className="iskra-spark-pulse absolute bottom-[60px] left-[70px] z-[25] grid h-6 w-6 place-items-center rounded-full border-2 border-zine-cardElevated bg-[#D63B78] text-white shadow-md shadow-[#D63B78]/45 cursor-pointer active:scale-90 transition-transform dark:bg-[#E84B8A]"
-        >
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M12 1.5L14.7 9.3L22.5 12L14.7 14.7L12 22.5L9.3 14.7L1.5 12L9.3 9.3L12 1.5Z" />
-          </svg>
-        </button>
-      )}
-
-      {/* Компактный воздушный бабл в родном стиле «Тёплого зина» */}
+      {/* Компактный воздушный бабл слева от Искры (хвостик указывает направо к ней) */}
       <div
         role="dialog"
         aria-label="Подсказка от Искры (НЕ)Сводника"
         onClick={isTyping ? finishTypingNow : undefined}
-        className={`iskra-bubble absolute bottom-[76px] left-[94px] right-2.5 z-[25] max-w-[286px] rounded-[18px] rounded-bl-[6px] border border-zine-border bg-zine-cardElevated/[0.97] px-3 py-2.5 shadow-zine-float backdrop-blur-md transition-all duration-300 dark:border-zine-blush/35 dark:bg-[#2E2A26]/[0.97] dark:shadow-[0_12px_28px_rgba(0,0,0,0.62)] ${
+        className={`iskra-bubble absolute bottom-[82px] left-3 right-[92px] z-[25] ml-auto max-w-[286px] rounded-[18px] rounded-br-[6px] border border-zine-border bg-zine-cardElevated/[0.97] px-3 py-2.5 shadow-zine-float backdrop-blur-md transition-all duration-300 dark:border-zine-blush/35 dark:bg-[#2E2A26]/[0.97] dark:shadow-[0_12px_28px_rgba(0,0,0,0.62)] ${
           bubbleOpen
             ? 'pointer-events-auto translate-y-0 scale-100 opacity-100'
             : 'pointer-events-none translate-y-2.5 scale-95 opacity-0'
