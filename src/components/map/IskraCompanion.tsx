@@ -137,6 +137,7 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
   const [tip, setTip] = useState<IskraTipResponse | null>(null);
   const [loadingTip, setLoadingTip] = useState(false);
   const [isTired, setIsTired] = useState(false);
+  const [actedOnTip, setActedOnTip] = useState(false);
 
   const [shownText, setShownText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
@@ -289,6 +290,7 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
       try {
         const res = await api.getIskraTip(refresh);
         setTip(res);
+        setActedOnTip(false);
         if (openAfter) {
           if (stage === 'out' && bubbleOpen) {
             speak(res.text, TALK_FRAMES_BY_POSE[res.pose], res.pose);
@@ -445,10 +447,21 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
         ...(validMeetupId ? { meetup_id: validMeetupId } : {})
       });
     }
+    setActedOnTip(true);
     setBubbleOpen(false);
     setStage('tucked');
     onAction(tip.action, tip.targetId);
   };
+
+  const showTiredHumor = useCallback(() => {
+    setIsTired(true);
+    const text = 'Фух, пока я могу давать по 3 совета в день - немного устала думать! Надо донат съесть, чтобы завтра снова зажечь 🍩';
+    if (stage === 'out' && bubbleOpen) {
+      speak(text, ['idle', 'wink', 'idle', 'explain'], 'wink');
+    } else {
+      climbOutAndSpeak(text, ['idle', 'wink', 'idle', 'explain'], 'wink');
+    }
+  }, [bubbleOpen, climbOutAndSpeak, speak, stage]);
 
   const handleSummon = () => {
     telegramService.haptic('light');
@@ -466,7 +479,16 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
         const st = INTRO_STEPS[introStep] || INTRO_STEPS[0];
         climbOutAndSpeak(st.text, st.talkFrames, st.restPose);
       } else if (tip) {
-        climbOutAndSpeak(tip.text, TALK_FRAMES_BY_POSE[tip.pose], tip.pose);
+        // Если человек уже перешёл по этому совету и вернулся на карту — не повторяем старое, а даём следующий совет (или честно говорим про лимит)
+        if (actedOnTip) {
+          if (tip.canRefresh) {
+            loadLiveTip(true, true);
+          } else {
+            showTiredHumor();
+          }
+        } else {
+          climbOutAndSpeak(tip.text, TALK_FRAMES_BY_POSE[tip.pose], tip.pose);
+        }
       } else {
         loadLiveTip(false, true);
       }
@@ -718,12 +740,7 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
                       if (tip.canRefresh) {
                         loadLiveTip(true, true);
                       } else {
-                        setIsTired(true);
-                        speak(
-                          'Фух, я устала немного думать на сегодня - надо донат съесть, чтобы завтра снова зажечь! 🍩',
-                          ['idle', 'wink', 'idle', 'explain'],
-                          'wink'
-                        );
+                        showTiredHumor();
                       }
                     }}
                     className="inline-flex h-9 items-center gap-1 rounded-full bg-zine-card px-2.5 text-[12px] font-semibold text-zine-inkMuted cursor-pointer active:scale-95 transition-transform"
