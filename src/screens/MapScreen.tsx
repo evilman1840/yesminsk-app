@@ -68,6 +68,8 @@ export interface MapScreenProps {
   onOpenEvents: () => void;
   onOpenPeople: () => void;
   onOpenGames?: () => void;
+  onOpenDirectChat?: (peerId?: string) => void;
+  onOpenWaves?: () => void;
   onCreateEventAtPlace: (place: PlaceItem) => void;
   onCreateEventAtPartner: (partner: Partner) => void;
   onToggleSavePlace: (place: PlaceItem) => Promise<PlaceItem>;
@@ -131,6 +133,8 @@ export const MapScreen: React.FC<MapScreenProps> = ({
   onOpenPoll,
   onOpenEvents,
   onOpenGames,
+  onOpenDirectChat,
+  onOpenWaves,
   onToggleSavePlace,
 }) => {
   // Сходки на карте: только предстоящие (как в ленте «Сходки» — начавшиеся больше получаса назад не показываем) и фильтр по времени
@@ -600,6 +604,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
       <IskraCompanion
         hidden={isPicking || isEventsList || Boolean(selectedUser) || Boolean(selectedEvent) || Boolean(selectedPlace) || isDonateOpen || isStatusEditorOpen || isMySheetOpen || isFiltersOpen}
         quietStart={Boolean(isPlaces && (places.length === 0 || isMoodPickerOpen)) || Boolean((mapMode === 'people' || mapMode === 'all') && fewPeople && !isFewHintClosed)}
+        onOpenDonate={() => setIsDonateOpen(true)}
         onAction={(action: IskraAction, targetId?: string) => {
           if (action === 'open_people') {
             onOpenPeople();
@@ -611,8 +616,12 @@ export const MapScreen: React.FC<MapScreenProps> = ({
             setIsFiltersOpen(true);
           } else if (action === 'open_questionnaire' || action === 'open_profile') {
             onOpenProfile();
-          } else if (action === 'open_waves' || action === 'open_chat') {
-            onOpenActivity();
+          } else if (action === 'open_chat') {
+            if (onOpenDirectChat) onOpenDirectChat(targetId);
+            else onOpenActivity();
+          } else if (action === 'open_waves') {
+            if (onOpenWaves) onOpenWaves();
+            else onOpenActivity();
           } else if (action === 'open_games') {
             (onOpenGames || onOpenPeople)();
           }

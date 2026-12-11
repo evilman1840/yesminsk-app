@@ -81,6 +81,7 @@ export interface IskraCompanionProps {
   /** Превью-режим: не ходит в API, сразу показывает знакомство */
   previewMode?: boolean;
   onAction: (action: IskraAction, targetId?: string) => void;
+  onOpenDonate?: () => void;
 }
 
 type ActorStage = 'hidden' | 'peek' | 'out' | 'tucked';
@@ -122,7 +123,8 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
   hidden = false,
   quietStart = false,
   previewMode = false,
-  onAction
+  onAction,
+  onOpenDonate
 }) => {
   const [stage, setStage] = useState<ActorStage>('hidden');
   const [bubbleOpen, setBubbleOpen] = useState(false);
@@ -134,6 +136,7 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
 
   const [tip, setTip] = useState<IskraTipResponse | null>(null);
   const [loadingTip, setLoadingTip] = useState(false);
+  const [isTired, setIsTired] = useState(false);
 
   const [shownText, setShownText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
@@ -450,6 +453,7 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
   const handleSummon = () => {
     telegramService.haptic('light');
     if (stage === 'tucked' || stage === 'hidden') {
+      setIsTired(false);
       if (!previewMode) {
         track('gulyai_iskra_summoned', {
           screen: 'map',
@@ -656,6 +660,35 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
                   </button>
                 </>
               )
+            ) : isTired ? (
+              <>
+                {onOpenDonate && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      telegramService.haptic('selection');
+                      setBubbleOpen(false);
+                      setStage('tucked');
+                      setIsTired(false);
+                      onOpenDonate();
+                    }}
+                    className="h-9 rounded-full bg-[#D63B78] px-3.5 text-[12.5px] font-bold text-white shadow-sm cursor-pointer active:scale-95 transition-transform dark:bg-[#E84B8A]"
+                  >
+                    Угостить донатом ›
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    tuckAway();
+                  }}
+                  className="h-9 px-2 text-[12px] font-semibold text-zine-inkMuted cursor-pointer"
+                >
+                  До завтра
+                </button>
+              </>
             ) : (
               tip && (
                 <>
@@ -669,28 +702,35 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
                   >
                     {tip.ctaLabel} ›
                   </button>
-                  {tip.canRefresh && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        telegramService.haptic('light');
-                        if (!previewMode && tip) {
-                          track('gulyai_iskra_refreshed', {
-                            screen: 'map',
-                            iskra_mode: 'tip',
-                            iskra_action: tip.action,
-                            iskra_source: tip.source
-                          });
-                        }
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      telegramService.haptic('light');
+                      if (!previewMode) {
+                        track('gulyai_iskra_refreshed', {
+                          screen: 'map',
+                          iskra_mode: 'tip',
+                          iskra_action: tip.action,
+                          iskra_source: tip.source
+                        });
+                      }
+                      if (tip.canRefresh) {
                         loadLiveTip(true, true);
-                      }}
-                      className="inline-flex h-9 items-center gap-1 rounded-full bg-zine-card px-2.5 text-[12px] font-semibold text-zine-inkMuted cursor-pointer active:scale-95 transition-transform"
-                    >
-                      <RefreshCw size={12} />
-                      <span>Ещё</span>
-                    </button>
-                  )}
+                      } else {
+                        setIsTired(true);
+                        speak(
+                          'Фух, я устала немного думать на сегодня - надо донат съесть, чтобы завтра снова зажечь! 🍩',
+                          ['idle', 'wink', 'idle', 'explain'],
+                          'wink'
+                        );
+                      }
+                    }}
+                    className="inline-flex h-9 items-center gap-1 rounded-full bg-zine-card px-2.5 text-[12px] font-semibold text-zine-inkMuted cursor-pointer active:scale-95 transition-transform"
+                  >
+                    <RefreshCw size={12} />
+                    <span>Ещё</span>
+                  </button>
                 </>
               )
             )}

@@ -2061,6 +2061,22 @@ export const App: React.FC = () => {
                 onOpenEvents={() => handleNavigate('events')}
                 onOpenPeople={() => handleNavigate('feed')}
                 onOpenGames={() => handleNavigate('games')}
+                onOpenDirectChat={(peerId) => {
+                  const numId = peerId ? Number(peerId) : 0;
+                  const found = numId ? matches.find((m) => Number(m.telegramId || m.id) === numId) : undefined;
+                  if (found) {
+                    setDirectChatWith({ id: numId, name: found.firstName || 'Собеседник', avatarUrl: found.avatarUrl });
+                  } else if (numId) {
+                    setDirectChatWith({ id: numId, name: 'Чат' });
+                  } else {
+                    setCurrentScreen('feed');
+                    setFeedOpenTab({ tab: 'matches', at: Date.now() });
+                  }
+                }}
+                onOpenWaves={() => {
+                  setCurrentScreen('feed');
+                  setFeedOpenTab({ tab: 'likes', at: Date.now() });
+                }}
                 onToggleSavePlace={toggleSavePlace}
                 activityUnread={unseenActivity}
                 onOpenActivity={openActivity}
