@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Bell, ChevronDown, X } from 'lucide-react';
+import { Bell, Plus, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { toast } from 'sonner';
 import { Drawer } from 'vaul';
 import { useBackButton } from '../../hooks/useTelegram';
 import { telegramService } from '../../services/telegram';
-import { durationOptions, offerPhrases, shortOffer, upperFirst, wantPhrases } from '../../texts/liveStatus';
+import { offerPhrases, shortOffer, upperFirst, wantChips } from '../../texts/liveStatus';
 import type { LiveStatus } from '../../types';
 
 export function currentLiveStatus(status?: LiveStatus | null) {
@@ -42,23 +42,17 @@ export function LiveStatusText({ status, compact = false, onPhoto = false }: { s
   if (!active) return null;
   if (onPhoto) return <span className="relative inline-grid w-fit max-w-[min(100%,240px)] gap-1 rounded-2xl border border-zine-border bg-zine-cardElevated px-3 py-2 text-left text-cap leading-tight text-zine-ink shadow-zine">
     <span aria-hidden className="absolute -bottom-1 left-4 h-2 w-2 rotate-45 border-b border-r border-zine-border bg-zine-cardElevated" />
-    {active.want && <span className="relative min-w-0 [overflow-wrap:anywhere]"><b className="mr-1 font-semibold text-zine-inkMuted">Хочу:</b>{active.want}</span>}
-    {active.offer && <span className="relative min-w-0 [overflow-wrap:anywhere]"><b className="mr-1 font-semibold text-zine-inkMuted">Могу:</b>{active.offer}</span>}
+    {active.want && <span className="relative min-w-0 font-bold [overflow-wrap:anywhere]">{upperFirst(active.want)}</span>}
+    {active.offer && <span className="relative min-w-0 text-zine-inkMuted [overflow-wrap:anywhere]"><b className="mr-1 font-semibold">Могу:</b>{active.offer}</span>}
   </span>;
-  if (compact) return <span className="relative grid max-w-[min(100%,17rem)] grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 gap-y-1 rounded-2xl border border-zine-border bg-zine-cardElevated px-2.5 py-1.5 text-cap leading-tight text-zine-ink shadow-zine-sm">
+  if (compact) return <span className="relative grid max-w-[min(100%,17rem)] gap-y-0.5 rounded-2xl border border-zine-border bg-zine-cardElevated px-2.5 py-1.5 text-cap leading-tight text-zine-ink shadow-zine-sm">
     <span aria-hidden className="absolute -left-1 top-2.5 size-2 rotate-45 border-b border-l border-zine-border bg-zine-cardElevated" />
-    {active.want && <>
-      <span className="relative rounded-full bg-zine-terracotta/10 px-1.5 text-xs font-semibold">Хочу</span>
-      <span className="relative truncate font-bold">{upperFirst(active.want)}</span>
-    </>}
-    {active.offer && <>
-      <span className="relative rounded-full bg-zine-sage/15 px-1.5 text-xs font-semibold">Могу</span>
-      <span className="relative truncate text-zine-inkMuted">{shortOffer(active.offer)}</span>
-    </>}
+    {active.want && <span className="relative truncate font-bold">{upperFirst(active.want)}</span>}
+    {active.offer && <span className="relative truncate text-zine-inkMuted">{shortOffer(active.offer)}</span>}
   </span>;
-  return <span className="block rounded-zine-sm bg-zine-card p-3 text-sm2 text-zine-ink break-words">
-    {active.want && <span className="block"><b>Хочу</b> {active.want}</span>}
-    {active.offer && <span className="block"><b>Могу</b> {active.offer}</span>}
+  return <span className="block rounded-zine-sm bg-zine-card p-3 text-sm2 text-zine-ink break-words space-y-1">
+    {active.want && <span className="block font-bold">{upperFirst(active.want)}</span>}
+    {active.offer && <span className="block text-zine-inkMuted"><b className="font-semibold text-zine-ink">Могу:</b> {active.offer}</span>}
   </span>;
 }
 
@@ -70,42 +64,15 @@ const toastStyle = {
   pointerEvents: 'none' as const,
 };
 
-function StatusField({ label, value, onChange, phrases }: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  phrases: string[];
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const ideasId = useId();
-  const reducedMotion = useReducedMotion();
-  return <div>
-    <label className="block text-sm2 font-bold">{label}
-      <input className="field mt-2" value={value} maxLength={45} onChange={event => onChange(event.target.value)} placeholder={phrases[0]} />
-    </label>
-    <button type="button" aria-expanded={expanded} aria-controls={expanded ? ideasId : undefined}
-      aria-label={`Идеи для «${label}»`}
-      onClick={() => { telegramService.haptic('light'); setExpanded(value => !value); }}
-      className={`inline-flex min-h-11 items-center gap-1.5 text-sm2 font-semibold text-zine-inkMuted ${press}`}>
-      Идеи <ChevronDown size={16} aria-hidden className={expanded ? 'rotate-180' : ''} />
-    </button>
-    <AnimatePresence initial={false}>
-      {expanded && <motion.div key={ideasId} id={ideasId}
-        initial={{ height: 0, opacity: 0 }}
-        animate={{ height: 'auto', opacity: 1 }}
-        exit={{ height: 0, opacity: 0 }}
-        transition={reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 350, damping: 30 }}
-        className="overflow-hidden">
-        <div className="flex flex-wrap gap-1.5 pb-1">
-          {phrases.map(phrase => <button type="button" aria-pressed={phrase === value} key={phrase}
-            onClick={() => { telegramService.haptic('light'); onChange(phrase); }}
-            className={`min-h-11 rounded-full bg-zine-card px-3 text-cap font-semibold aria-pressed:bg-zine-sage/20 aria-pressed:ring-1 aria-pressed:ring-inset aria-pressed:ring-zine-sage ${press}`}>
-            {phrase}
-          </button>)}
-        </div>
-      </motion.div>}
-    </AnimatePresence>
-  </div>;
+function hoursUntilEvening(): number {
+  try {
+    const minskHour = Number(new Date().toLocaleString('en-GB', { timeZone: 'Europe/Minsk', hour: '2-digit', hour12: false }));
+    const diff = 23 - minskHour;
+    if (diff >= 4 && diff <= 14) return diff;
+  } catch {
+    /* fallback */
+  }
+  return 6;
 }
 
 const hourMs = 3600000;
@@ -118,34 +85,48 @@ export function LiveStatusEditor({ status, visible = true, onClose, onSave, onOp
   activityUnread?: number;
 }) {
   const active = useLiveStatus(status);
+  const eveningHours = hoursUntilEvening();
+  const quickDurations = [
+    { label: '3 ч', value: 3 },
+    { label: 'До вечера', value: eveningHours === 3 ? 6 : eveningHours },
+    { label: 'Сутки', value: 24 },
+  ];
+  const presetValues = quickDurations.map((d) => d.value);
+
   const [want, setWant] = useState(active?.want || '');
   const [offer, setOffer] = useState(active?.offer || '');
-  const [hours, setHours] = useState(String(active ? Math.min(48, Math.max(1, Math.ceil((Date.parse(active.expiresAt) - Date.now()) / hourMs))) : 3));
-  const [customHours, setCustomHours] = useState(!durationOptions.includes(Number(hours)));
+  const [showOffer, setShowOffer] = useState(Boolean(active?.offer));
+  const [hours, setHours] = useState(
+    String(active ? Math.min(48, Math.max(1, Math.ceil((Date.parse(active.expiresAt) - Date.now()) / hourMs))) : quickDurations[1].value)
+  );
+  const [customHours, setCustomHours] = useState(() => Boolean(active) && !presetValues.includes(Number(hours)));
   const [open, setOpen] = useState(true);
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
   const closeButton = useRef<HTMLButtonElement>(null);
   const [failure, setFailure] = useState<{ message: string; clearing: boolean } | null>(null);
+  const offerId = useId();
+  const reducedMotion = useReducedMotion();
+
   const duration = Number(hours);
   const validDuration = Number.isInteger(duration) && duration >= 1 && duration <= 48;
 
   useBackButton(open ? () => closeButton.current?.click() : null);
 
-  const save = async (duration: number) => {
+  const save = async (targetDuration: number) => {
     if (pending.current) return;
     pending.current = true;
     setSaving(true);
     setFailure(null);
     try {
-      const { pendingReview } = await onSave(want, offer, duration);
+      const { pendingReview } = await onSave(want, offer, targetDuration);
       if (pendingReview) toast('Статус скрыт до проверки', { style: toastStyle });
-      else if (duration) toast.success('Статус обновлён', { style: toastStyle });
+      else if (targetDuration) toast.success('Планы на карте обновлены', { style: toastStyle });
       else toast.success('Статус снят', { style: toastStyle });
       telegramService.haptic('success');
       closeButton.current?.click();
     } catch (err) {
-      setFailure({ message: err instanceof Error ? err.message : 'Не удалось сохранить статус', clearing: duration === 0 });
+      setFailure({ message: err instanceof Error ? err.message : 'Не удалось сохранить статус', clearing: targetDuration === 0 });
       telegramService.haptic('error');
     } finally {
       pending.current = false;
@@ -168,7 +149,7 @@ export function LiveStatusEditor({ status, visible = true, onClose, onSave, onOp
         <div className="shrink-0 px-4 pb-2 pt-3">
           <Drawer.Handle className="!h-1 !w-10 !bg-zine-border" />
           <div className="mt-2 flex items-center gap-1">
-            <Drawer.Title className="flex-1 font-serif text-title font-bold">Я сейчас</Drawer.Title>
+            <Drawer.Title className="flex-1 font-serif text-title font-bold">Планы на сегодня</Drawer.Title>
             {onOpenActivity && <button type="button" aria-label={activityUnread ? `Уведомления и новости, новых: ${activityUnread}` : 'Уведомления и новости'}
               className={headerButton} onClick={() => { telegramService.haptic('light'); onOpenActivity(); }}>
               <Bell size={20} aria-hidden />
@@ -179,44 +160,183 @@ export function LiveStatusEditor({ status, visible = true, onClose, onSave, onOp
             </Drawer.Close>
           </div>
           <Drawer.Description className="mt-1 text-cap text-zine-inkMuted">{visible
-            ? 'Статус видно на карте и в анкете. Заполни одну строку или обе.'
+            ? 'Появится облачком у твоей метки на карте и в анкете.'
             : 'Сейчас тебя не видно. Статус появится вместе с анкетой, если ты выйдешь из режима невидимки.'}
           </Drawer.Description>
         </div>
 
         <form className="flex min-h-0 flex-col" onSubmit={event => { event.preventDefault(); if (validDuration && (want.trim() || offer.trim())) void save(duration); }}>
           <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-4 pb-4 pt-2">
-            <StatusField label="Хочу" value={want} onChange={setWant} phrases={wantPhrases} />
-            <StatusField label="Могу" value={offer} onChange={setOffer} phrases={offerPhrases} />
+            <div>
+              <label className="block text-sm2 font-bold">Куда зовёшь или чего хочется?
+                <input
+                  className="field mt-2"
+                  value={want}
+                  maxLength={45}
+                  onChange={event => setWant(event.target.value)}
+                  placeholder="Например, на кофе или погулять"
+                />
+              </label>
+
+              {/* Живые чипы всегда открыты: 1 тап и готово */}
+              <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label="Быстрые идеи">
+                {wantChips.map((chip) => {
+                  const selected = want.trim().toLowerCase() === chip.value.toLowerCase();
+                  return (
+                    <button
+                      type="button"
+                      key={chip.value}
+                      aria-pressed={selected}
+                      onClick={() => {
+                        telegramService.haptic('selection');
+                        setWant(selected ? '' : chip.value);
+                      }}
+                      className={`min-h-[40px] px-3 py-1.5 rounded-full border text-cap font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${press} ${
+                        selected
+                          ? 'border-zine-terracotta bg-zine-terracotta/12 text-zine-terracotta font-bold'
+                          : 'border-zine-border bg-zine-card text-zine-ink'
+                      }`}
+                    >
+                      <span aria-hidden>{chip.emoji}</span>
+                      <span>{chip.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Дополнительное «Могу»: скрыто по умолчанию, чтобы не перегружать */}
+            <div>
+              <button
+                type="button"
+                aria-expanded={showOffer}
+                aria-controls={showOffer ? offerId : undefined}
+                onClick={() => {
+                  telegramService.haptic('light');
+                  setShowOffer((v) => !v);
+                }}
+                className={`inline-flex min-h-11 items-center gap-1.5 text-sm2 font-semibold text-zine-inkMuted cursor-pointer ${press}`}
+              >
+                <Plus size={16} aria-hidden className={`transition-transform ${showOffer ? 'rotate-45' : ''}`} />
+                <span>{showOffer ? 'Скрыть «чем могу поделиться»' : 'Добавить, чем могу поделиться'}</span>
+              </button>
+
+              <AnimatePresence initial={false}>
+                {showOffer && (
+                  <motion.div
+                    key={offerId}
+                    id={offerId}
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 350, damping: 30 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="pt-1 pb-1 space-y-2">
+                      <input
+                        aria-label="Чем могу поделиться"
+                        className="field"
+                        value={offer}
+                        maxLength={45}
+                        onChange={event => setOffer(event.target.value)}
+                        placeholder={offerPhrases[0]}
+                      />
+                      <div className="flex flex-wrap gap-1.5">
+                        {offerPhrases.map((phrase) => {
+                          const selected = offer.trim().toLowerCase() === phrase.toLowerCase();
+                          return (
+                            <button
+                              type="button"
+                              aria-pressed={selected}
+                              key={phrase}
+                              onClick={() => {
+                                telegramService.haptic('light');
+                                setOffer(selected ? '' : phrase);
+                              }}
+                              className={`min-h-[38px] rounded-full border px-3 text-cap font-semibold cursor-pointer ${press} ${
+                                selected
+                                  ? 'border-zine-sage bg-zine-sage/15 text-zine-ink'
+                                  : 'border-zine-border bg-zine-card text-zine-inkMuted'
+                              }`}
+                            >
+                              {phrase}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
 
             <fieldset>
-              <legend className="mb-2 text-sm2 font-bold">На сколько часов</legend>
-              <div className="grid grid-cols-6 gap-1">
-                {durationOptions.map(value => <button type="button" aria-pressed={duration === value} key={value}
-                  onClick={() => chooseHours(value)}
-                  className={`min-h-11 rounded-full bg-zine-card px-0.5 text-cap font-bold tabular-nums aria-pressed:bg-zine-ink aria-pressed:text-zine-paper ${press}`}>
-                  {value} ч
-                </button>)}
+              <legend className="mb-2 text-sm2 font-bold">Сколько показывать</legend>
+              <div className="grid grid-cols-3 gap-1.5">
+                {quickDurations.map((opt) => (
+                  <button
+                    type="button"
+                    aria-pressed={!customHours && duration === opt.value}
+                    key={opt.label}
+                    onClick={() => chooseHours(opt.value)}
+                    className={`min-h-11 rounded-full bg-zine-card border border-zine-border px-2 text-cap font-bold tabular-nums cursor-pointer aria-pressed:bg-zine-ink aria-pressed:border-zine-ink aria-pressed:text-zine-paper ${press}`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-3">
-                <button type="button" aria-expanded={customHours} onClick={() => { telegramService.haptic('light'); if (validDuration || !customHours) setCustomHours(!customHours); }}
-                  className={`min-h-11 text-sm2 font-semibold text-zine-inkMuted ${press}`}>Своё время{!customHours && validDuration && !durationOptions.includes(duration) ? ` · ${duration} ч` : ''}</button>
-                {customHours && <label className="flex items-center gap-2 text-cap text-zine-inkMuted">
-                  <input aria-label="Своё время в часах" className="field min-h-11 !w-[72px] !px-2 text-center tabular-nums" type="number"
-                    min={1} max={48} required inputMode="numeric" value={hours} onChange={event => setHours(event.target.value)} />
-                  от 1 до 48 ч
-                </label>}
+                <button
+                  type="button"
+                  aria-expanded={customHours}
+                  onClick={() => {
+                    telegramService.haptic('light');
+                    if (validDuration || !customHours) setCustomHours(!customHours);
+                  }}
+                  className={`min-h-11 text-sm2 font-semibold text-zine-inkMuted cursor-pointer ${press}`}
+                >
+                  Своё время{!customHours && validDuration && !presetValues.includes(duration) ? ` · ${duration} ч` : ''}
+                </button>
+                {customHours && (
+                  <label className="flex items-center gap-2 text-cap text-zine-inkMuted">
+                    <input
+                      aria-label="Своё время в часах"
+                      className="field min-h-11 !w-[72px] !px-2 text-center tabular-nums"
+                      type="number"
+                      min={1}
+                      max={48}
+                      required
+                      inputMode="numeric"
+                      value={hours}
+                      onChange={event => setHours(event.target.value)}
+                    />
+                    от 1 до 48 ч
+                  </label>
+                )}
               </div>
             </fieldset>
-            {active && <button type="button" disabled={saving} onClick={() => void save(0)}
-              className={`min-h-11 text-sm2 font-semibold text-zine-inkMuted disabled:opacity-50 ${press}`}>{failure?.clearing ? 'Повторить снятие' : 'Снять статус'}</button>}
+
+            {active && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void save(0)}
+                className={`min-h-11 text-sm2 font-semibold text-zine-inkMuted disabled:opacity-50 cursor-pointer ${press}`}
+              >
+                {failure?.clearing ? 'Повторить снятие' : 'Снять статус'}
+              </button>
+            )}
           </div>
           <div className="shrink-0 space-y-2 border-t border-zine-border bg-zine-cardElevated px-4 pt-3 pb-[calc(12px+max(env(safe-area-inset-bottom,0px),var(--tg-safe-area-inset-bottom,0px),var(--tg-content-safe-area-inset-bottom,0px)))]">
             {active && <p className="text-cap text-zine-inkMuted">Текущий статус до {new Date(active.expiresAt).toLocaleString('ru-RU', { timeZone: 'Europe/Minsk', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} по Минску.</p>}
             {failure && <p role="alert" className="text-cap text-zine-danger">{failure.message}</p>}
-            <button type="submit" aria-busy={saving} disabled={saving || !validDuration || (!want.trim() && !offer.trim())}
-              className={`min-h-12 w-full rounded-zine-sm bg-zine-terracotta px-3 font-bold text-white disabled:opacity-50 ${press}`}>
-              {saving ? 'Сохраняем…' : failure && !failure.clearing ? 'Попробовать ещё раз' : 'Сохранить статус'}
+            <button
+              type="submit"
+              aria-busy={saving}
+              disabled={saving || !validDuration || (!want.trim() && !offer.trim())}
+              className={`min-h-12 w-full rounded-zine-sm bg-zine-terracotta px-3 font-bold text-white disabled:opacity-50 cursor-pointer ${press}`}
+            >
+              {saving ? 'Сохраняем…' : failure && !failure.clearing ? 'Попробовать ещё раз' : active ? 'Обновить планы' : 'Показать на карте'}
             </button>
           </div>
         </form>

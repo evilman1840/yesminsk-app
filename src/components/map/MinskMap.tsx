@@ -429,12 +429,21 @@ const MinskMapContent: React.FC<{
     return map;
   }, [ymaps]);
 
-  // 4. Макет кластера людей (несколько человек рядом)
+  // 4. Макет кластера людей (несколько человек рядом): компактнее на отдалённой карте, чтобы не перекрывать партнёров со скидками
   const clusterLayout = useMemo(() => {
     if (!ymaps) return null;
     return (ymaps as any).templateLayoutFactory.createClass(
-      `<div style="width: 52px; height: 52px; border-radius: 50%; background-color: #D95C3C; border: 3px solid #FFFDF9; color: #FFFFFF; display: flex; align-items: center; justify-content: center; gap: 2px; box-shadow: 0 4px 14px rgba(217, 92, 60, 0.45); font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; cursor: pointer; user-select: none;">
-        <span style="font-size: 18px; font-weight: 800; line-height: 1; pointer-events: none;">$[properties.geoObjects.length]</span>
+      `<div style="width: 44px; height: 44px; border-radius: 50%; background-color: #D95C3C; border: 2.5px solid #FFFDF9; color: #FFFFFF; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(217, 92, 60, 0.42); font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; cursor: pointer; user-select: none; box-sizing: border-box;">
+        <span style="font-size: 15px; font-weight: 800; line-height: 1; pointer-events: none;">$[properties.geoObjects.length]</span>
+      </div>`
+    );
+  }, [ymaps]);
+
+  const clusterCompactLayout = useMemo(() => {
+    if (!ymaps) return null;
+    return (ymaps as any).templateLayoutFactory.createClass(
+      `<div style="width: 36px; height: 36px; border-radius: 50%; background-color: #D95C3C; border: 2.5px solid #FFFDF9; color: #FFFFFF; display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 10px rgba(217, 92, 60, 0.38); font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; cursor: pointer; user-select: none; box-sizing: border-box;">
+        <span style="font-size: 13px; font-weight: 800; line-height: 1; pointer-events: none;">$[properties.geoObjects.length]</span>
       </div>`
     );
   }, [ymaps]);
@@ -747,9 +756,11 @@ const MinskMapContent: React.FC<{
   const clusterOptions = useMemo(
     () =>
       ({
-        clusterIconLayout: clusterLayout,
-        clusterIconOffset: [-26, -26],
-        clusterIconShape: { type: 'Circle', coordinates: [26, 26], radius: 28 } as any,
+        clusterIconLayout: isZoomedIn ? clusterLayout : clusterCompactLayout,
+        clusterIconOffset: isZoomedIn ? [-22, -22] : [-18, -18],
+        clusterIconShape: isZoomedIn
+          ? ({ type: 'Circle', coordinates: [22, 22], radius: 24 } as any)
+          : ({ type: 'Circle', coordinates: [18, 18], radius: 22 } as any),
         gridSize: 64,
         groupByCoordinates: false,
         clusterDisableClickZoom: true, // приближаем сами — аккуратнее
@@ -757,7 +768,7 @@ const MinskMapContent: React.FC<{
         clusterHideIconOnBalloonOpen: false,
         hasBalloon: false
       }) as any,
-    [clusterLayout]
+    [clusterLayout, clusterCompactLayout, isZoomedIn]
   );
 
   const handleClusterClick = useCallback((e: any) => {

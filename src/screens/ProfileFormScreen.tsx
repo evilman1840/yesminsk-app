@@ -1,7 +1,7 @@
 import { BottomSheet } from '../components/ui/BottomSheet';
 import { QuestionnaireSummary } from '../profile/QuestionnaireSummary';
 import { QuestionnaireEditor } from '../profile/QuestionnaireEditor';
-import { Questionnaire, questionnaireCount, questionnaireComplete, legacyActivities } from '../profile/questionnaire';
+import { Questionnaire, questionnaireCount, questionnaireComplete, legacyActivities, MissingProfileSection } from '../profile/questionnaire';
 import { SerialTvSlot } from '../serial/SerialBits';
 import React, { useState, useRef, useEffect } from 'react';
 import { Camera, Check, ArrowLeft, Upload, Link as LinkIcon, Loader2, Navigation, Eye, EyeOff } from 'lucide-react';
@@ -103,6 +103,7 @@ interface ProfileFormScreenProps {
   onPlacesChanged?: () => void; // вернули скрытое место — обновить список мест
   onEventsChanged?: () => void; // вернули скрытую сходку — обновить список сходок
   focusQuestionnaire?: boolean;
+  focusSection?: MissingProfileSection | null;
   focusNearby?: boolean; // открыли по «Настроить или выключить» из бота — сразу к блоку «Сходки рядом»
   onNearbyChange?: (next: NearbySettings) => void;
 }
@@ -118,6 +119,7 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
   onPlacesChanged,
   onEventsChanged,
   focusQuestionnaire,
+  focusSection,
   focusNearby,
   onNearbyChange,
   onSetVent,
@@ -125,6 +127,21 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
   onAddToHome,
   onOpenTips
 }) => {
+  const photoSectionRef = useRef<HTMLDivElement>(null);
+  const bioSectionRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (focusSection === 'photo' && photoSectionRef.current) {
+      requestAnimationFrame(() => photoSectionRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+    } else if (focusSection === 'bio' && bioSectionRef.current) {
+      requestAnimationFrame(() => {
+        bioSectionRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        const textarea = bioSectionRef.current?.querySelector('textarea');
+        textarea?.focus();
+      });
+    }
+  }, [focusSection]);
+
   const [questionnaire, setQuestionnaire] = useState<Questionnaire>(initialData?.questionnaire || { version: 1 });
   const [savedQuestionnaire, setSavedQuestionnaire] = useState(JSON.stringify(initialData?.questionnaire || { version: 1 }));
   const [publicPreview, setPublicPreview] = useState(false);
@@ -686,9 +703,10 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
               setSelectedGoals(legacy.goals); setCustomGoal(legacy.customGoal);
             }
             setQuestionnaire(next);
-          }} focus={focusQuestionnaire} />
-          <ProfileGroup title="Фото и о себе" summary="Имя, возраст, фото и пара слов о тебе" open={isFirstTime}>
+          }} focus={focusQuestionnaire || focusSection === 'questionnaire'} />
+          <ProfileGroup title="Фото и о себе" summary="Имя, возраст, фото и пара слов о тебе" open={isFirstTime || focusSection === 'photo' || focusSection === 'bio'}>
           {/* Фото */}
+          <div ref={photoSectionRef}>
           <Section>
             <div className="flex flex-col items-center text-center">
               <button
@@ -745,6 +763,7 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
               )}
             </div>
           </Section>
+          </div>
 
           {/* Ещё до 5 фото */}
           <Section title={PHOTO_TEXTS.profileTitle} subtitle={PHOTO_TEXTS.profileHint}>
@@ -790,7 +809,7 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
               {!gender && <p className="mt-2 text-cap font-semibold text-zine-terracotta">{GENDER_TEXTS.required}</p>}
             </div>
 
-            <div className="mt-4">
+            <div ref={bioSectionRef} className="mt-4">
               <Label text="О себе" hint={`${bio.length}/200`}>
                 <textarea
                   rows={3}

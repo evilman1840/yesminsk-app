@@ -40,6 +40,44 @@ export interface Questionnaire {
 export const questionnaireCount = (q?: Questionnaire) => CORE_QUESTIONS.filter(f => { const answer = q?.[f.key as keyof Questionnaire]; return Array.isArray(answer) && answer.length > 0; }).length;
 export const questionnaireComplete = (q?: Questionnaire) => questionnaireCount(q) === CORE_QUESTIONS.length;
 
+export type MissingProfileSection = 'photo' | 'bio' | 'questionnaire';
+
+export function profileCompleteness(user?: {
+  avatarUrl?: string;
+  photos?: string[];
+  bio?: string;
+  questionnaire?: Questionnaire;
+}): {
+  percent: number;
+  filled: number;
+  total: number;
+  remaining: number;
+  firstMissing: MissingProfileSection | null;
+} {
+  const hasPhoto =
+    Boolean(user?.photos && user.photos.length > 0) ||
+    Boolean(
+      user?.avatarUrl &&
+        !user.avatarUrl.includes('no-photo') &&
+        !user.avatarUrl.includes('placeholder') &&
+        !user.avatarUrl.startsWith('data:image/svg')
+    );
+  const hasBio = Boolean(user?.bio?.trim());
+  const qFilled = questionnaireCount(user?.questionnaire);
+  const total = 2 + CORE_QUESTIONS.length; // фото + о себе + 8 основных вопросов = 10
+  const filled = (hasPhoto ? 1 : 0) + (hasBio ? 1 : 0) + qFilled;
+  const percent = Math.round((filled / total) * 100);
+  const remaining = total - filled;
+  const firstMissing: MissingProfileSection | null = !hasPhoto
+    ? 'photo'
+    : !hasBio
+    ? 'bio'
+    : qFilled < CORE_QUESTIONS.length
+    ? 'questionnaire'
+    : null;
+  return { percent, filled, total, remaining, firstMissing };
+}
+
 // Detailed answers continue to work with the existing broad activity filters and ranking.
 export function legacyActivities(activities: string[]) {
   type Goal = 'walk' | 'cafe_bar' | 'expo_cinema' | 'trip_outdoors' | 'boardgames' | 'sport' | 'other';

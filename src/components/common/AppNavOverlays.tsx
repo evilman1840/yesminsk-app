@@ -16,6 +16,7 @@ import { useBackButton } from '../../hooks/useTelegram';
 import { useOpenUser } from '../../context/openUser';
 import type { NavigationElement } from '../../analytics/contract';
 import type { AppEvent, LiveStatus, PreferredGender } from '../../types';
+import { profileCompleteness, type MissingProfileSection, type Questionnaire } from '../../profile/questionnaire';
 
 // Контекст для левой кнопки ☰ в шапках экранов (как SerialTvProvider для правой кнопки)
 const NavDrawerContext = createContext<React.ReactNode>(null);
@@ -402,6 +403,9 @@ export const ProfileAccountSheet: React.FC<{
     age?: string | number;
     area?: string;
     avatarUrl?: string;
+    photos?: string[];
+    bio?: string;
+    questionnaire?: Questionnaire;
     isProfileActive?: boolean;
     preferredGender?: PreferredGender;
     preferredAgeRange?: { min: number; max: number };
@@ -418,6 +422,7 @@ export const ProfileAccountSheet: React.FC<{
   onClearStatus: () => Promise<void>;
   onEditProfile: () => void;
   onEditQuestionnaire: () => void;
+  onFillMissing?: (section: MissingProfileSection) => void;
   onOpenQuestionnaireVideo?: () => void;
   onToggleVisibility: (nextVisible: boolean) => Promise<void>;
   onAddToHome: () => void;
@@ -432,6 +437,7 @@ export const ProfileAccountSheet: React.FC<{
   onClearStatus,
   onEditProfile,
   onEditQuestionnaire,
+  onFillMissing,
   onOpenQuestionnaireVideo,
   onToggleVisibility,
   onAddToHome,
@@ -450,6 +456,22 @@ export const ProfileAccountSheet: React.FC<{
   const totalAttended = user.attendedCount || 0;
   const hasAnyBadge = totalHosted > 0 || totalAttended > 0 || Boolean(user.isSupporter);
   const attBadge = attendanceBadge(totalAttended);
+  const completeness = profileCompleteness(user);
+  const ringRadius = 33;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference * (1 - completeness.percent / 100);
+
+  const handleFillMissingClick = () => {
+    telegramService.haptic('selection');
+    onClose();
+    if (completeness.firstMissing && onFillMissing) {
+      onFillMissing(completeness.firstMissing);
+    } else if (completeness.firstMissing === 'questionnaire') {
+      onEditQuestionnaire();
+    } else {
+      onEditProfile();
+    }
+  };
 
   const remainLabel = activeStatus
     ? (() => {
@@ -501,9 +523,66 @@ export const ProfileAccountSheet: React.FC<{
     <>
       <BottomSheet title="Мой профиль" onClose={onClose}>
         <div className="space-y-3.5">
-          {/* Шапка карточки аккаунта + живые бейджики */}
-          <div className="p-4 rounded-zine bg-zine-card border border-zine-border">
+          {/* Шапка карточки аккаунта + кольцо заполненности + живые бейджики */}
+          <div className="p-4 rounded-zine bg-zine-card border border-zine-border space-y-3">
             <div className="flex items-center gap-3.5">
+              <button
+                type="button"
+                onClick={completeness.percent < 100 ? handleFillMissingClick : () => {
+                  telegramService.haptic('light');
+                  onClose();
+                  onEditProfile();
+                }}
+                data-analytics="account_edit"
+                aria-label={completeness.percent < 100 ? `Анкета заполнена на ${completeness.percent}%. Дополнить` : 'Изменить фото и анкету'}
+                className="relative w-[72px] h-[72px] shrink-0 grid place-items-center cursor-pointer active:scale-95 transition-transform"
+              >
+                <svg className="absolute inset-0 w-full h-full -rotate-90" viewBox="0 0 72 72" aria-hidden>
+                  <circle
+                    cx="36"
+                    cy="36"
+                    r={ringRadius}
+                    fill="none"
+                    stroke="rgb(var(--c-border))"
+                    strokeWidth="3.5"
+                  />
+                  <circle
+                    cx="36"
+                    cy="36"
+                    r={ringRadius}
+                    fill="none"
+                    stroke={completeness.percent >= 100 ? 'rgb(var(--c-sage))' : 'rgb(var(--c-terracotta))'}
+                    strokeWidth="3.5"
+                    strokeLinecap="round"
+                    strokeDasharray={ringCircumference}
+                    strokeDashoffset={ringOffset}
+                    className="transition-[stroke-dashoffset] duration-500"
+                  />
+                </svg>
+                <img
+                  src={isOwnPhoto(user.avatarUrl) ? thumb(user.avatarUrl) : NO_PHOTO}
+                  alt=""
+                  className="w-[58px] h-[58px] rounded-full object-cover bg-zine-cardElevated"
+                />
+                {completeness.percent < 100 ? (
+                  <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-zine-terracotta text-white text-[10px] font-extrabold leading-none tabular-nums shadow-zine-sm ring-2 ring-zine-card">
+                    {completeness.percent}%
+                  </span>
+                ) : (
+                  <span className="absolute bottom-0 right-0 w-6 h-6 rounded-full bg-zine-cardElevated border border-zine-border grid place-items-center text-zine-ink shadow-zine-sm">
+                    <Pencil size={12} />
+                  </span>
+                )}
+              </button>
+
+              <div className="flex-1 min-w-0">
+                <p className="font-serif font-bold text-title text-zine-ink leading-tight truncate">
+                  {user.name || 'Моя анкета'}
+                  {user.age ? `, ${user.age}` : ''}
+                </p>
+                <p className="mt-1 text-sm2 text-zine-inkMuted leading-snug truncate">{user.area || 'Минск'}</p>
+              </div>
+
               <button
                 type="button"
                 onClick={() => {
@@ -511,28 +590,34 @@ export const ProfileAccountSheet: React.FC<{
                   onClose();
                   onEditProfile();
                 }}
-                data-analytics="account_edit"
-                aria-label="Изменить фото и анкету"
-                className="relative w-16 h-16 shrink-0 rounded-full border-2 border-zine-border bg-zine-cardElevated overflow-visible cursor-pointer active:scale-95 transition-transform"
+                aria-label="Редактировать анкету"
+                className="w-11 h-11 -mr-1.5 shrink-0 rounded-full bg-zine-cardElevated border border-zine-border grid place-items-center text-zine-inkMuted active:scale-95 transition-transform cursor-pointer"
               >
-                <img
-                  src={isOwnPhoto(user.avatarUrl) ? thumb(user.avatarUrl) : NO_PHOTO}
-                  alt=""
-                  className="w-full h-full rounded-full object-cover"
-                />
-                <span className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-zine-cardElevated border border-zine-border grid place-items-center text-zine-ink shadow-zine-sm">
-                  <Pencil size={12} />
-                </span>
+                <Pencil size={16} />
               </button>
-
-              <div className="flex-1 min-w-0">
-                <p className="font-serif font-bold text-title text-zine-ink leading-tight">
-                  {user.name || 'Моя анкета'}
-                  {user.age ? `, ${user.age}` : ''}
-                </p>
-                <p className="mt-1 text-sm2 text-zine-inkMuted leading-snug">{user.area || 'Минск'}</p>
-              </div>
             </div>
+
+            {completeness.percent < 100 && (
+              <button
+                type="button"
+                data-analytics="account_interests"
+                onClick={handleFillMissingClick}
+                className="w-full min-h-[52px] p-3 rounded-zine-sm bg-zine-terracotta/10 border border-zine-terracotta/30 flex items-center justify-between gap-3 text-left active:scale-[0.98] transition-transform cursor-pointer"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5 text-sm2 font-bold text-zine-ink leading-snug">
+                    <span>Дополни анкету</span>
+                    <span className="px-1.5 py-0.5 rounded-full bg-zine-terracotta/15 text-[11px] font-extrabold text-zine-terracotta tabular-nums">
+                      {completeness.percent}%
+                    </span>
+                  </span>
+                  <span className="block mt-0.5 text-xs text-zine-inkMuted leading-snug">
+                    100% - повысит твои шансы найти своих в 3 раза.
+                  </span>
+                </span>
+                <ChevronRight size={18} className="shrink-0 text-zine-terracotta" aria-hidden />
+              </button>
+            )}
 
             {hasAnyBadge && (
               <button
@@ -541,7 +626,7 @@ export const ProfileAccountSheet: React.FC<{
                   telegramService.haptic('selection');
                   setBadgesInfoOpen(true);
                 }}
-                className="mt-3 w-full flex flex-wrap items-center gap-1.5 text-left cursor-pointer active:opacity-80"
+                className="w-full flex flex-wrap items-center gap-1.5 text-left cursor-pointer active:opacity-80"
               >
                 {totalHosted > 0 && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-zine-cardElevated border border-zine-border text-xs font-bold text-zine-ink">
@@ -565,10 +650,10 @@ export const ProfileAccountSheet: React.FC<{
             )}
           </div>
 
-          {/* Главный блок: Живой статус «Хочу / Могу» (коротко, сразу к сути) */}
+          {/* Главный блок: Планы на сегодня (статус на карте) */}
           <div className="p-4 rounded-zine bg-zine-cardElevated border border-zine-border space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-sm2 font-bold text-zine-ink">💬 Мой статус на карте</span>
+              <span className="text-sm2 font-bold text-zine-ink">💬 Планы на сегодня</span>
               {activeStatus && <span className="text-xs font-bold text-zine-sage">{remainLabel}</span>}
             </div>
 
@@ -601,7 +686,7 @@ export const ProfileAccountSheet: React.FC<{
             ) : (
               <>
                 <p className="text-xs text-zine-inkMuted leading-relaxed">
-                  Короткая фраза облачком у твоей метки - чего хочется прямо сейчас.
+                  Короткая фраза облачком у твоей метки на карте - куда зовёшь или чего хочется прямо сейчас.
                 </p>
                 <button
                   data-analytics="account_status"
@@ -613,7 +698,7 @@ export const ProfileAccountSheet: React.FC<{
                   }}
                   className="w-full h-11 px-4 rounded-full bg-zine-terracotta text-white text-sm2 font-bold transition-transform active:scale-[0.98] cursor-pointer"
                 >
-                  Поставить «Хочу / Могу»
+                  Написать, куда зову
                 </button>
               </>
             )}

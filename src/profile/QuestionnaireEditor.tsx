@@ -11,7 +11,24 @@ export function QuestionnaireEditor({ value, onChange, focus }: { value: Questio
   const root = useRef<HTMLDetailsElement>(null);
   const [search, setSearch] = useState('');
   const [limitMessage, setLimitMessage] = useState('');
-  useEffect(() => { if (focus && root.current) { root.current.open = true; root.current.scrollIntoView({ block: 'start', behavior: 'smooth' }); } }, [focus]);
+  useEffect(() => {
+    if (!focus || !root.current) return;
+    root.current.open = true;
+    const firstMissingKey = CORE_QUESTIONS.find((f) => {
+      const answer = value?.[f.key as keyof Questionnaire];
+      return !Array.isArray(answer) || answer.length === 0;
+    })?.key;
+    const targetEl = firstMissingKey
+      ? root.current.querySelector<HTMLDetailsElement>(`details[data-q-key="${firstMissingKey}"]`)
+      : null;
+    if (targetEl) {
+      targetEl.open = true;
+      requestAnimationFrame(() => targetEl.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+    } else {
+      root.current.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus]);
   const patch = (p: Partial<Questionnaire>) => { if(!edited.current){edited.current=true;track('gulyai_questionnaire_started');} onChange({ ...value, ...p, version: 1 }); };
   const toggle = (f: ChoiceQuestion, answer: string, personal = false) => {
     const before: string[] = personal ? value.personal?.[f.key]?.values || [] : value[f.key] || [];
@@ -31,7 +48,7 @@ export function QuestionnaireEditor({ value, onChange, focus }: { value: Questio
   const field = (f: ChoiceQuestion, personal = false) => {
     const answers: string[] = personal ? value.personal?.[f.key]?.values || [] : value[f.key] || [];
     const choice = (a: string) => <button key={a} type="button" aria-pressed={answers.includes(a)} onClick={() => toggle(f, a, personal)} className={`min-h-11 px-3 py-2 rounded-zine-sm border text-left text-sm2 font-semibold ${answers.includes(a) ? selectedStyle : idleStyle}`}>{answers.includes(a) ? '✓ ' : ''}{a}</button>;
-    return <details key={f.key} className="border-t border-zine-border py-1">
+    return <details key={f.key} data-q-key={f.key} className="border-t border-zine-border py-1">
       <summary className="min-h-14 py-3 cursor-pointer text-body font-bold"><span>{f.title}</span><span className="block mt-1 text-sm2 font-normal text-zine-inkMuted">{answers.length ? answers.join(' · ') : 'Можно пропустить'}</span></summary>
       <p className="mb-3 text-sm2 text-zine-inkMuted">{f.max === 1 ? 'Один ответ' : f.key === 'meetingAreas' ? 'Несколько мест. «Весь Минск» не включает пригороды.' : f.options.length > 0 && f.max >= f.options.length ? 'Можно выбрать сколько угодно' : `До ${f.max} вариантов`}{f.key === 'budget' ? '. Расходы на себя: билеты, еда и другие обязательные траты.' : ''}{['appearanceSelf','intelligenceSelf'].includes(f.key) ? '. 1: низкая самооценка, 10: высокая. Это не рейтинг людей.' : ''}</p>
       {f.key === 'meetingAreas' ? <>

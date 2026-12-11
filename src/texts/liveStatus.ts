@@ -1,16 +1,42 @@
-export const wantPhrases = [
-  'на кофе вечером', 'на настолки', 'в кино', 'на выставку', 'погулять после работы',
-  'на обед вместе', 'на мастер-класс', 'на квиз', 'на концерт', 'поиграть в волейбол',
-  'на велопрогулку', 'поговорить по душам', 'обнимашек',
+export interface StatusChip {
+  emoji: string;
+  label: string;
+  value: string;
+}
+
+// Короткие живые поводы по анализу 1 208 описаний «О себе» и подробных анкет
+export const wantChips: StatusChip[] = [
+  { emoji: '☕', label: 'На кофе', value: 'на кофе' },
+  { emoji: '🚶', label: 'Погулять', value: 'погулять' },
+  { emoji: '🎬', label: 'В кино', value: 'в кино' },
+  { emoji: '🎭', label: 'Выставка / театр', value: 'на выставку или в театр' },
+  { emoji: '🎲', label: 'Настолки / квиз', value: 'в настолки или на квиз' },
+  { emoji: '💬', label: 'Поболтать', value: 'просто поболтать' },
+  { emoji: '🐾', label: 'С собакой', value: 'погулять с собакой' },
+  { emoji: '🏓', label: 'Спорт / пинг-понг', value: 'в пинг-понг или на спорт' },
+  { emoji: '📚', label: 'Книги и чай', value: 'обсудить книги за чаем' },
 ];
+
+export const wantPhrases = wantChips.map((c) => c.value);
+
 export const offerPhrases = [
-  'выслушать', 'поболтать про ИИ', 'обсудить мужчин', 'обнять',
-  'поболтать за кофе', 'объяснить правила настолок', 'обсудить кино',
-  'пройтись вместе', 'составить компанию на обед', 'показать, как рисую',
-  'сыграть в квиз', 'поддержать разговор', 'покататься вместе',
+  'составить компанию',
+  'выслушать и поддержать',
+  'показать любимые места',
+  'объяснить настолки',
+  'пофотографировать',
+  'поболтать про кино и книги',
 ];
-export const durationOptions = [1, 3, 6, 12, 24, 48];
+
+export const durationOptions = [3, 6, 24];
+
 const offerPreview: Record<string, string> = {
+  'составить компанию': 'Составлю компанию',
+  'выслушать и поддержать': 'Выслушаю и поддержу',
+  'показать любимые места': 'Покажу любимые места',
+  'объяснить настолки': 'Объясню настолки',
+  'пофотографировать': 'Пофотографирую',
+  'поболтать про кино и книги': 'Поболтаю про кино и книги',
   'выслушать': 'Выслушаю',
   'поболтать про ИИ': 'Поболтаю про ИИ',
   'обсудить мужчин': 'Обсужу мужчин',
@@ -25,6 +51,8 @@ const offerPreview: Record<string, string> = {
   'поддержать разговор': 'Поддержу разговор',
   'покататься вместе': 'Покатаюсь вместе',
 };
+
 export const upperFirst = (phrase: string) => phrase.slice(0, 1).toUpperCase() + phrase.slice(1);
 
-export const shortOffer = (phrase: string) => Object.prototype.hasOwnProperty.call(offerPreview, phrase) ? offerPreview[phrase] : upperFirst(phrase);
+export const shortOffer = (phrase: string) =>
+  Object.prototype.hasOwnProperty.call(offerPreview, phrase) ? offerPreview[phrase] : upperFirst(phrase);

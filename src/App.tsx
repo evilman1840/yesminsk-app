@@ -2,7 +2,7 @@ import { DONATION_SOURCES, type DonationSource } from './analytics/contract';
 import { configureAnalytics, analyticsSessionScreen } from './analytics/runtime';
 import { AnalyticsScreen } from './analytics/contract';
 import { ProfileInviteBanner } from './profile/ProfileInviteBanner';
-import { Questionnaire, questionnaireComplete, QUESTIONNAIRE_VERSION } from './profile/questionnaire';
+import { Questionnaire, questionnaireComplete, QUESTIONNAIRE_VERSION, type MissingProfileSection } from './profile/questionnaire';
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { Toaster } from 'sonner';
 import { YMaps } from '@pbe/react-yandex-maps';
@@ -225,6 +225,7 @@ export const App: React.FC = () => {
   }, [isMeLoaded,currentUser.analyticsAvailable,currentUser.hasAgreedToRules,currentUser.legalVersion,currentScreen]);
   const [profileInviteOpen, setProfileInviteOpen] = useState(false);
   const [focusQuestionnaire, setFocusQuestionnaire] = useState(false);
+  const [focusProfileSection, setFocusProfileSection] = useState<MissingProfileSection | null>(null);
   const [inviteDismissed, setInviteDismissed] = useState(false);
   // Deep links always open their intended content first; no startup announcements during this session.
   const launchTarget = useMemo(() => telegramService.getLaunchTarget(), []);
@@ -2003,6 +2004,7 @@ export const App: React.FC = () => {
                 <ProfileFormScreen
                   isFirstTime={false}
                   focusQuestionnaire={focusQuestionnaire}
+                  focusSection={focusProfileSection}
                   initialData={currentUser}
                   onSave={handleSaveProfile}
                   onPlacesChanged={fetchPlaces}
@@ -2015,6 +2017,7 @@ export const App: React.FC = () => {
                   onOpenTips={() => setNoticeSheet('all')}
                   onBack={() => {
                     setFocusQuestionnaire(false);
+                    setFocusProfileSection(null);
                     setFocusNearby(false);
                     handleNavigate(lastMainTabRef.current || 'main');
                   }}
@@ -2159,7 +2162,7 @@ export const App: React.FC = () => {
                   error={forYouError}
                   questionnaire={currentUser.questionnaire}
                   onRetry={fetchForYou}
-                  onOpenWish={() => openWishSheet()}
+                  onOpenWish={(kind) => openWishSheet(kind ? { kind } : {})}
                   onSaveTaste={async (payload) => {
                     const saved = await api.saveSmartTaste(payload);
                     if (saved.questionnaire) {
@@ -2535,11 +2538,19 @@ export const App: React.FC = () => {
               onClearStatus={async () => { await handleSaveLiveStatusGlobal('', '', 0); }}
               onEditProfile={() => {
                 setFocusQuestionnaire(false);
+                setFocusProfileSection(null);
                 setFocusNearby(false);
                 handleNavigate('profile_edit');
               }}
               onEditQuestionnaire={() => {
                 setFocusQuestionnaire(true);
+                setFocusProfileSection('questionnaire');
+                setFocusNearby(false);
+                handleNavigate('profile_edit');
+              }}
+              onFillMissing={(section) => {
+                setFocusQuestionnaire(section === 'questionnaire');
+                setFocusProfileSection(section);
                 setFocusNearby(false);
                 handleNavigate('profile_edit');
               }}

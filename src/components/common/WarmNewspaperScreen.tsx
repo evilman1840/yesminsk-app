@@ -12,7 +12,7 @@ import { priceShort } from '../../texts/meetups';
 import { formatEventDate } from '../../screens/MapScreen';
 import { EVENT_UPDATED } from '../../context/eventUpdates';
 import { forgetNotInterestedEvent, markNotInterestedEvent } from '../../screens/EventsScreen';
-import { DraftCardUser, isDraftNoteSnoozed, PersonalDraftNoteCard } from './PersonalDraftNoteCard';
+import type { DraftCardUser } from './PersonalDraftNoteCard';
 import { HolidayMoodToggle } from './HolidayMoodOverlay';
 
 /**
@@ -39,6 +39,15 @@ const TASTE_BUDGETS: Array<{ value: string; short: string; label: string }> = [
   { value: 'До 15 BYN', short: 'До 15 BYN', label: 'До 15 BYN' },
   { value: 'Больше 15, но не больше 35 BYN', short: 'До 35 BYN', label: 'До 35 BYN' },
   { value: 'Зависит от события, обсужу заранее', short: 'Любой бюджет', label: 'Любой' }
+];
+
+const QUICK_WISH_CHIPS: Array<{ kind: string; emoji: string; label: string }> = [
+  { kind: 'coffee', emoji: '☕', label: 'Кофе' },
+  { kind: 'walk', emoji: '🚶', label: 'Прогулка' },
+  { kind: 'cinema', emoji: '🎬', label: 'Кино' },
+  { kind: 'boardgames', emoji: '🎲', label: 'Настолки' },
+  { kind: 'expo', emoji: '🖼', label: 'Выставка' },
+  { kind: 'sport', emoji: '🏓', label: 'Спорт' }
 ];
 
 const QUICK_TOPICS: Array<{ value: string; short: string; emoji: string }> = [
@@ -201,7 +210,7 @@ export const WarmNewspaperScreen: React.FC<{
   onRetry: () => void;
   onSaveTaste: (payload: { activities?: string[]; budget?: string[] }) => Promise<void>;
   onOpenEvent: (ev: AppEvent) => void;
-  onOpenWish?: () => void;
+  onOpenWish?: (kind?: string) => void;
   onCreateFromDraft?: (req: MeetupCreateRequest) => void;
   onEventHidden?: (id: string) => void;
   onEventRestored?: (id: string) => void;
@@ -209,7 +218,7 @@ export const WarmNewspaperScreen: React.FC<{
 }> = ({
   forYouItems,
   allEvents,
-  currentUser,
+  currentUser: _currentUser,
   currentUserId,
   totalWishes,
   loading,
@@ -232,7 +241,6 @@ export const WarmNewspaperScreen: React.FC<{
   const [savingTaste, setSavingTaste] = useState(false);
   const [likedIds, setLikedIds] = useState<Record<string, boolean>>({});
   const [hiddenIds, setHiddenIds] = useState<Record<string, boolean>>({});
-  const [draftDismissed, setDraftDismissed] = useState(() => isDraftNoteSnoozed());
 
   const heroTrackRef = useRef<HTMLDivElement>(null);
   const markedSeenRef = useRef(false);
@@ -317,20 +325,8 @@ export const WarmNewspaperScreen: React.FC<{
     });
   }, [newspaperItems, hiddenIds, onlyFree, onlyThreads, rubric]);
 
-  // Показываем наклонённую записку «от Миши», если человек не скрыл её на 4 дня и сам не собирает встречу в ближайшую неделю
-  const hasUpcomingOwnMeetup = useMemo(() => {
-    if (!currentUserId) return false;
-    const now = Date.now();
-    const weekAhead = now + 7 * 24 * 60 * 60 * 1000;
-    return allEvents.some(
-      (e) =>
-        Number(e.creator?.telegramId) === Number(currentUserId) &&
-        new Date(e.dateTime).getTime() > now &&
-        new Date(e.dateTime).getTime() <= weekAhead
-    );
-  }, [allEvents, currentUserId]);
-
-  const showDraftNote = Boolean(onCreateFromDraft && !draftDismissed && !hasUpcomingOwnMeetup);
+  // Быстрая врезка «Хочу сходить» вместо шаблона создания своей сходки
+  const showQuickWish = Boolean(onOpenWish);
 
   // Верхняя карусель главных тем (до 3-4 карточек), остальные уходят в двухколоночный разворот без дублей
   const hasActiveFilter = onlyFree || onlyThreads || rubric !== 'all';
@@ -990,20 +986,57 @@ export const WarmNewspaperScreen: React.FC<{
               </div>
             ) : (
               <section className="px-3 pt-3 space-y-3" aria-label="Колонки сходок">
-                {/* Верхняя пара карточек перед наклонённой запиской «от Миши» */}
-                {showDraftNote && gridItems.length >= 2 ? (
+                {/* Верхняя пара карточек перед быстрой врезкой «Хочу сходить» */}
+                {showQuickWish && gridItems.length >= 2 ? (
                   <>
                     <div className="grid grid-cols-2 gap-2.5 items-start">
                       {renderMasonryCard(gridItems[0], 0)}
                       {renderMasonryCard(gridItems[1], 1)}
                     </div>
 
-                    <PersonalDraftNoteCard
-                      compact
-                      user={currentUser}
-                      onCreateFromDraft={onCreateFromDraft!}
-                      onDismiss={() => setDraftDismissed(true)}
-                    />
+                    <div className="p-4 rounded-zine border border-zine-terracotta/30 bg-zine-cardElevated shadow-zine-sm space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-hand text-[19px] leading-none text-zine-terracotta">🙋 Хочу сходить</p>
+                          <p className="mt-1 font-serif text-[15px] font-bold leading-snug text-zine-ink">
+                            Отметь, куда хочется - позовём, когда соберутся люди
+                          </p>
+                        </div>
+                        {typeof totalWishes === 'number' && totalWishes > 0 && (
+                          <span className="shrink-0 px-2 py-0.5 rounded-full bg-zine-terracotta/12 text-[11px] font-extrabold text-zine-terracotta tabular-nums">
+                            {totalWishes.toLocaleString('ru-RU')} хотят
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {QUICK_WISH_CHIPS.map((chip) => (
+                          <button
+                            key={chip.kind}
+                            type="button"
+                            onClick={() => {
+                              telegramService.haptic('selection');
+                              onOpenWish?.(chip.kind);
+                            }}
+                            className="min-h-[40px] px-3 rounded-full bg-zine-card border border-zine-border text-[13px] font-bold text-zine-ink inline-flex items-center gap-1.5 active:scale-[0.97] transition-transform cursor-pointer"
+                          >
+                            <span aria-hidden>{chip.emoji}</span>
+                            <span>{chip.label}</span>
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            telegramService.haptic('light');
+                            onOpenWish?.();
+                          }}
+                          className="min-h-[40px] px-3 rounded-full bg-zine-terracotta/10 border border-zine-terracotta/30 text-[13px] font-bold text-zine-terracotta inline-flex items-center gap-1 active:scale-[0.97] transition-transform cursor-pointer"
+                        >
+                          <span>Ещё варианты</span>
+                          <span aria-hidden>→</span>
+                        </button>
+                      </div>
+                    </div>
 
                     {gridItems.length > 2 && (
                       <div className="grid grid-cols-2 gap-2.5 items-start">
