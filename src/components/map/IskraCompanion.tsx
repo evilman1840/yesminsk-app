@@ -6,6 +6,26 @@ import { telegramService } from '../../services/telegram';
 
 const INTRO_SEEN_KEY = 'yesminsk_iskra_intro_v1';
 const SESSION_AUTO_KEY = 'yesminsk_iskra_auto_shown';
+const SEEN_TIP_KEY = 'yesminsk_iskra_seen_tip_v1';
+const ACTED_TIP_KEY = 'yesminsk_iskra_acted_tip_v1';
+
+const tipKeyOf = (t: Pick<IskraTipResponse, 'action' | 'text'>) => `${t.action}:${t.text}`;
+
+function readStoredKey(key: string): string {
+  try {
+    return localStorage.getItem(key) || '';
+  } catch {
+    return '';
+  }
+}
+
+function writeStoredKey(key: string, val: string) {
+  try {
+    localStorage.setItem(key, val);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 const POSE_SRC: Record<IskraPose, string> = {
   wave: '/iskra/wave.png',
@@ -276,7 +296,7 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
   );
 
   const loadLiveTip = useCallback(
-    async (refresh = false, openAfter = true) => {
+    async (refresh = false, openAfter = true, autoLaunch = false) => {
       if (previewMode) {
         const demo = LOCAL_FALLBACK_TIPS[refresh ? 1 : 0];
         setTip(demo);
@@ -289,9 +309,19 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
       setLoadingTip(true);
       try {
         const res = await api.getIskraTip(refresh);
+        const key = tipKeyOf(res);
+        const alreadyActed = readStoredKey(ACTED_TIP_KEY) === key;
+        const alreadySeen = readStoredKey(SEEN_TIP_KEY) === key;
         setTip(res);
-        setActedOnTip(false);
+        setActedOnTip(alreadyActed);
+        // При автозапуске после перезахода в приложение не вылезаем повторно с тем же советом, который человек уже видел или открыл
+        if (autoLaunch && (alreadySeen || alreadyActed)) {
+          setStage('tucked');
+          setPose('idle');
+          return;
+        }
         if (openAfter) {
+          writeStoredKey(SEEN_TIP_KEY, key);
           if (stage === 'out' && bubbleOpen) {
             speak(res.text, TALK_FRAMES_BY_POSE[res.pose], res.pose);
           } else {
@@ -301,12 +331,15 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
       } catch {
         const fallback = LOCAL_FALLBACK_TIPS[0];
         setTip(fallback);
-        if (openAfter) {
+        if (openAfter && !autoLaunch) {
           if (stage === 'out' && bubbleOpen) {
             speak(fallback.text, TALK_FRAMES_BY_POSE[fallback.pose], fallback.pose);
           } else {
             climbOutAndSpeak(fallback.text, TALK_FRAMES_BY_POSE[fallback.pose], fallback.pose);
           }
+        } else if (autoLaunch) {
+          setStage('tucked');
+          setPose('idle');
         }
       } finally {
         setLoadingTip(false);
@@ -341,7 +374,7 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
 
     const t = window.setTimeout(() => {
       markSessionShown();
-      loadLiveTip(false, true);
+      loadLiveTip(false, true, true);
     }, 850);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -447,6 +480,8 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
         ...(validMeetupId ? { meetup_id: validMeetupId } : {})
       });
     }
+    writeStoredKey(ACTED_TIP_KEY, tipKeyOf(tip));
+    writeStoredKey(SEEN_TIP_KEY, tipKeyOf(tip));
     setActedOnTip(true);
     setBubbleOpen(false);
     setStage('tucked');
