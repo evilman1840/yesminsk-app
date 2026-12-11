@@ -86,6 +86,29 @@ const LOCAL_FALLBACK_TIPS: IskraTipResponse[] = [
   }
 ];
 
+const TIRED_JOKES: { text: string; frames: IskraPose[]; rest: IskraPose }[] = [
+  {
+    text: 'Фух, пока я могу давать по 3 совета в день - немного устала думать! Надо донат съесть, чтобы завтра снова зажечь 🍩',
+    frames: ['idle', 'wink', 'idle', 'explain'],
+    rest: 'wink'
+  },
+  {
+    text: 'Ой, ну ты меня затыкаешь сейчас! 🤭 Батарейка на сегодня села - осталось только улыбаться и ждать завтра',
+    frames: ['wave', 'wink', 'wave', 'idle'],
+    rest: 'wink'
+  },
+  {
+    text: 'Мозги Искры официально ушли на перерыв с чаем ☕ Но ты уже знаешь, что делать - вжух, и к людям!',
+    frames: ['explain', 'idle', 'explain', 'wink'],
+    rest: 'idle'
+  },
+  {
+    text: 'Серьёзно, всё ещё жмёшь? 😄 Ладно, бесплатный совет: не откладывай прогулку на потом. А завтра снова зажжём!',
+    frames: ['wink', 'wave', 'wink', 'idle'],
+    rest: 'wink'
+  }
+];
+
 const TALK_FRAMES_BY_POSE: Record<IskraPose, IskraPose[]> = {
   wave: ['wave', 'explain', 'wave', 'idle'],
   explain: ['explain', 'idle', 'explain', 'wave'],
@@ -158,6 +181,7 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
   const [loadingTip, setLoadingTip] = useState(false);
   const [isTired, setIsTired] = useState(false);
   const [actedOnTip, setActedOnTip] = useState(false);
+  const tiredIdxRef = useRef(0);
 
   const [shownText, setShownText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
@@ -405,6 +429,9 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
       if (isIntro) {
         track('gulyai_iskra_dismissed', { screen: 'map', iskra_mode: 'intro', iskra_source: 'intro', iskra_step: introStep });
       } else if (tip) {
+        writeStoredKey(SEEN_TIP_KEY, tipKeyOf(tip));
+        writeStoredKey(ACTED_TIP_KEY, tipKeyOf(tip));
+        setActedOnTip(true);
         track('gulyai_iskra_dismissed', {
           screen: 'map',
           iskra_mode: 'tip',
@@ -490,11 +517,12 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
 
   const showTiredHumor = useCallback(() => {
     setIsTired(true);
-    const text = 'Фух, пока я могу давать по 3 совета в день - немного устала думать! Надо донат съесть, чтобы завтра снова зажечь 🍩';
+    const joke = TIRED_JOKES[tiredIdxRef.current % TIRED_JOKES.length];
+    tiredIdxRef.current += 1;
     if (stage === 'out' && bubbleOpen) {
-      speak(text, ['idle', 'wink', 'idle', 'explain'], 'wink');
+      speak(joke.text, joke.frames, joke.rest);
     } else {
-      climbOutAndSpeak(text, ['idle', 'wink', 'idle', 'explain'], 'wink');
+      climbOutAndSpeak(joke.text, joke.frames, joke.rest);
     }
   }, [bubbleOpen, climbOutAndSpeak, speak, stage]);
 
@@ -514,8 +542,10 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
         const st = INTRO_STEPS[introStep] || INTRO_STEPS[0];
         climbOutAndSpeak(st.text, st.talkFrames, st.restPose);
       } else if (tip) {
-        // Если человек уже перешёл по этому совету и вернулся на карту — не повторяем старое, а даём следующий совет (или честно говорим про лимит)
-        if (actedOnTip) {
+        // Если человек уже видел, закрыл или перешёл по этому совету — не повторяем старое, а даём следующий совет (или шутим про лимит)
+        const key = tipKeyOf(tip);
+        const doneWithTip = actedOnTip || readStoredKey(ACTED_TIP_KEY) === key || readStoredKey(SEEN_TIP_KEY) === key;
+        if (doneWithTip) {
           if (tip.canRefresh) {
             loadLiveTip(true, true);
           } else {
