@@ -29,7 +29,7 @@ import { DirectChatSheet, DirectChatToast, DirectChatToastData, ChatComfortAnnou
 import { askBotAccess, setBotAccessKnown, botAccessOk, onBotAccessChange } from './services/botAccess';
 import { PeopleFilters, loadFilters, saveFilters, filterQuery } from './components/people/PeopleFilters';
 import { WantNowButton } from './components/common/WantNowButton';
-import { NoticeBar, Notice, NoticeHelpList } from './components/common/NoticeBar';
+import { Notice, NoticeHelpList } from './components/common/NoticeBar';
 import { ActivityButton, ActivitySheet } from './components/common/ActivityCenter';
 import {
   AppSideDrawer,
@@ -2060,6 +2060,7 @@ export const App: React.FC = () => {
                 onChangeMapMode={setMapMode}
                 onOpenEvents={() => handleNavigate('events')}
                 onOpenPeople={() => handleNavigate('feed')}
+                onOpenGames={() => handleNavigate('games')}
                 onToggleSavePlace={toggleSavePlace}
                 activityUnread={unseenActivity}
                 onOpenActivity={openActivity}
@@ -2238,6 +2239,7 @@ export const App: React.FC = () => {
           {!(currentScreen === 'events' && isNewspaperMode && !pendingCreate && !pendingEdit && !pendingWish) && (
             <>
               {/* Над меню одно место: новая серия важнее подсказок; посмотрел или ✕ — подсказки возвращаются */}
+              {/* Над меню оставляем только полоску сериала (ежедневные подсказки NoticeBar убраны — теперь на Карте живёт Искра) */}
               {serialOn && isMainTab && serialResume && !serialResume.afterDonate ? (
                 <SerialResumeStrip
                   ep={serialResume.ep}
@@ -2249,9 +2251,7 @@ export const App: React.FC = () => {
                 />
               ) : stripOn ? (
                 <SerialStrip serial={serial} onOpen={(ep) => setSerialPlaying({ ep, source: 'strip' })} />
-              ) : (
-                isMainTab && isMeLoaded && currentScreen !== 'games' && <NoticeBar notices={bottomNotices} />
-              )}
+              ) : null}
 
               {isMainTab && (
                 <TabBar

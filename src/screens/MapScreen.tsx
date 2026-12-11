@@ -22,6 +22,8 @@ import { pollLeaderText } from '../components/common/PollSheet';
 import { POLL_TEXTS } from '../texts/poll';
 import { LiveStatusEditor, LiveStatusText, useLiveStatus, useLiveStatusExpiry } from '../components/common/LiveStatus';
 import { MapEventsList } from '../components/map/MapEventsList';
+import { IskraCompanion } from '../components/map/IskraCompanion';
+import type { IskraAction } from '../services/api';
 import { MAP_EVENTS_TEXTS } from '../texts/meetups';
 
 export interface MapScreenProps {
@@ -65,6 +67,7 @@ export interface MapScreenProps {
   onChangeMapMode: (mode: MapMode) => void;
   onOpenEvents: () => void;
   onOpenPeople: () => void;
+  onOpenGames?: () => void;
   onCreateEventAtPlace: (place: PlaceItem) => void;
   onCreateEventAtPartner: (partner: Partner) => void;
   onToggleSavePlace: (place: PlaceItem) => Promise<PlaceItem>;
@@ -127,6 +130,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
   poll,
   onOpenPoll,
   onOpenEvents,
+  onOpenGames,
   onToggleSavePlace,
 }) => {
   // Сходки на карте: только предстоящие (как в ленте «Сходки» — начавшиеся больше получаса назад не показываем) и фильтр по времени
@@ -591,6 +595,29 @@ export const MapScreen: React.FC<MapScreenProps> = ({
           </button>
         </div>
       )}
+
+      {/* Живая Искра (НЕ)Сводник: вылезает из-за кнопки Доната */}
+      <IskraCompanion
+        hidden={isPicking || isEventsList || Boolean(selectedUser) || Boolean(selectedEvent) || Boolean(selectedPlace) || isDonateOpen || isStatusEditorOpen || isMySheetOpen || isFiltersOpen}
+        quietStart={Boolean(isPlaces && (places.length === 0 || isMoodPickerOpen)) || Boolean((mapMode === 'people' || mapMode === 'all') && fewPeople && !isFewHintClosed)}
+        onAction={(action: IskraAction, targetId?: string) => {
+          if (action === 'open_people') {
+            onOpenPeople();
+          } else if (action === 'open_events') {
+            const match = targetId ? upcomingEvents.find((e) => String(e.id || (e as any)._id) === targetId) : undefined;
+            if (match) setSelectedEvent(match);
+            else onOpenEvents();
+          } else if (action === 'open_filters') {
+            setIsFiltersOpen(true);
+          } else if (action === 'open_questionnaire' || action === 'open_profile') {
+            onOpenProfile();
+          } else if (action === 'open_waves' || action === 'open_chat') {
+            onOpenActivity();
+          } else if (action === 'open_games') {
+            (onOpenGames || onOpenPeople)();
+          }
+        }}
+      />
 
       {isDonateOpen && (
         <DonateSheet

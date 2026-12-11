@@ -507,3 +507,62 @@ textarea.field {
 @media (prefers-reduced-motion: reduce) {
   .coin-toss, .coin-spin, .coin-shadow, .coin-result { animation: none; }
 }
+
+/* Живая Искра (НЕ)Сводник на Карте: контур-стикер для обеих тем + мультяшная физика */
+.iskra-sprite-img {
+  filter:
+    drop-shadow(0 0 1.8px rgba(255, 253, 249, 0.99))
+    drop-shadow(0 0 4.5px rgba(255, 253, 249, 0.94))
+    drop-shadow(0 6px 12px rgba(43, 38, 35, 0.30));
+}
+html.dark .iskra-sprite-img {
+  filter:
+    drop-shadow(0 0 2px rgba(20, 17, 15, 0.98))
+    drop-shadow(0 0 7px rgba(242, 118, 168, 0.50))
+    drop-shadow(0 6px 14px rgba(0, 0, 0, 0.72));
+}
+.iskra-bubble::before {
+  content: '';
+  position: absolute;
+  left: -6.5px;
+  bottom: 16px;
+  width: 11px;
+  height: 11px;
+  background: rgba(255, 253, 249, 0.97);
+  border-left: 1px solid rgb(var(--c-border));
+  border-bottom: 1px solid rgb(var(--c-border));
+  transform: rotate(45deg);
+}
+html.dark .iskra-bubble::before {
+  background: rgba(46, 42, 38, 0.97);
+  border-left-color: rgba(240, 160, 140, 0.38);
+  border-bottom-color: rgba(240, 160, 140, 0.38);
+}
+@keyframes iskra-breathe {
+  0%, 100% { transform: translateY(0) scaleX(1) scaleY(1); }
+  50% { transform: translateY(-2.5px) scaleX(0.985) scaleY(1.018); }
+}
+@keyframes iskra-talk {
+  0%   { transform: translateY(0) rotate(0deg) scaleX(1) scaleY(1); }
+  25%  { transform: translateY(-4px) rotate(-2.5deg) scaleX(0.96) scaleY(1.045); }
+  50%  { transform: translateY(0.5px) rotate(0.5deg) scaleX(1.035) scaleY(0.97); }
+  75%  { transform: translateY(-3px) rotate(2.2deg) scaleX(0.975) scaleY(1.03); }
+  100% { transform: translateY(0) rotate(0deg) scaleX(1) scaleY(1); }
+}
+@keyframes iskra-hop {
+  0%   { transform: translateY(0) scaleX(1.08) scaleY(0.90); }
+  45%  { transform: translateY(-9px) scaleX(0.93) scaleY(1.08); }
+  80%  { transform: translateY(1px) scaleX(1.04) scaleY(0.96); }
+  100% { transform: translateY(0) scaleX(1) scaleY(1); }
+}
+@keyframes iskra-spark-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.12); }
+}
+.iskra-anim-idle { animation: iskra-breathe 2.8s ease-in-out infinite; }
+.iskra-anim-talk { animation: iskra-talk 0.44s ease-in-out infinite; }
+.iskra-anim-pop { animation: iskra-hop 0.38s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.iskra-spark-pulse { animation: iskra-spark-pulse 2.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .iskra-anim-idle, .iskra-anim-talk, .iskra-anim-pop, .iskra-spark-pulse { animation: none; }
+}

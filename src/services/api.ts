@@ -1071,6 +1071,32 @@ class ApiService {
   async drawSendCard(id: string): Promise<{ ok: boolean }> {
     return this.request<{ ok: boolean }>(`/draw/${id}/send-card`, { method: 'POST' });
   }
+
+  // Персональный совет Искры (НЕ)Сводника на Карте (Claude Sonnet + кэш на сервере)
+  async getIskraTip(refresh = false): Promise<IskraTipResponse> {
+    return this.request<IskraTipResponse>(`/iskra/tip${refresh ? '?refresh=1' : ''}`, {}, true);
+  }
+}
+
+export type IskraPose = 'wave' | 'explain' | 'wink' | 'idle';
+export type IskraAction =
+  | 'open_chat'
+  | 'open_waves'
+  | 'open_questionnaire'
+  | 'open_filters'
+  | 'open_events'
+  | 'open_people'
+  | 'open_games'
+  | 'open_profile';
+
+export interface IskraTipResponse {
+  pose: IskraPose;
+  text: string;
+  ctaLabel: string;
+  action: IskraAction;
+  targetId?: string;
+  source: 'sonnet' | 'fallback';
+  canRefresh: boolean;
 }
 
 export const api = new ApiService();

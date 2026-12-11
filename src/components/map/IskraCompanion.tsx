@@ -1,0 +1,675 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { RefreshCw, X } from 'lucide-react';
+import { api, type IskraAction, type IskraPose, type IskraTipResponse } from '../../services/api';
+import { track } from '../../analytics/runtime';
+import { telegramService } from '../../services/telegram';
+
+const INTRO_SEEN_KEY = 'yesminsk_iskra_intro_v1';
+const SESSION_AUTO_KEY = 'yesminsk_iskra_auto_shown';
+
+const POSE_SRC: Record<IskraPose, string> = {
+  wave: '/iskra/wave.png',
+  explain: '/iskra/explain.png',
+  wink: '/iskra/wink.png',
+  idle: '/iskra/idle.png'
+};
+
+interface IntroStep {
+  talkFrames: IskraPose[];
+  restPose: IskraPose;
+  text: string;
+  cta?: string;
+}
+
+const INTRO_STEPS: IntroStep[] = [
+  {
+    talkFrames: ['wave', 'explain', 'wave', 'idle'],
+    restPose: 'wave',
+    text: 'Привеет! Я Искра, твой (НЕ)Сводник. Вылезла познакомиться, пока ты смотришь карту',
+    cta: 'Привет, Искра!'
+  },
+  {
+    talkFrames: ['explain', 'idle', 'explain', 'wave'],
+    restPose: 'explain',
+    text: 'Здесь нет гонки и неловких правил. Всё в твоём темпе - хоть для дружбы, хоть для чего-то большего',
+    cta: 'А чем поможешь?'
+  },
+  {
+    talkFrames: ['wink', 'explain', 'wink', 'idle'],
+    restPose: 'wink',
+    text: 'Когда страшно сделать первый шаг или не с кем выбраться - дам лёгкий пинок и подскажу, с чего начать. Вжух - и готово!',
+    cta: 'Звучит классно'
+  },
+  {
+    talkFrames: ['wave', 'explain', 'wink', 'idle'],
+    restPose: 'idle',
+    text: 'Можем заглянуть к своим людям в ленту или выбрать живую сходку на ближайшие дни. С чего начнём?'
+  }
+];
+
+const LOCAL_FALLBACK_TIPS: IskraTipResponse[] = [
+  {
+    pose: 'wink',
+    text: 'Подкрути фильтры на карте по интересам и возрасту: вжух - и готово, сразу увидишь своих людей рядом!',
+    ctaLabel: 'Открыть фильтры',
+    action: 'open_filters',
+    source: 'fallback',
+    canRefresh: false
+  },
+  {
+    pose: 'explain',
+    text: 'На ближайшие дни собираются живые сходки - отличный способ познакомиться вживую без неловкости!',
+    ctaLabel: 'Смотреть сходки',
+    action: 'open_events',
+    source: 'fallback',
+    canRefresh: false
+  }
+];
+
+const TALK_FRAMES_BY_POSE: Record<IskraPose, IskraPose[]> = {
+  wave: ['wave', 'explain', 'wave', 'idle'],
+  explain: ['explain', 'idle', 'explain', 'wave'],
+  wink: ['wink', 'explain', 'wink', 'idle'],
+  idle: ['idle', 'explain', 'wave', 'idle']
+};
+
+export interface IskraCompanionProps {
+  /** Скрываем целиком, когда открыта шторка, список сходок или выбор точки на карте */
+  hidden?: boolean;
+  /** Если сверху карты висит плашка ошибки/подсказки — не распахиваем бабл сами, а тихо ждём за кнопкой Доната */
+  quietStart?: boolean;
+  /** Превью-режим: не ходит в API, сразу показывает знакомство */
+  previewMode?: boolean;
+  onAction: (action: IskraAction, targetId?: string) => void;
+}
+
+type ActorStage = 'hidden' | 'peek' | 'out' | 'tucked';
+type AnimMode = 'idle' | 'talk' | 'pop';
+
+function readIntroSeen(): boolean {
+  try {
+    return localStorage.getItem(INTRO_SEEN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markIntroSeen() {
+  try {
+    localStorage.setItem(INTRO_SEEN_KEY, '1');
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function readSessionShown(): boolean {
+  try {
+    return sessionStorage.getItem(SESSION_AUTO_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markSessionShown() {
+  try {
+    sessionStorage.setItem(SESSION_AUTO_KEY, '1');
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export const IskraCompanion: React.FC<IskraCompanionProps> = ({
+  hidden = false,
+  quietStart = false,
+  previewMode = false,
+  onAction
+}) => {
+  const [stage, setStage] = useState<ActorStage>('hidden');
+  const [bubbleOpen, setBubbleOpen] = useState(false);
+  const [pose, setPose] = useState<IskraPose>('idle');
+  const [animMode, setAnimMode] = useState<AnimMode>('idle');
+
+  const [isIntro, setIsIntro] = useState(() => (previewMode ? true : !readIntroSeen()));
+  const [introStep, setIntroStep] = useState(0);
+
+  const [tip, setTip] = useState<IskraTipResponse | null>(null);
+  const [loadingTip, setLoadingTip] = useState(false);
+
+  const [shownText, setShownText] = useState('');
+  const [isTyping, setIsTyping] = useState(false);
+  const fullTextRef = useRef({ text: '', restPose: 'idle' as IskraPose });
+
+  const timersRef = useRef<number[]>([]);
+  const typeIntervalRef = useRef<number | null>(null);
+  const lipIntervalRef = useRef<number | null>(null);
+  const reducedMotion = useRef(
+    typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  );
+
+  useEffect(() => {
+    Object.values(POSE_SRC).forEach((src) => {
+      const img = new Image();
+      img.src = src;
+    });
+  }, []);
+
+  const clearAnimTimers = useCallback(() => {
+    timersRef.current.forEach((id) => window.clearTimeout(id));
+    timersRef.current = [];
+    if (typeIntervalRef.current !== null) {
+      window.clearInterval(typeIntervalRef.current);
+      typeIntervalRef.current = null;
+    }
+    if (lipIntervalRef.current !== null) {
+      window.clearInterval(lipIntervalRef.current);
+      lipIntervalRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => clearAnimTimers(), [clearAnimTimers]);
+
+  // Мгновенная допечатка текста по тапу на бабл (чтобы быстрые читатели не ждали)
+  const finishTypingNow = useCallback(() => {
+    if (!isTyping) return;
+    clearAnimTimers();
+    setShownText(fullTextRef.current.text);
+    setPose(fullTextRef.current.restPose);
+    setAnimMode('idle');
+    setIsTyping(false);
+  }, [clearAnimTimers, isTyping]);
+
+  const speak = useCallback(
+    (fullText: string, frames: IskraPose[], restPose: IskraPose) => {
+      clearAnimTimers();
+      fullTextRef.current = { text: fullText, restPose };
+      if (reducedMotion.current) {
+        setPose(restPose);
+        setAnimMode('idle');
+        setShownText(fullText);
+        setIsTyping(false);
+        return;
+      }
+
+      setPose(frames[0]);
+      setAnimMode('pop');
+      setShownText('');
+      setIsTyping(true);
+
+      let frameCursor = 0;
+      const startLip = window.setTimeout(() => {
+        setAnimMode('talk');
+        lipIntervalRef.current = window.setInterval(() => {
+          frameCursor = (frameCursor + 1) % frames.length;
+          setPose(frames[frameCursor]);
+        }, 250);
+      }, 160);
+      timersRef.current.push(startLip);
+
+      let charIdx = 0;
+      typeIntervalRef.current = window.setInterval(() => {
+        charIdx += 1;
+        if (charIdx >= fullText.length) {
+          if (typeIntervalRef.current !== null) {
+            window.clearInterval(typeIntervalRef.current);
+            typeIntervalRef.current = null;
+          }
+          if (lipIntervalRef.current !== null) {
+            window.clearInterval(lipIntervalRef.current);
+            lipIntervalRef.current = null;
+          }
+          setShownText(fullText);
+          setIsTyping(false);
+          setPose(restPose);
+          setAnimMode('idle');
+        } else {
+          setShownText(fullText.slice(0, charIdx));
+        }
+      }, 24);
+    },
+    [clearAnimTimers]
+  );
+
+  const climbOutAndSpeak = useCallback(
+    (text: string, frames: IskraPose[], restPose: IskraPose) => {
+      clearAnimTimers();
+      setBubbleOpen(false);
+      setPose('idle');
+      setAnimMode('idle');
+
+      if (reducedMotion.current) {
+        setStage('out');
+        setBubbleOpen(true);
+        speak(text, frames, restPose);
+        return;
+      }
+
+      setStage('peek');
+      timersRef.current.push(
+        window.setTimeout(() => {
+          setPose('wave');
+          setStage('out');
+          setAnimMode('pop');
+        }, 480)
+      );
+      timersRef.current.push(
+        window.setTimeout(() => {
+          setBubbleOpen(true);
+          speak(text, frames, restPose);
+        }, 780)
+      );
+    },
+    [clearAnimTimers, speak]
+  );
+
+  const loadLiveTip = useCallback(
+    async (refresh = false, openAfter = true) => {
+      if (previewMode) {
+        const demo = LOCAL_FALLBACK_TIPS[refresh ? 1 : 0];
+        setTip(demo);
+        if (openAfter) {
+          climbOutAndSpeak(demo.text, TALK_FRAMES_BY_POSE[demo.pose], demo.pose);
+        }
+        return;
+      }
+
+      setLoadingTip(true);
+      try {
+        const res = await api.getIskraTip(refresh);
+        setTip(res);
+        if (openAfter) {
+          if (stage === 'out' && bubbleOpen) {
+            speak(res.text, TALK_FRAMES_BY_POSE[res.pose], res.pose);
+          } else {
+            climbOutAndSpeak(res.text, TALK_FRAMES_BY_POSE[res.pose], res.pose);
+          }
+        }
+      } catch {
+        const fallback = LOCAL_FALLBACK_TIPS[0];
+        setTip(fallback);
+        if (openAfter) {
+          if (stage === 'out' && bubbleOpen) {
+            speak(fallback.text, TALK_FRAMES_BY_POSE[fallback.pose], fallback.pose);
+          } else {
+            climbOutAndSpeak(fallback.text, TALK_FRAMES_BY_POSE[fallback.pose], fallback.pose);
+          }
+        }
+      } finally {
+        setLoadingTip(false);
+      }
+    },
+    [bubbleOpen, climbOutAndSpeak, previewMode, speak, stage]
+  );
+
+  // Начальный запуск при открытии Карты
+  useEffect(() => {
+    if (hidden) return;
+    // Если сверху висит ошибка сети или другая важная карточка — не создаём шум из двух плашек, тихо ждём за Донатом
+    if (quietStart) {
+      setStage('tucked');
+      setPose('idle');
+      return;
+    }
+
+    if (isIntro) {
+      const t = window.setTimeout(() => {
+        const st = INTRO_STEPS[0];
+        climbOutAndSpeak(st.text, st.talkFrames, st.restPose);
+      }, 450);
+      return () => window.clearTimeout(t);
+    }
+
+    if (readSessionShown()) {
+      setStage('tucked');
+      setPose('idle');
+      return;
+    }
+
+    const t = window.setTimeout(() => {
+      markSessionShown();
+      loadLiveTip(false, true);
+    }, 850);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hidden, quietStart]);
+
+  // Отправляем показ бабла в PostHog при каждом реально открытом шаге знакомства или совете
+  const lastTrackedShowRef = useRef('');
+  useEffect(() => {
+    if (previewMode || !bubbleOpen || loadingTip) return;
+    const key = isIntro ? `intro:${introStep}` : tip ? `tip:${tip.action}:${tip.source}:${tip.text}` : '';
+    if (!key || lastTrackedShowRef.current === key) return;
+    lastTrackedShowRef.current = key;
+    if (isIntro) {
+      track('gulyai_iskra_shown', { screen: 'map', iskra_mode: 'intro', iskra_source: 'intro', iskra_step: introStep });
+    } else if (tip) {
+      track('gulyai_iskra_shown', {
+        screen: 'map',
+        iskra_mode: 'tip',
+        iskra_action: tip.action,
+        iskra_source: tip.source
+      });
+    }
+  }, [bubbleOpen, introStep, isIntro, loadingTip, previewMode, tip]);
+
+  const tuckAway = useCallback(() => {
+    telegramService.haptic('light');
+    if (!previewMode && bubbleOpen) {
+      if (isIntro) {
+        track('gulyai_iskra_dismissed', { screen: 'map', iskra_mode: 'intro', iskra_source: 'intro', iskra_step: introStep });
+      } else if (tip) {
+        track('gulyai_iskra_dismissed', {
+          screen: 'map',
+          iskra_mode: 'tip',
+          iskra_action: tip.action,
+          iskra_source: tip.source
+        });
+      }
+    }
+    clearAnimTimers();
+    setBubbleOpen(false);
+    setIsTyping(false);
+    if (isIntro) {
+      markIntroSeen();
+      markSessionShown();
+      setIsIntro(false);
+    }
+    setPose('wave');
+    setAnimMode('pop');
+    timersRef.current.push(
+      window.setTimeout(() => {
+        setPose('idle');
+        setAnimMode('idle');
+        setStage('tucked');
+      }, 220)
+    );
+  }, [clearAnimTimers, isIntro]);
+
+  const handleNextIntro = () => {
+    telegramService.haptic('selection');
+    if (!previewMode) {
+      track('gulyai_iskra_step_next', { screen: 'map', iskra_mode: 'intro', iskra_source: 'intro', iskra_step: introStep });
+    }
+    const next = introStep + 1;
+    if (next < INTRO_STEPS.length) {
+      setIntroStep(next);
+      const st = INTRO_STEPS[next];
+      speak(st.text, st.talkFrames, st.restPose);
+    }
+  };
+
+  const handleIntroAction = (action: IskraAction) => {
+    telegramService.haptic('selection');
+    if (!previewMode) {
+      track('gulyai_iskra_action_clicked', {
+        screen: 'map',
+        iskra_mode: 'intro',
+        iskra_source: 'intro',
+        iskra_step: introStep,
+        iskra_action: action
+      });
+    }
+    markIntroSeen();
+    markSessionShown();
+    setIsIntro(false);
+    setBubbleOpen(false);
+    setStage('tucked');
+    onAction(action);
+  };
+
+  const handleTipAction = () => {
+    if (!tip) return;
+    telegramService.haptic('selection');
+    if (!previewMode) {
+      const validMeetupId =
+        tip.action === 'open_events' && tip.targetId && /^[a-f0-9]{24}$/i.test(tip.targetId)
+          ? tip.targetId.toLowerCase()
+          : undefined;
+      track('gulyai_iskra_action_clicked', {
+        screen: 'map',
+        iskra_mode: 'tip',
+        iskra_action: tip.action,
+        iskra_source: tip.source,
+        ...(validMeetupId ? { meetup_id: validMeetupId } : {})
+      });
+    }
+    setBubbleOpen(false);
+    setStage('tucked');
+    onAction(tip.action, tip.targetId);
+  };
+
+  const handleSummon = () => {
+    telegramService.haptic('light');
+    if (stage === 'tucked' || stage === 'hidden') {
+      if (!previewMode) {
+        track('gulyai_iskra_summoned', {
+          screen: 'map',
+          iskra_mode: isIntro ? 'intro' : 'tip',
+          ...(tip && !isIntro ? { iskra_action: tip.action, iskra_source: tip.source } : {})
+        });
+      }
+      lastTrackedShowRef.current = '';
+      if (isIntro) {
+        const st = INTRO_STEPS[introStep] || INTRO_STEPS[0];
+        climbOutAndSpeak(st.text, st.talkFrames, st.restPose);
+      } else if (tip) {
+        climbOutAndSpeak(tip.text, TALK_FRAMES_BY_POSE[tip.pose], tip.pose);
+      } else {
+        loadLiveTip(false, true);
+      }
+      return;
+    }
+    if (isTyping) {
+      finishTypingNow();
+      return;
+    }
+    if (isIntro && introStep < INTRO_STEPS.length - 1) {
+      handleNextIntro();
+    }
+  };
+
+  if (hidden) return null;
+
+  const actorTransformClass =
+    stage === 'hidden'
+      ? 'translate-y-[112px] scale-90'
+      : stage === 'peek'
+      ? 'translate-y-[56px] -rotate-6 scale-95'
+      : stage === 'tucked'
+      ? 'translate-y-[66px] -rotate-3 scale-90'
+      : '-translate-y-[6px] rotate-0 scale-100';
+
+  const animClass =
+    animMode === 'talk'
+      ? 'iskra-anim-talk'
+      : animMode === 'pop'
+      ? 'iskra-anim-pop'
+      : 'iskra-anim-idle';
+
+  return (
+    <>
+      {/* Сцена Искры: опущена следом за кнопкой «❤ Донат» (bottom-7), z-[19] строго за Донатом (z-20) */}
+      <div
+        className="pointer-events-none absolute bottom-[52px] left-4 z-[19] flex h-[112px] w-[92px] items-end justify-center overflow-hidden"
+        aria-hidden={stage === 'hidden'}
+      >
+        <button
+          type="button"
+          onClick={handleSummon}
+          aria-label="Искра (НЕ)Сводник"
+          className={`pointer-events-auto relative flex h-[98px] w-[80px] origin-bottom items-end justify-center bg-transparent p-0 cursor-pointer transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-reduce:transition-none ${actorTransformClass}`}
+        >
+          <span className={`flex h-full w-full origin-bottom items-end justify-center ${animClass}`}>
+            <img
+              src={POSE_SRC[pose]}
+              alt="Искра (НЕ)Сводник"
+              draggable={false}
+              className="iskra-sprite-img block h-[88px] w-auto select-none object-contain"
+            />
+          </span>
+        </button>
+      </div>
+
+      {/* Маленькая искорка-приглашение на верхнем крае «❤ Донат», когда Искра свёрнута */}
+      {stage === 'tucked' && (
+        <button
+          type="button"
+          onClick={handleSummon}
+          aria-label="Позвать Искру (НЕ)Сводника"
+          className="iskra-spark-pulse absolute bottom-[60px] left-[70px] z-[25] grid h-6 w-6 place-items-center rounded-full border-2 border-zine-cardElevated bg-[#D63B78] text-white shadow-md shadow-[#D63B78]/45 cursor-pointer active:scale-90 transition-transform dark:bg-[#E84B8A]"
+        >
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 1.5L14.7 9.3L22.5 12L14.7 14.7L12 22.5L9.3 14.7L1.5 12L9.3 9.3L12 1.5Z" />
+          </svg>
+        </button>
+      )}
+
+      {/* Компактный воздушный бабл в родном стиле «Тёплого зина» */}
+      <div
+        role="dialog"
+        aria-label="Подсказка от Искры (НЕ)Сводника"
+        onClick={isTyping ? finishTypingNow : undefined}
+        className={`iskra-bubble absolute bottom-[76px] left-[94px] right-2.5 z-[25] max-w-[286px] rounded-[18px] rounded-bl-[6px] border border-zine-border bg-zine-cardElevated/[0.97] px-3 py-2.5 shadow-zine-float backdrop-blur-md transition-all duration-300 dark:border-zine-blush/35 dark:bg-[#2E2A26]/[0.97] dark:shadow-[0_12px_28px_rgba(0,0,0,0.62)] ${
+          bubbleOpen
+            ? 'pointer-events-auto translate-y-0 scale-100 opacity-100'
+            : 'pointer-events-none translate-y-2.5 scale-95 opacity-0'
+        }`}
+      >
+        <div className="mb-1.5 flex items-center justify-between gap-1.5">
+          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#D63B78] py-0.5 pl-2 pr-2.5 text-[11px] font-extrabold leading-none h-[22px] text-white shadow-sm dark:bg-[#E84B8A]">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="#FFFFFF" className="shrink-0" aria-hidden="true">
+              <path d="M12 1.5L14.7 9.3L22.5 12L14.7 14.7L12 22.5L9.3 14.7L1.5 12L9.3 9.3L12 1.5Z" />
+            </svg>
+            <span className="whitespace-nowrap">Искра (НЕ)Сводник</span>
+          </span>
+
+          <div className="flex shrink-0 items-center gap-1">
+            {isIntro && (
+              <div className="mr-0.5 flex items-center gap-1" aria-hidden="true">
+                {INTRO_STEPS.map((_, idx) => (
+                  <span
+                    key={idx}
+                    className={`h-1.5 rounded-full transition-all ${
+                      idx === introStep
+                        ? 'w-2.5 bg-[#D63B78] dark:bg-[#E84B8A]'
+                        : 'w-1 bg-zine-ink/20'
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                tuckAway();
+              }}
+              aria-label="Свернуть подсказку"
+              className="-mr-1 -mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-zine-ink/[0.07] text-zine-inkMuted cursor-pointer active:scale-90 transition-transform"
+            >
+              <X size={14} strokeWidth={2.4} />
+            </button>
+          </div>
+        </div>
+
+        <p className="text-[13.5px] font-medium leading-[1.36] text-zine-ink">
+          {loadingTip ? 'Смотрю, кто интересный есть рядом...' : shownText}
+          {isTyping && !loadingTip && (
+            <span className="ml-0.5 inline-block h-3.5 w-0.5 animate-pulse bg-[#D63B78] align-[-2px] dark:bg-[#E84B8A]" />
+          )}
+        </p>
+
+        {/* Компактный ряд действий в одну строку (без визуального перегруза) */}
+        {!loadingTip && (
+          <div className="mt-2.5 flex items-center gap-2">
+            {isIntro ? (
+              introStep < INTRO_STEPS.length - 1 ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleNextIntro();
+                    }}
+                    className="h-9 rounded-full bg-[#D63B78] px-3.5 text-[12.5px] font-bold text-white shadow-sm cursor-pointer active:scale-95 transition-transform dark:bg-[#E84B8A]"
+                  >
+                    {INTRO_STEPS[introStep].cta} ›
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      tuckAway();
+                    }}
+                    className="h-9 px-2 text-[12px] font-semibold text-zine-inkMuted cursor-pointer"
+                  >
+                    Позже
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleIntroAction('open_people');
+                    }}
+                    className="h-9 flex-1 rounded-full bg-[#D63B78] px-3 text-[12.5px] font-bold text-white shadow-sm cursor-pointer active:scale-95 transition-transform dark:bg-[#E84B8A]"
+                  >
+                    Люди ›
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleIntroAction('open_events');
+                    }}
+                    className="h-9 flex-1 rounded-full border border-zine-border bg-zine-card px-3 text-[12.5px] font-bold text-zine-ink cursor-pointer active:scale-95 transition-transform"
+                  >
+                    Сходки ›
+                  </button>
+                </>
+              )
+            ) : (
+              tip && (
+                <>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleTipAction();
+                    }}
+                    className="h-9 rounded-full bg-[#D63B78] px-3.5 text-[12.5px] font-bold text-white shadow-sm cursor-pointer active:scale-95 transition-transform dark:bg-[#E84B8A]"
+                  >
+                    {tip.ctaLabel} ›
+                  </button>
+                  {tip.canRefresh && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        telegramService.haptic('light');
+                        if (!previewMode && tip) {
+                          track('gulyai_iskra_refreshed', {
+                            screen: 'map',
+                            iskra_mode: 'tip',
+                            iskra_action: tip.action,
+                            iskra_source: tip.source
+                          });
+                        }
+                        loadLiveTip(true, true);
+                      }}
+                      className="inline-flex h-9 items-center gap-1 rounded-full bg-zine-card px-2.5 text-[12px] font-semibold text-zine-inkMuted cursor-pointer active:scale-95 transition-transform"
+                    >
+                      <RefreshCw size={12} />
+                      <span>Ещё</span>
+                    </button>
+                  )}
+                </>
+              )
+            )}
+          </div>
+        )}
+      </div>
+    </>
+  );
+};

@@ -22,7 +22,7 @@ export const TabBar: React.FC<{
   nudge?: TabId; // новая вкладка: значок изредка покачивается
   hidden?: TabId[]; // вкладки, которых пока нет (игры до открытия)
 }> = ({ current, onNavigate, badges = {}, highlight, nudge, hidden = [] }) => (
-  <nav className="shrink-0 bg-zine-cardElevated border-t border-zine-border flex items-stretch justify-around px-1 pt-1.5 pb-safe z-40">
+  <nav className="shrink-0 bg-zine-cardElevated border-t border-zine-border flex items-stretch justify-around px-1 pt-1 pb-safe z-40">
     {TABS.filter((t) => !hidden.includes(t.id)).map(({ id, label, Icon }) => {
       const isActive = current === id;
       const badge = badges[id] || 0;
@@ -36,28 +36,28 @@ export const TabBar: React.FC<{
             telegramService.haptic('selection');
             onNavigate(id);
           }}
-          className={`relative flex-1 min-h-[56px] flex flex-col items-center justify-center gap-1 rounded-zine-sm transition-colors cursor-pointer ${
+          className={`relative flex-1 min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-zine-sm transition-colors cursor-pointer ${
             isActive ? 'text-zine-terracotta' : 'text-zine-inkMuted active:bg-zine-card'
           }`}
           aria-current={isActive ? 'page' : undefined}
         >
           <span
-            className={`relative flex items-center justify-center w-full max-w-[56px] h-8 rounded-full transition-colors ${isActive ? 'bg-zine-terracotta/10' : ''}`}
+            className={`relative flex items-center justify-center w-full max-w-[52px] h-7 rounded-full transition-colors ${isActive ? 'bg-zine-terracotta/10' : ''}`}
           >
             {/* Новые сходки — контур прорисовывается вокруг значка и тает */}
             {isHighlighted && badge > 0 && (
-              <svg aria-hidden className="absolute -inset-0.5 w-[60px] h-9 text-zine-terracotta pointer-events-none" viewBox="0 0 60 36">
+              <svg aria-hidden className="absolute -inset-0.5 w-[56px] h-8 text-zine-terracotta pointer-events-none" viewBox="0 0 60 36">
                 <rect x="1" y="1" width="58" height="34" rx="17" fill="none" stroke="currentColor" strokeWidth="2" className="tab-draw" />
               </svg>
             )}
             {/* Иначе — значок изредка вздрагивает, как будильник */}
             <span className={isHighlighted && !badge ? 'tab-wiggle inline-flex' : 'inline-flex'}>
-              <Icon size={26} strokeWidth={isActive ? 2.3 : 1.9} />
+              <Icon size={22} strokeWidth={isActive ? 2.3 : 1.9} />
             </span>
           </span>
-          <span className={`text-cap ${isActive ? 'font-bold' : 'font-medium'}`}>{label}</span>
+          <span className={`text-[11px] leading-tight ${isActive ? 'font-bold' : 'font-medium'}`}>{label}</span>
           {badge > 0 && (
-            <span className="absolute top-0.5 left-1/2 ml-2 min-w-[22px] h-[22px] px-1.5 rounded-full bg-zine-terracotta text-white text-cap font-bold flex items-center justify-center border-2 border-zine-cardElevated">
+            <span className="absolute top-0 left-1/2 ml-2 min-w-[20px] h-[20px] px-1 rounded-full bg-zine-terracotta text-white text-[11px] font-bold flex items-center justify-center border-2 border-zine-cardElevated">
               {badge}
             </span>
           )}
