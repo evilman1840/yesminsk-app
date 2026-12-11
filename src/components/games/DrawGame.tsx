@@ -723,7 +723,13 @@ export const DrawGame: React.FC<{
 
         {/* Экран угадывания чужого рисунка */}
         {mode === 'turn' && turn?.kind === 'guess' && (
-          <div className="flex flex-col gap-4 pb-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleSubmit();
+            }}
+            className="flex flex-col gap-4 pb-4"
+          >
             {turn.prevAuthor && (
               <div className="text-sm text-zine-inkMuted">
                 Рисунок от <span className="font-bold text-zine-ink">{turn.prevAuthor.firstName}</span>
@@ -741,6 +747,7 @@ export const DrawGame: React.FC<{
               <label className="text-sm font-bold text-zine-ink">{DT.guessTitle}</label>
               <input
                 type="text"
+                enterKeyHint="send"
                 maxLength={60}
                 value={guessText}
                 onChange={(e) => {
@@ -755,13 +762,13 @@ export const DrawGame: React.FC<{
             {errMsg && <div className="text-sm font-semibold text-zine-danger text-center">{errMsg}</div>}
 
             <button
-              onClick={handleSubmit}
+              type="submit"
               disabled={busy}
               className="w-full min-h-[52px] rounded-2xl bg-zine-terracotta text-white font-bold text-base shadow-zine-sm active:scale-[0.98] transition-transform disabled:opacity-60 mt-auto"
             >
               {busy ? DT.sendingTurn : DT.sendTurn}
             </button>
-          </div>
+          </form>
         )}
 
         {/* Ход отправлен */}

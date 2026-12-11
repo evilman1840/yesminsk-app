@@ -141,6 +141,7 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
   const mounted = useRef(false);
   const bottom = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const suppressEnterNewline = useRef(false);
   const knownLast = useRef<string>();
   const scrollToNew = useRef(true);
 
@@ -309,6 +310,38 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
     void sendText(text, false);
   };
 
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (
+      event.key === 'Enter' &&
+      !event.shiftKey &&
+      !event.altKey &&
+      !event.repeat &&
+      !event.nativeEvent.isComposing &&
+      event.keyCode !== 229
+    ) {
+      event.preventDefault();
+      suppressEnterNewline.current = true;
+      window.setTimeout(() => {
+        suppressEnterNewline.current = false;
+      }, 50);
+      if (text.trim() && !sending) {
+        void sendText(text, false);
+      }
+    }
+  };
+
+  const handleTextChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const next = event.target.value;
+    const inputType = (event.nativeEvent as InputEvent | undefined)?.inputType;
+    if (suppressEnterNewline.current && (inputType === 'insertLineBreak' || next === '\n' || next === `${text}\n`)) {
+      suppressEnterNewline.current = false;
+      return;
+    }
+    suppressEnterNewline.current = false;
+    setText(next);
+    setOpeningHint('');
+  };
+
   const handleBlock = async () => {
     if (blocking) return;
     setBlocking(true);
@@ -394,15 +427,14 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
                   <textarea
                     ref={textareaRef}
                     value={text}
-                    onChange={(event) => {
-                      setText(event.target.value);
-                      setOpeningHint('');
-                    }}
+                    onChange={handleTextChange}
+                    onKeyDown={handleKeyDown}
+                    enterKeyHint="send"
                     placeholder="Напиши сообщение…"
                     aria-label="Сообщение"
                     maxLength={1000}
                     rows={1}
-                    disabled={sending}
+                    readOnly={sending}
                     className="field min-h-[46px] max-h-28 w-full rounded-2xl py-2.5 text-base leading-snug"
                   />
                   {text.length > 850 && (
