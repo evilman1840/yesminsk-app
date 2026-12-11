@@ -567,7 +567,7 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
               {data.comfort.mutualCasual && (
                 <div className="space-y-0.5">
                   <p className="text-sm2 font-semibold text-zine-ink leading-snug">
-                    🔥 У вас совпал формат: близость без обязательств
+                    🔥 У вас совпал формат: без обязательств
                   </p>
                   {data.comfort.peerCasualPace && (
                     <p className="text-cap text-zine-inkMuted leading-snug">

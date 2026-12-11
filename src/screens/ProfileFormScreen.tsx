@@ -594,9 +594,9 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
                     className="w-full flex items-start justify-between gap-3 text-left cursor-pointer"
                   >
                     <div>
-                      <span className="block text-body font-bold text-zine-ink">🔥 Близость без обязательств</span>
+                      <span className="block text-body font-bold text-zine-ink">🔥 Без обязательств</span>
                       <span className="block text-sm2 text-zine-inkMuted leading-snug">
-                        Только 18+, без коммерции и без давления. В ленте и на карте не показывается - раскроется только в чате после взаимного 👋, если совпало у обоих.
+                        Лёгкий формат 18+ без давления и коммерции. Темп выбираешь ты: сначала пообщаться, кофе в людном месте или без долгих переписок. В ленте и на карте скрыто - откроется только в чате после взаимного 👋, если совпало у обоих.
                       </span>
                     </div>
                     <span className={`mt-0.5 w-14 h-8 rounded-full p-1 transition-colors shrink-0 ${openToCasual ? 'bg-zine-terracotta' : 'bg-zine-border'}`}>
