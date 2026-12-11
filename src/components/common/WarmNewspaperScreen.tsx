@@ -47,7 +47,8 @@ const QUICK_WISH_CHIPS: Array<{ kind: string; emoji: string; label: string }> = 
   { kind: 'cinema', emoji: '🎬', label: 'Кино' },
   { kind: 'boardgames', emoji: '🎲', label: 'Настолки' },
   { kind: 'expo', emoji: '🖼', label: 'Выставка' },
-  { kind: 'sport', emoji: '🏓', label: 'Спорт' }
+  { kind: 'sport', emoji: '🏓', label: 'Спорт' },
+  { kind: 'skiing', emoji: '⛷', label: 'Горнолыжка' }
 ];
 
 const QUICK_TOPICS: Array<{ value: string; short: string; emoji: string }> = [

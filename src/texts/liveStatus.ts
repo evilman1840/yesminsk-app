@@ -14,6 +14,8 @@ export const wantChips: StatusChip[] = [
   { emoji: '💬', label: 'Поболтать', value: 'просто поболтать' },
   { emoji: '🐾', label: 'С собакой', value: 'погулять с собакой' },
   { emoji: '🏓', label: 'Спорт / пинг-понг', value: 'в пинг-понг или на спорт' },
+  { emoji: '⛷', label: 'Горнолыжка', value: 'на горнолыжку' },
+  { emoji: '⛸', label: 'Каток', value: 'на каток' },
   { emoji: '📚', label: 'Книги и чай', value: 'обсудить книги за чаем' },
 ];
 
