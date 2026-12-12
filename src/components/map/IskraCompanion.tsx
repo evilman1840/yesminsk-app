@@ -491,7 +491,7 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
       speak(sample.text, TALK_FRAMES_BY_POSE[sample.pose], sample.pose);
       return;
     }
-    loadLiveTip(false, false, false);
+    loadLiveTip(false, true, false);
   };
 
   const handleConfirmRename = () => {
@@ -499,7 +499,7 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
     writeStoredKey(RENAME_SEEN_KEY, '1');
     markSessionShown();
     setIsRenameNotice(false);
-    loadLiveTip(false, false, false);
+    loadLiveTip(false, true, false);
   };
 
   const handleTipAction = () => {
