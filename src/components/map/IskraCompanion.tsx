@@ -5,9 +5,13 @@ import { track } from '../../analytics/runtime';
 import { telegramService } from '../../services/telegram';
 
 const INTRO_SEEN_KEY = 'yesminsk_iskra_intro_v1';
+const RENAME_SEEN_KEY = 'yesminsk_anya_rename_v1';
 const SESSION_AUTO_KEY = 'yesminsk_iskra_auto_shown';
 const SEEN_TIP_KEY = 'yesminsk_iskra_seen_tip_v1';
 const ACTED_TIP_KEY = 'yesminsk_iskra_acted_tip_v1';
+
+const RENAME_MESSAGE =
+  'Слушай, я передумала и буду называться своим настоящим именем - Аня. А то что за Искра?)) Лови крепкие обнимашки 🤗';
 
 const tipKeyOf = (t: Pick<IskraTipResponse, 'action' | 'text'>) => `${t.action}:${t.text}`;
 
@@ -45,8 +49,8 @@ const INTRO_STEPS: IntroStep[] = [
   {
     talkFrames: ['wave', 'explain', 'wave', 'idle'],
     restPose: 'wave',
-    text: 'Привет! Я Искра, твой (НЕ)Сводник. Вылезла познакомиться, пока ты смотришь карту',
-    cta: 'Привет, Искра!'
+    text: 'Привет! Я Аня, твой (НЕ)Сводник. Вылезла познакомиться и обнять, пока ты смотришь карту 🤗',
+    cta: 'Привет, Аня!'
   },
   {
     talkFrames: ['explain', 'idle', 'explain', 'wave'],
@@ -82,7 +86,7 @@ const TIRED_JOKES: { text: string; frames: IskraPose[]; rest: IskraPose }[] = [
     rest: 'wink'
   },
   {
-    text: 'Ой, закликаешь меня сейчас! 🤭 Мои 3 совета на сегодня всё, отдыхаю до завтра',
+    text: 'Ой, закликаешь меня сейчас! 🤭 Мои 3 совета на сегодня всё - шлю обнимашки 🤗 и отдыхаю до завтра',
     frames: ['wave', 'wink', 'wave', 'idle'],
     rest: 'wink'
   },
@@ -92,7 +96,7 @@ const TIRED_JOKES: { text: string; frames: IskraPose[]; rest: IskraPose }[] = [
     rest: 'idle'
   },
   {
-    text: 'Серьёзно, всё ещё жмёшь? 😄 Ладно, бесплатный совет: не откладывай прогулку на потом. А завтра снова зажжём!',
+    text: 'Серьёзно, всё ещё жмёшь? 😄 Ладно, лови крепкие обнимашки 🤗 и не откладывай прогулку на потом. Завтра снова поболтаем!',
     frames: ['wink', 'wave', 'wink', 'idle'],
     rest: 'wink'
   }
@@ -164,6 +168,9 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
   const [animMode, setAnimMode] = useState<AnimMode>('idle');
 
   const [isIntro, setIsIntro] = useState(() => (previewMode ? true : !readIntroSeen()));
+  const [isRenameNotice, setIsRenameNotice] = useState(
+    () => !previewMode && readIntroSeen() && readStoredKey(RENAME_SEEN_KEY) !== '1'
+  );
   const [introStep, setIntroStep] = useState(0);
 
   const [tip, setTip] = useState<IskraTipResponse | null>(null);
@@ -379,6 +386,13 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
       return () => window.clearTimeout(t);
     }
 
+    if (isRenameNotice) {
+      const t = window.setTimeout(() => {
+        climbOutAndSpeak(RENAME_MESSAGE, ['wave', 'wink', 'wave', 'idle'], 'wink');
+      }, 500);
+      return () => window.clearTimeout(t);
+    }
+
     if (readSessionShown()) {
       setStage('tucked');
       setPose('idle');
@@ -434,8 +448,14 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
     setIsTyping(false);
     if (isIntro) {
       markIntroSeen();
+      writeStoredKey(RENAME_SEEN_KEY, '1');
       markSessionShown();
       setIsIntro(false);
+    }
+    if (isRenameNotice) {
+      writeStoredKey(RENAME_SEEN_KEY, '1');
+      markSessionShown();
+      setIsRenameNotice(false);
     }
     setPose('wave');
     setAnimMode('pop');
@@ -462,6 +482,7 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
     }
     // После 2-го шага знакомства сразу переходим к первому живому персональному совету под стадию пользователя
     markIntroSeen();
+    writeStoredKey(RENAME_SEEN_KEY, '1');
     markSessionShown();
     setIsIntro(false);
     if (previewMode) {
@@ -470,6 +491,14 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
       speak(sample.text, TALK_FRAMES_BY_POSE[sample.pose], sample.pose);
       return;
     }
+    loadLiveTip(false, false, false);
+  };
+
+  const handleConfirmRename = () => {
+    telegramService.haptic('selection');
+    writeStoredKey(RENAME_SEEN_KEY, '1');
+    markSessionShown();
+    setIsRenameNotice(false);
     loadLiveTip(false, false, false);
   };
 
@@ -523,6 +552,8 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
       if (isIntro) {
         const st = INTRO_STEPS[introStep] || INTRO_STEPS[0];
         climbOutAndSpeak(st.text, st.talkFrames, st.restPose);
+      } else if (isRenameNotice) {
+        climbOutAndSpeak(RENAME_MESSAGE, ['wave', 'wink', 'wave', 'idle'], 'wink');
       } else if (tip) {
         // Если человек уже видел, закрыл или перешёл по этому совету — не повторяем старое, а даём следующий совет (или шутим про лимит)
         const key = tipKeyOf(tip);
@@ -570,12 +601,12 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
 
   return (
     <>
-      {/* Свёрнутая Искра: отдельный живой медальон справа над кнопкой GPS (никакой путаницы с «❤ Донат»!) */}
+      {/* Свёрнутая Аня: отдельный живой медальон справа над кнопкой GPS (никакой путаницы с «❤ Донат»!) */}
       {stage === 'tucked' && (
         <button
           type="button"
           onClick={handleSummon}
-          aria-label="Позвать Искру (НЕ)Сводника"
+          aria-label="Позвать Аню (НЕ)Сводника"
           className="group absolute bottom-[84px] right-3 z-[25] flex flex-col items-center bg-transparent p-0 cursor-pointer active:scale-95 transition-transform focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D63B78]"
         >
           <span className="relative flex h-[54px] w-[54px] items-center justify-center">
@@ -596,12 +627,12 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
             <svg width="8.5" height="8.5" viewBox="0 0 24 24" fill="#FFFFFF" className="shrink-0" aria-hidden="true">
               <path d="M12 1.5L14.7 9.3L22.5 12L14.7 14.7L12 22.5L9.3 14.7L1.5 12L9.3 9.3L12 1.5Z" />
             </svg>
-            <span>Искра</span>
+            <span>Аня</span>
           </span>
         </button>
       )}
 
-      {/* Развёрнутая Искра в полный рост: выпрыгивает прямо на том же правом месте над кнопкой GPS */}
+      {/* Развёрнутая Аня в полный рост: выпрыгивает прямо на том же правом месте над кнопкой GPS */}
       <div
         className="pointer-events-none absolute bottom-[78px] right-2 z-[25] flex h-[108px] w-[86px] items-end justify-center overflow-hidden"
         aria-hidden={stage === 'hidden' || stage === 'tucked'}
@@ -609,13 +640,13 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
         <button
           type="button"
           onClick={handleSummon}
-          aria-label="Искра (НЕ)Сводник"
+          aria-label="Аня (НЕ)Сводник"
           className={`pointer-events-auto relative flex h-[96px] w-[78px] origin-bottom items-end justify-center bg-transparent p-0 cursor-pointer transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-reduce:transition-none ${actorTransformClass}`}
         >
           <span className={`flex h-full w-full origin-bottom items-end justify-center ${animClass}`}>
             <img
               src={POSE_SRC[pose]}
-              alt="Искра (НЕ)Сводник"
+              alt="Аня (НЕ)Сводник"
               draggable={false}
               className="iskra-sprite-img block h-[88px] w-auto select-none object-contain"
             />
@@ -623,10 +654,10 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
         </button>
       </div>
 
-      {/* Компактный воздушный бабл слева от Искры (хвостик указывает направо к ней) */}
+      {/* Компактный воздушный бабл слева от Ани (хвостик указывает направо к ней) */}
       <div
         role="dialog"
-        aria-label="Подсказка от Искры (НЕ)Сводника"
+        aria-label="Подсказка от Ани (НЕ)Сводника"
         onClick={isTyping ? finishTypingNow : undefined}
         className={`iskra-bubble absolute bottom-[82px] left-3 right-[92px] z-[25] ml-auto max-w-[286px] rounded-[18px] rounded-br-[6px] border border-zine-border bg-zine-cardElevated/[0.97] px-3 py-2.5 shadow-zine-float backdrop-blur-md transition-all duration-300 dark:border-zine-blush/35 dark:bg-[#2E2A26]/[0.97] dark:shadow-[0_12px_28px_rgba(0,0,0,0.62)] ${
           bubbleOpen
@@ -639,7 +670,7 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
             <svg width="10" height="10" viewBox="0 0 24 24" fill="#FFFFFF" className="shrink-0" aria-hidden="true">
               <path d="M12 1.5L14.7 9.3L22.5 12L14.7 14.7L12 22.5L9.3 14.7L1.5 12L9.3 9.3L12 1.5Z" />
             </svg>
-            <span className="whitespace-nowrap">Искра (НЕ)Сводник</span>
+            <span className="whitespace-nowrap">Аня (НЕ)Сводник</span>
           </span>
 
           <div className="flex shrink-0 items-center gap-1">
@@ -692,6 +723,29 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
                   className="h-9 rounded-full bg-[#D63B78] px-3.5 text-[12.5px] font-bold text-white shadow-sm cursor-pointer active:scale-95 transition-transform dark:bg-[#E84B8A]"
                 >
                   {INTRO_STEPS[introStep].cta} ›
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    tuckAway();
+                  }}
+                  className="h-9 px-2 text-[12px] font-semibold text-zine-inkMuted cursor-pointer"
+                >
+                  Позже
+                </button>
+              </>
+            ) : isRenameNotice ? (
+              <>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleConfirmRename();
+                  }}
+                  className="h-9 rounded-full bg-[#D63B78] px-3.5 text-[12.5px] font-bold text-white shadow-sm cursor-pointer active:scale-95 transition-transform dark:bg-[#E84B8A]"
+                >
+                  Приятно, Аня! 🤗 ›
                 </button>
                 <button
                   type="button"
