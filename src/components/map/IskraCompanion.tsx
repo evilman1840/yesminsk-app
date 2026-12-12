@@ -790,16 +790,18 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
             ) : (
               tip && (
                 <>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleTipAction();
-                    }}
-                    className="h-9 rounded-full bg-[#D63B78] px-3.5 text-[12.5px] font-bold text-white shadow-sm cursor-pointer active:scale-95 transition-transform dark:bg-[#E84B8A]"
-                  >
-                    {tip.ctaLabel} ›
-                  </button>
+                  {tip.ctaLabel.trim() && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleTipAction();
+                      }}
+                      className="h-9 rounded-full bg-[#D63B78] px-3.5 text-[12.5px] font-bold text-white shadow-sm cursor-pointer active:scale-95 transition-transform dark:bg-[#E84B8A]"
+                    >
+                      {tip.ctaLabel} ›
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={(e) => {

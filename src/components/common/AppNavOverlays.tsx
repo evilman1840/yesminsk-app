@@ -311,7 +311,7 @@ export const AppSideDrawer: React.FC<{
                     <span className="text-[20px] leading-none shrink-0" aria-hidden>💛</span>
                     <span className="min-w-0">
                       <span className="block text-sm2 font-bold text-zine-terracotta leading-snug">Поддержать проект</span>
-                      <span className="block text-xs text-zine-inkMuted leading-snug">Приютам и на кофе</span>
+                      <span className="block text-xs text-zine-inkMuted leading-snug">На развитие дружбы</span>
                     </span>
                   </span>
                   <ChevronRight size={17} className="shrink-0 text-zine-terracotta" aria-hidden />
