@@ -1072,9 +1072,17 @@ class ApiService {
     return this.request<{ ok: boolean }>(`/draw/${id}/send-card`, { method: 'POST' });
   }
 
-  // Персональный совет Искры (НЕ)Сводника на Карте (Claude Sonnet + кэш на сервере)
+  // Персональный совет Ани (НЕ)Сводника на Карте (Claude Sonnet + кэш на сервере)
   async getIskraTip(refresh = false): Promise<IskraTipResponse> {
     return this.request<IskraTipResponse>(`/iskra/tip${refresh ? '?refresh=1' : ''}`, {}, true);
+  }
+
+  // Предложить место в раздел «Скидки для своих» (уходит команде в Telegram-бот)
+  async suggestPartner(text: string): Promise<{ ok: boolean }> {
+    return this.request<{ ok: boolean }>('/partners/suggest', {
+      method: 'POST',
+      body: JSON.stringify({ text })
+    });
   }
 }
 
