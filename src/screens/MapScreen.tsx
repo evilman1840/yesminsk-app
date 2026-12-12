@@ -70,6 +70,9 @@ export interface MapScreenProps {
   onOpenGames?: () => void;
   onOpenDirectChat?: (peerId?: string) => void;
   onOpenWaves?: () => void;
+  onOpenQuestionnaire?: () => void;
+  onOpenWishes?: () => void;
+  onOpenPlaces?: () => void;
   onCreateEventAtPlace: (place: PlaceItem) => void;
   onCreateEventAtPartner: (partner: Partner) => void;
   onToggleSavePlace: (place: PlaceItem) => Promise<PlaceItem>;
@@ -135,6 +138,9 @@ export const MapScreen: React.FC<MapScreenProps> = ({
   onOpenGames,
   onOpenDirectChat,
   onOpenWaves,
+  onOpenQuestionnaire,
+  onOpenWishes,
+  onOpenPlaces,
   onToggleSavePlace,
 }) => {
   // Сходки на карте: только предстоящие (как в ленте «Сходки» — начавшиеся больше получаса назад не показываем) и фильтр по времени
@@ -614,7 +620,9 @@ export const MapScreen: React.FC<MapScreenProps> = ({
             else onOpenEvents();
           } else if (action === 'open_filters') {
             setIsFiltersOpen(true);
-          } else if (action === 'open_questionnaire' || action === 'open_profile') {
+          } else if (action === 'open_questionnaire') {
+            (onOpenQuestionnaire || onOpenProfile)();
+          } else if (action === 'open_profile') {
             onOpenProfile();
           } else if (action === 'open_chat') {
             if (onOpenDirectChat) onOpenDirectChat(targetId);
@@ -624,6 +632,12 @@ export const MapScreen: React.FC<MapScreenProps> = ({
             else onOpenActivity();
           } else if (action === 'open_games') {
             (onOpenGames || onOpenPeople)();
+          } else if (action === 'open_wishes') {
+            if (onOpenWishes) onOpenWishes();
+            else onOpenEvents();
+          } else if (action === 'open_places') {
+            if (onOpenPlaces) onOpenPlaces();
+            else onChangeMapMode('places');
           }
         }}
       />

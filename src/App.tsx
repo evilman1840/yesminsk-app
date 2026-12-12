@@ -2077,6 +2077,12 @@ export const App: React.FC = () => {
                   setCurrentScreen('feed');
                   setFeedOpenTab({ tab: 'likes', at: Date.now() });
                 }}
+                onOpenQuestionnaire={() => {
+                  setFocusQuestionnaire(true);
+                  handleNavigate('profile_edit');
+                }}
+                onOpenWishes={() => openWishSheet({ mine: true })}
+                onOpenPlaces={() => handleNavigate('places')}
                 onToggleSavePlace={toggleSavePlace}
                 activityUnread={unseenActivity}
                 onOpenActivity={openActivity}

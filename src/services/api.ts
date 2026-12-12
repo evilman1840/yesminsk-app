@@ -1087,7 +1087,9 @@ export type IskraAction =
   | 'open_events'
   | 'open_people'
   | 'open_games'
-  | 'open_profile';
+  | 'open_profile'
+  | 'open_wishes'
+  | 'open_places';
 
 export interface IskraTipResponse {
   pose: IskraPose;

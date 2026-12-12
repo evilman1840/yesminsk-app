@@ -45,32 +45,21 @@ const INTRO_STEPS: IntroStep[] = [
   {
     talkFrames: ['wave', 'explain', 'wave', 'idle'],
     restPose: 'wave',
-    text: 'Привеет! Я Искра, твой (НЕ)Сводник. Вылезла познакомиться, пока ты смотришь карту',
+    text: 'Привет! Я Искра, твой (НЕ)Сводник. Вылезла познакомиться, пока ты смотришь карту',
     cta: 'Привет, Искра!'
   },
   {
     talkFrames: ['explain', 'idle', 'explain', 'wave'],
     restPose: 'explain',
-    text: 'Здесь нет гонки и неловких правил. Всё в твоём темпе - хоть для дружбы, хоть для чего-то большего',
-    cta: 'А чем поможешь?'
-  },
-  {
-    talkFrames: ['wink', 'explain', 'wink', 'idle'],
-    restPose: 'wink',
-    text: 'Когда страшно сделать первый шаг или не с кем выбраться - дам лёгкий пинок и подскажу, с чего начать. Вжух - и готово!',
-    cta: 'Звучит классно'
-  },
-  {
-    talkFrames: ['wave', 'explain', 'wink', 'idle'],
-    restPose: 'idle',
-    text: 'Можем заглянуть к своим людям в ленту или выбрать живую сходку на ближайшие дни. С чего начнём?'
+    text: 'Я рядом, чтобы помочь тебе в своём комфортном темпе разобраться с приложением и подсказать шаги - хоть для дружбы, хоть для чего-то большего',
+    cta: 'Что подскажешь?'
   }
 ];
 
 const LOCAL_FALLBACK_TIPS: IskraTipResponse[] = [
   {
     pose: 'wink',
-    text: 'Подкрути фильтры на карте по интересам и возрасту: вжух - и готово, сразу увидишь своих людей рядом!',
+    text: 'Подстрой фильтры под свой возраст, интересы и цель: вжух - и готово, сразу найдутся люди, с кем приятно пообщаться!',
     ctaLabel: 'Открыть фильтры',
     action: 'open_filters',
     source: 'fallback',
@@ -78,8 +67,8 @@ const LOCAL_FALLBACK_TIPS: IskraTipResponse[] = [
   },
   {
     pose: 'explain',
-    text: 'На ближайшие дни собираются живые сходки - отличный способ познакомиться вживую без неловкости!',
-    ctaLabel: 'Смотреть сходки',
+    text: 'На ближайшие дни собираются живые сходки - туда спокойно приходят и без компании, все собираются просто пообщаться!',
+    ctaLabel: 'Посмотреть сходки',
     action: 'open_events',
     source: 'fallback',
     canRefresh: false
@@ -93,12 +82,12 @@ const TIRED_JOKES: { text: string; frames: IskraPose[]; rest: IskraPose }[] = [
     rest: 'wink'
   },
   {
-    text: 'Ой, ну ты меня затыкаешь сейчас! 🤭 Батарейка на сегодня села - осталось только улыбаться и ждать завтра',
+    text: 'Ой, закликаешь меня сейчас! 🤭 Мои 3 совета на сегодня всё, отдыхаю до завтра',
     frames: ['wave', 'wink', 'wave', 'idle'],
     rest: 'wink'
   },
   {
-    text: 'Мозги Искры официально ушли на перерыв с чаем ☕ Но ты уже знаешь, что делать - вжух, и к людям!',
+    text: 'Я на сегодня всё, ушла пить чай ☕ А ты загляни пока в «Люди» или «Сходки» - самое интересное там!',
     frames: ['explain', 'idle', 'explain', 'wink'],
     rest: 'idle'
   },
@@ -469,26 +458,19 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
       setIntroStep(next);
       const st = INTRO_STEPS[next];
       speak(st.text, st.talkFrames, st.restPose);
+      return;
     }
-  };
-
-  const handleIntroAction = (action: IskraAction) => {
-    telegramService.haptic('selection');
-    if (!previewMode) {
-      track('gulyai_iskra_action_clicked', {
-        screen: 'map',
-        iskra_mode: 'intro',
-        iskra_source: 'intro',
-        iskra_step: introStep,
-        iskra_action: action
-      });
-    }
+    // После 2-го шага знакомства сразу переходим к первому живому персональному совету под стадию пользователя
     markIntroSeen();
     markSessionShown();
     setIsIntro(false);
-    setBubbleOpen(false);
-    setStage('tucked');
-    onAction(action);
+    if (previewMode) {
+      const sample = LOCAL_FALLBACK_TIPS[0];
+      setTip(sample);
+      speak(sample.text, TALK_FRAMES_BY_POSE[sample.pose], sample.pose);
+      return;
+    }
+    loadLiveTip(false, false, false);
   };
 
   const handleTipAction = () => {
@@ -690,7 +672,7 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
         </div>
 
         <p className="text-[13.5px] font-medium leading-[1.36] text-zine-ink">
-          {loadingTip ? 'Смотрю, кто интересный есть рядом...' : shownText}
+          {loadingTip ? 'Смотрю, что интересного есть для тебя...' : shownText}
           {isTyping && !loadingTip && (
             <span className="ml-0.5 inline-block h-3.5 w-0.5 animate-pulse bg-[#D63B78] align-[-2px] dark:bg-[#E84B8A]" />
           )}
@@ -700,53 +682,28 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
         {!loadingTip && (
           <div className="mt-2.5 flex items-center gap-2">
             {isIntro ? (
-              introStep < INTRO_STEPS.length - 1 ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleNextIntro();
-                    }}
-                    className="h-9 rounded-full bg-[#D63B78] px-3.5 text-[12.5px] font-bold text-white shadow-sm cursor-pointer active:scale-95 transition-transform dark:bg-[#E84B8A]"
-                  >
-                    {INTRO_STEPS[introStep].cta} ›
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      tuckAway();
-                    }}
-                    className="h-9 px-2 text-[12px] font-semibold text-zine-inkMuted cursor-pointer"
-                  >
-                    Позже
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleIntroAction('open_people');
-                    }}
-                    className="h-9 flex-1 rounded-full bg-[#D63B78] px-3 text-[12.5px] font-bold text-white shadow-sm cursor-pointer active:scale-95 transition-transform dark:bg-[#E84B8A]"
-                  >
-                    Люди ›
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleIntroAction('open_events');
-                    }}
-                    className="h-9 flex-1 rounded-full border border-zine-border bg-zine-card px-3 text-[12.5px] font-bold text-zine-ink cursor-pointer active:scale-95 transition-transform"
-                  >
-                    Сходки ›
-                  </button>
-                </>
-              )
+              <>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleNextIntro();
+                  }}
+                  className="h-9 rounded-full bg-[#D63B78] px-3.5 text-[12.5px] font-bold text-white shadow-sm cursor-pointer active:scale-95 transition-transform dark:bg-[#E84B8A]"
+                >
+                  {INTRO_STEPS[introStep].cta} ›
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    tuckAway();
+                  }}
+                  className="h-9 px-2 text-[12px] font-semibold text-zine-inkMuted cursor-pointer"
+                >
+                  Позже
+                </button>
+              </>
             ) : isTired ? (
               <>
                 {onOpenDonate && (
