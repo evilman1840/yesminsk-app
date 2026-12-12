@@ -120,6 +120,7 @@ export const AppSideDrawer: React.FC<{
   myEventsCount: number;
   followingCount: number;
   myWishesCount: number;
+  discountsCount?: number;
   onOpenForYou: () => void;
   onOpenLikes: () => void;
   onOpenMatches: () => void;
@@ -128,6 +129,7 @@ export const AppSideDrawer: React.FC<{
   onOpenMyAuthors: () => void;
   onOpenMyWishes: () => void;
   onOpenMonthHosts: () => void;
+  onOpenDiscounts?: () => void;
   onOpenPlaces: () => void;
   onOpenDonate: () => void;
 }> = ({
@@ -142,6 +144,7 @@ export const AppSideDrawer: React.FC<{
   myEventsCount,
   followingCount,
   myWishesCount,
+  discountsCount,
   onOpenForYou,
   onOpenLikes,
   onOpenMatches,
@@ -150,6 +153,7 @@ export const AppSideDrawer: React.FC<{
   onOpenMyAuthors,
   onOpenMyWishes,
   onOpenMonthHosts,
+  onOpenDiscounts,
   onOpenPlaces,
   onOpenDonate
 }) => {
@@ -293,6 +297,9 @@ export const AppSideDrawer: React.FC<{
                 <h2 className="px-2 pb-0.5 text-xs font-bold uppercase tracking-wider text-zine-inkMuted">Сообщество</h2>
 
                 <DrawerSimpleRow emoji="🏆" element="menu_hosts" title="Организаторы месяца" onClick={() => pick(onOpenMonthHosts)} />
+                {onOpenDiscounts && (
+                  <DrawerSimpleRow emoji="🎁" element="menu_discounts" title="Скидки для своих" count={discountsCount} onClick={() => pick(onOpenDiscounts)} />
+                )}
                 <DrawerSimpleRow emoji="📍" element="menu_places" title="Места по настроению" muted onClick={() => pick(onOpenPlaces)} />
                 <button
                   type="button"

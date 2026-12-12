@@ -11,7 +11,8 @@ import { WAVE_TEXTS } from './texts/waves';
 import { telegramService, ShareData, SHARE_EVENT } from './services/telegram';
 import { api } from './services/api';
 import { MapScreen } from './screens/MapScreen';
-import type { Partner } from './components/partners/partners';
+import { PARTNERS, type Partner } from './components/partners/partners';
+import { PartnerDiscountsSheet } from './components/partners/PartnerDiscountsSheet';
 import { FeedScreen } from './screens/FeedScreen';
 import { EventsScreen } from './screens/EventsScreen';
 import { OnboardingScreen } from './screens/OnboardingScreen';
@@ -377,6 +378,7 @@ export const App: React.FC = () => {
   const [isGlobalStatusEditorOpen, setIsGlobalStatusEditorOpen] = useState(false);
   const [isMyAuthorsOpen, setIsMyAuthorsOpen] = useState(false);
   const [isMonthHostsOpen, setIsMonthHostsOpen] = useState(false);
+  const [isDiscountsOpen, setIsDiscountsOpen] = useState(false);
   const [openMineAt, setOpenMineAt] = useState<number>(0);
   const [openLikedAt, setOpenLikedAt] = useState<number>(0);
   const [followingCount, setFollowingCount] = useState<number>(0);
@@ -2082,7 +2084,7 @@ export const App: React.FC = () => {
                   handleNavigate('profile_edit');
                 }}
                 onOpenWishes={() => openWishSheet({ mine: true })}
-                onOpenPlaces={() => handleNavigate('places')}
+                onOpenPlaces={() => setIsDiscountsOpen(true)}
                 onToggleSavePlace={toggleSavePlace}
                 activityUnread={unseenActivity}
                 onOpenActivity={openActivity}
@@ -2524,6 +2526,7 @@ export const App: React.FC = () => {
             myEventsCount={myUpcomingEventsCount}
             followingCount={followingCount}
             myWishesCount={wishSummary.filter((w) => w.includesMe).length}
+            discountsCount={PARTNERS.length}
             onOpenForYou={() => {
               fetchForYou();
               setIsNewspaperMode(true);
@@ -2546,6 +2549,7 @@ export const App: React.FC = () => {
             onOpenMyAuthors={() => setIsMyAuthorsOpen(true)}
             onOpenMyWishes={() => openWishSheet({ mine: true })}
             onOpenMonthHosts={() => setIsMonthHostsOpen(true)}
+            onOpenDiscounts={() => setIsDiscountsOpen(true)}
             onOpenPlaces={() => handleNavigate('places')}
             onOpenDonate={() => openSupport("menu")}
           />
@@ -2600,6 +2604,13 @@ export const App: React.FC = () => {
               onOpenEvent={(ev) => setSharedEvent(ev)}
               onBrowseEvents={() => handleNavigate('events')}
               onChangedCount={setFollowingCount}
+            />
+          )}
+
+          {isDiscountsOpen && (
+            <PartnerDiscountsSheet
+              onClose={() => setIsDiscountsOpen(false)}
+              onCreateEventAtPartner={createEventAtPartner}
             />
           )}
 
