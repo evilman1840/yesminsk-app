@@ -325,6 +325,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
         cityCenter={cityStatus?.center}
         expandedRadius={Boolean(cityStatus && !cityStatus.ignited)}
         belarusView={belarusView}
+        totalPeople={peopleCount}
         picking={isPicking}
         onPickCenter={(fn) => (getMapCenter.current = fn)}
         pickHint={

@@ -14,12 +14,12 @@ import { track } from '../../analytics/runtime';
 import { PARTNERS, type Partner } from '../partners/partners';
 import { PARTNER_PIN_CSS, partnerPinMarkup } from '../partners/partnerPin';
 import { PartnerSheet } from '../partners/PartnerSheet';
-import { BELARUS_BOUNDS, BELARUS_CENTER, defaultZoomForCity, findCityBySlug, inBelarusBounds } from '../../config/belarusCities';
+import { BELARUS_BOUNDS, BELARUS_CENTER, QUICK_CITY_SLUGS, defaultZoomForCity, findCityBySlug, inBelarusBounds } from '../../config/belarusCities';
 
 const formatCompactCityCount = (n: number): string => {
+  if (n <= 0) return '✨';
   if (n >= 10_000) return `${Math.round(n / 1000)}K`;
-  if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K`;
-  return String(n);
+  return n.toLocaleString('ru-RU');
 };
 
 const NO_FEATURED_PINS: ReadonlyMap<string, StatusSide> = new globalThis.Map();
@@ -65,6 +65,7 @@ export interface MinskMapProps {
   cityCenter?: [number, number];
   expandedRadius?: boolean;
   belarusView?: boolean;
+  totalPeople?: number;
 }
 
 const MINSK_CENTER: [number, number] = [53.9045, 27.5615];
@@ -203,6 +204,7 @@ const MinskMapContent: React.FC<{
   isZoomedIn: boolean;
   showBelarusCityClusters: boolean;
   cityClusters: BelarusCityCluster[];
+  onSelectEmptyCity?: (city: BelarusCityCluster) => void;
   onClusterItems?: (items: ClusterItem[]) => void;
   places: PlaceItem[];
   onSelectPlace?: (place: PlaceItem) => void;
@@ -216,6 +218,7 @@ const MinskMapContent: React.FC<{
   isZoomedIn,
   showBelarusCityClusters,
   cityClusters,
+  onSelectEmptyCity,
   onClusterItems,
   currentUser,
   selectedUser,
@@ -834,7 +837,7 @@ const MinskMapContent: React.FC<{
         properties={{
           countLabel: formatCompactCityCount(c.count),
           cityName: c.cityName,
-          bg: c.ignited ? '#D95C3C' : '#C98A2E'
+          bg: c.count <= 0 ? '#7D6E62' : c.ignited ? '#D95C3C' : '#C98A2E'
         }}
         options={{
           iconLayout: belarusCityLayout,
@@ -842,11 +845,15 @@ const MinskMapContent: React.FC<{
           iconShape: { type: 'Rectangle', coordinates: [[-20, 0], [76, 62]] } as any,
           interactivityModel: 'default#geoObject',
           cursor: 'pointer',
-          zIndex: 1250 + Math.min(200, c.count),
+          zIndex: c.count <= 0 ? 1210 : 1250 + Math.min(200, c.count),
           hasBalloon: false
         } as any}
         onClick={() => {
           telegramService.haptic('selection');
+          if (c.count <= 0) {
+            onSelectEmptyCity?.(c);
+            return;
+          }
           const map = latest.current.mapInstance;
           if (map) {
             map.setCenter(c.coords, defaultZoomForCity(c.cityId, !c.ignited), { duration: 350 });
@@ -854,7 +861,7 @@ const MinskMapContent: React.FC<{
         }}
       />
     ));
-  }, [showBelarusCityClusters, picking, belarusCityLayout, cityClusters]);
+  }, [showBelarusCityClusters, picking, belarusCityLayout, cityClusters, onSelectEmptyCity]);
 
   if (!ymaps || !avatarLayout || !clusterLayout || !eventLayout || !currentUserLayout) {
     return null;
@@ -904,7 +911,8 @@ export const MinskMap: React.FC<MinskMapProps> = ({
   cityId = 'minsk',
   cityCenter,
   expandedRadius = false,
-  belarusView = false
+  belarusView = false,
+  totalPeople = 0
 }) => {
   const mapRef = useRef<any>(null);
   // Приближена ли карта — от этого зависит размер меток сходок
@@ -918,6 +926,7 @@ export const MinskMap: React.FC<MinskMapProps> = ({
   const [clusterItems, setClusterItems] = useState<ClusterItem[] | null>(null);
   const [isGpsLoading, setIsGpsLoading] = useState(false);
   const [selectedPartner, setSelectedPartner] = useState<Partner | null>(null);
+  const [emptyCitySheet, setEmptyCitySheet] = useState<BelarusCityCluster | null>(null);
 
   useEffect(() => {
     if (!belarusView) return;
@@ -1089,28 +1098,53 @@ export const MinskMap: React.FC<MinskMapProps> = ({
   }, [belarusView, cityId, cityCenter?.[0], cityCenter?.[1], expandedRadius]);
 
   const effectiveCityClusters = useMemo<BelarusCityCluster[]>(() => {
-    if (cityClusters.length > 0) return cityClusters;
-    // Мгновенный запасной вариант, пока /api/cities/overview ещё грузится
     const byCity: Record<string, BelarusCityCluster> = {};
-    for (const u of users) {
-      const slug = (u.cityId || 'minsk').trim().toLowerCase() || 'minsk';
-      const existing = byCity[slug];
-      if (existing) {
-        existing.count += 1;
-      } else {
-        const coords = ensureLatLng(u.coordinates || (slug === cityId && cityCenter ? cityCenter : MINSK_CENTER));
-        byCity[slug] = {
-          cityId: slug,
-          cityName: u.cityName || (slug === 'minsk' ? 'Минск' : slug),
-          coords,
-          count: 1,
-          goal: slug === 'minsk' ? 1 : 10,
-          ignited: slug === 'minsk'
-        };
+    if (cityClusters.length > 0) {
+      for (const c of cityClusters) {
+        byCity[c.cityId] = { ...c };
+      }
+    } else {
+      // Мгновенный запасной вариант, пока /api/cities/overview ещё грузится
+      for (const u of users) {
+        const slug = (u.cityId || 'minsk').trim().toLowerCase() || 'minsk';
+        const existing = byCity[slug];
+        if (existing) {
+          existing.count += 1;
+        } else {
+          const coords = ensureLatLng(u.coordinates || (slug === cityId && cityCenter ? cityCenter : MINSK_CENTER));
+          byCity[slug] = {
+            cityId: slug,
+            cityName: u.cityName || (slug === 'minsk' ? 'Минск' : slug),
+            coords,
+            count: 1,
+            goal: slug === 'minsk' ? 1 : 10,
+            ignited: slug === 'minsk'
+          };
+        }
+      }
+      // В Минске показываем реальное общее число людей, а не урезанный лимит карты (300)
+      if (byCity.minsk && totalPeople > byCity.minsk.count) {
+        byCity.minsk.count = totalPeople;
       }
     }
+
+    // Главные областные города Беларуси: если там пока 0 человек, ставим тёплый кружок-приглашение ✨
+    for (const slug of QUICK_CITY_SLUGS) {
+      if (byCity[slug]) continue;
+      const meta = findCityBySlug(slug);
+      if (!meta) continue;
+      byCity[slug] = {
+        cityId: meta.slug,
+        cityName: meta.name,
+        coords: meta.coords,
+        count: slug === 'minsk' && totalPeople > 0 ? totalPeople : 0,
+        goal: meta.kind === 'regional' ? 15 : 10,
+        ignited: slug === 'minsk'
+      };
+    }
+
     return Object.values(byCity);
-  }, [cityClusters, users, cityId, cityCenter]);
+  }, [cityClusters, users, cityId, cityCenter, totalPeople]);
 
   return (
     <div data-gulyai-map className="w-full h-full relative overflow-hidden bg-zine-paper">
@@ -1170,12 +1204,50 @@ export const MinskMap: React.FC<MinskMapProps> = ({
           isZoomedIn={isZoomedIn}
           showBelarusCityClusters={Boolean(belarusView && isCountryZoom)}
           cityClusters={effectiveCityClusters}
+          onSelectEmptyCity={setEmptyCitySheet}
           onClusterItems={setClusterItems}
           onSelectPartner={setSelectedPartner}
         />
       </Map>
 
       {selectedPartner && <PartnerSheet partner={selectedPartner} onClose={() => setSelectedPartner(null)} />}
+
+      {emptyCitySheet && (
+        <BottomSheet title={`✨ ${emptyCitySheet.cityName} ждёт первых`} onClose={() => setEmptyCitySheet(null)}>
+          <div className="space-y-4">
+            <p className="text-body text-zine-ink leading-relaxed">
+              Здесь пока никого нет, будь первым! Поддержи проект и расскажи друзьям и землякам, что теперь в ГУЛЯЙ! может быть каждый белорус из любого города и села.
+            </p>
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = emptyCitySheet;
+                  telegramService.haptic('medium');
+                  setEmptyCitySheet(null);
+                  telegramService.shareApp({
+                    cityId: target.cityId,
+                    cityName: target.cityName,
+                    cityCount: 0,
+                    cityGoal: target.goal,
+                    ignited: false
+                  });
+                }}
+                className="w-full min-h-[48px] rounded-zine-sm bg-zine-terracotta text-white text-body font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-transform"
+              >
+                <span>Рассказать землякам</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setEmptyCitySheet(null)}
+                className="w-full min-h-[46px] rounded-zine-sm bg-zine-card border border-zine-border text-zine-ink text-body font-bold cursor-pointer active:scale-[0.98] transition-transform"
+              >
+                Понятно
+              </button>
+            </div>
+          </div>
+        </BottomSheet>
+      )}
 
       {clusterItems && (
         <BottomSheet title={`Здесь ${clusterItems.length}`} onClose={() => setClusterItems(null)}>
