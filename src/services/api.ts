@@ -4,7 +4,8 @@ import type { Questionnaire } from '../profile/questionnaire';
 import { telegramService } from './telegram';
 import type { GameView, GameLobby, GameSummary, TractorMatchResult, SeaView, SeaLobby } from '../games/types';
 import type { DrawLobby, DrawTurn, DrawComic, DrawSubmitResult } from '../games/drawTypes';
-import { UserProfile, LiveStatus, ActivityGoal, AppEvent, MonthHost, Gender, PreferredGender, PlaceItem, PlaceTipItem, EventPayload, EventTemplate, MeetupFormSource, WishItem, WishSummaryItem, WishWindow, PollData, MeetupStats, DemandPreviewData, ForYouItem } from '../types';
+import { UserProfile, CityStatus, LiveStatus, ActivityGoal, AppEvent, MonthHost, Gender, PreferredGender, PlaceItem, PlaceTipItem, EventPayload, EventTemplate, MeetupFormSource, WishItem, WishSummaryItem, WishWindow, PollData, MeetupStats, DemandPreviewData, ForYouItem } from '../types';
+import type { BelarusSettlement } from '../config/belarusCities';
 
 /**
  * Нормализация базового URL бэкенда.
@@ -145,14 +146,28 @@ class ApiService {
     return this.request('/users/profile-invite-seen', { method: 'POST', body: '{}' });
   }
 
-  async getMe(): Promise<any> {
-    return this.request<any>('/users/me');
+  async searchCities(q: string): Promise<BelarusSettlement[]> {
+    const r = await this.request<{ items?: BelarusSettlement[] }>(`/cities/search?q=${encodeURIComponent(q)}`, {}, true);
+    return Array.isArray(r?.items) ? r.items : [];
   }
 
-  async agreeToRules(legalVersion?: string): Promise<{ success: boolean; user?: any }> {
-    return this.request<{ success: boolean; user?: any }>('/users/agree-rules', {
+  async getBelarusOverview(): Promise<{ cities: import('../types').BelarusCityCluster[]; totalUsers: number }> {
+    const r = await this.request<{ cities?: import('../types').BelarusCityCluster[]; totalUsers?: number }>('/cities/overview', {}, true);
+    return { cities: Array.isArray(r?.cities) ? r.cities : [], totalUsers: Number(r?.totalUsers) || 0 };
+  }
+
+  async getMe(inviterId?: number): Promise<any> {
+    const qs = inviterId && inviterId > 0 ? `?inviter=${inviterId}` : '';
+    return this.request<any>(`/users/me${qs}`);
+  }
+
+  async agreeToRules(
+    legalVersion?: string,
+    extra?: { cityId?: string; cityName?: string; cityCoords?: [number, number]; coordinates?: [number, number]; inviterId?: number }
+  ): Promise<{ success: boolean; user?: any; cityStatus?: CityStatus }> {
+    return this.request<{ success: boolean; user?: any; cityStatus?: CityStatus }>('/users/agree-rules', {
       method: 'POST',
-      body: JSON.stringify({ legalVersion })
+      body: JSON.stringify({ legalVersion, ...(extra || {}) })
     });
   }
 
@@ -164,6 +179,7 @@ class ApiService {
   async getNearbyUsers(params?: {
     goal?: string;
     surface?: 'people' | 'map';
+    scope?: 'city' | 'all';
     lat?: number;
     lng?: number;
     radiusKm?: number;
@@ -173,6 +189,7 @@ class ApiService {
     const query = new URLSearchParams(params?.filters);
     if (params?.goal && params.goal !== 'all') query.set('goal', params.goal);
     if (params?.surface === 'people') query.set('surface', params.surface);
+    if (params?.scope === 'all') query.set('scope', 'all');
     if (params?.offset) query.set('offset', String(params.offset));
     if (params?.lat) query.set('lat', params.lat.toString());
     if (params?.lng) query.set('lng', params.lng.toString());
@@ -192,13 +209,14 @@ class ApiService {
 
   // Сколько анкет видно всего (на карту приходят только самые активные)
   // С фильтрами — сколько людей под них подходит (для «Показать (N)» в шторке)
-  async getNearbyCount(params?: { goal?: string; surface?: 'people' | 'map'; filters?: Record<string, string> }): Promise<{ total: number; all: number }> {
+  async getNearbyCount(params?: { goal?: string; surface?: 'people' | 'map'; scope?: 'city' | 'all'; filters?: Record<string, string> }): Promise<{ total: number; all: number; cityStatus?: CityStatus }> {
     const query = new URLSearchParams(params?.filters);
     if (params?.goal && params.goal !== 'all') query.set('goal', params.goal);
     if (params?.surface === 'people') query.set('surface', params.surface);
+    if (params?.scope === 'all') query.set('scope', 'all');
     const qs = query.toString();
-    const r = await this.request<{ total: number; all?: number }>(`/users/nearby-count${qs ? `?${qs}` : ''}`);
-    return { total: Number(r?.total) || 0, all: Number(r?.all) || 0 };
+    const r = await this.request<{ total: number; all?: number; cityStatus?: CityStatus }>(`/users/nearby-count${qs ? `?${qs}` : ''}`);
+    return { total: Number(r?.total) || 0, all: Number(r?.all) || 0, cityStatus: r?.cityStatus };
   }
 
   async getMapUsers(params?: { goal?: string; lat?: number; lng?: number; radiusKm?: number }): Promise<UserProfile[]> {
@@ -231,6 +249,9 @@ class ApiService {
     isEmpath?: boolean;
     avatarUrl?: string;
     areaName?: string;
+    cityId?: string;
+    cityName?: string;
+    cityCoords?: [number, number];
     isTourist?: boolean;
     coordinates?: [number, number];
     isProfileActive?: boolean;
@@ -309,8 +330,8 @@ class ApiService {
   }
 
   // Места по вайбу и советы людей к ним
-  async getPlaces(): Promise<PlaceItem[]> {
-    return this.request('/places');
+  async getPlaces(scope?: 'city' | 'all'): Promise<PlaceItem[]> {
+    return this.request(`/places${scope === 'all' ? '?scope=all' : ''}`);
   }
 
   // 🔖 Сохранить место / убрать из сохранённых
@@ -431,6 +452,16 @@ class ApiService {
 
   async serialTry(ep: number): Promise<void> {
     await this.request(`/serial/${ep}/try`, { method: 'POST' }, true);
+  }
+
+  // Баннер доната в момент радости: есть ли свежая сходка с оценкой «😍 Отлично»
+  async getDonateJoy(): Promise<{ title: string | null }> {
+    return this.request('/donate/joy', {}, true);
+  }
+
+  // Что произошло с баннером: показан, нажали оплату, «накормлена», закрыт. Ошибки не важны
+  logDonateBanner(event: 'shown' | 'pay' | 'done' | 'close', variant: string, reason: string, rub?: number): void {
+    this.request('/donate/banner', { method: 'POST', body: JSON.stringify({ event, variant, reason, rub }) }, true).catch(() => {});
   }
 
   // Ссылка на оплату звёздами Telegram
@@ -620,12 +651,14 @@ class ApiService {
 
   async getEvents(params?: {
     category?: string;
+    scope?: 'city' | 'all';
     lat?: number;
     lng?: number;
     radiusKm?: number;
   }): Promise<AppEvent[]> {
     const query = new URLSearchParams();
     if (params?.category && params.category !== 'all') query.set('category', params.category);
+    if (params?.scope === 'all') query.set('scope', 'all');
     if (params?.lat) query.set('lat', params.lat.toString());
     if (params?.lng) query.set('lng', params.lng.toString());
     if (params?.radiusKm) query.set('radiusKm', params.radiusKm.toString());
@@ -1084,6 +1117,30 @@ class ApiService {
       body: JSON.stringify({ text })
     });
   }
+
+  // Живой неповторяющийся пост для Threads (под город, интересы или конкретную Сходку)
+  async generateThreadsPost(params: {
+    mood?: ThreadsPostMood;
+    eventTitle?: string;
+    eventWhen?: string;
+    eventLocation?: string;
+    avoidTexts?: string[];
+  }): Promise<ThreadsPostResponse> {
+    return this.request<ThreadsPostResponse>(
+      '/iskra/threads-post',
+      { method: 'POST', body: JSON.stringify(params) },
+      true
+    );
+  }
+}
+
+export type ThreadsPostMood = 'interests' | 'humor' | 'ignite' | 'question';
+
+export interface ThreadsPostResponse {
+  post: string;
+  firstComment: string;
+  source: 'ai' | 'fallback';
+  remaining: number;
 }
 
 export type IskraPose = 'wave' | 'explain' | 'wink' | 'idle';
@@ -1097,7 +1154,8 @@ export type IskraAction =
   | 'open_games'
   | 'open_profile'
   | 'open_wishes'
-  | 'open_places';
+  | 'open_places'
+  | 'open_share';
 
 export interface IskraTipResponse {
   pose: IskraPose;

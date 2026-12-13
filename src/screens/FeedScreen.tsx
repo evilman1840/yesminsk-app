@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { MapPin, SlidersHorizontal, ChevronLeft, ChevronRight, Loader2, X, HelpCircle, Check, CheckCheck } from 'lucide-react';
 import { AppEvent, DirectChatsSummary, DirectChatThreadSummary, ForYouItem, MeetupStats, WishSummaryItem, UserProfile, ActivityGoal, goalsOf, commonGoalIds, GOES_WITH, isVentingNow, GoalFilter, matchesGoalFilter, isAvailableNow, formatTime } from '../types';
 import { telegramService } from '../services/telegram';
+import { formatUserAreaLabel, getSavedUserCity } from '../config/belarusCities';
 import { ReactionType, useWaveState, WavesLeftNote, WavesOutCard } from '../components/common/Reactions';
 import { DirectChatRulesSheet } from '../components/common/DirectChatSheet';
 import { goalFilterItems } from '../components/ui/GoalChips';
@@ -421,8 +422,8 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
               {topSlot}
               {showGuidesBanner && (
                 <section className="p-4 rounded-zine bg-zine-cardElevated border border-zine-sky/25">
-                  <p className="text-lead font-bold text-zine-ink">🧳 Впервые в Минске?</p>
-                  <p className="mt-1 text-body text-zine-inkMuted">Местные жители готовы показать тебе город бесплатно, просто из любви к Минску. Обо всех условиях договаривайтесь лично.</p>
+                  <p className="text-lead font-bold text-zine-ink">🧳 Впервые {getSavedUserCity().inCity}?</p>
+                  <p className="mt-1 text-body text-zine-inkMuted">Местные жители готовы показать тебе город бесплатно, просто из любви к родному месту. Обо всех условиях договаривайтесь лично.</p>
                   <button
                     onClick={() => {
                       telegramService.haptic('selection');
@@ -798,7 +799,7 @@ export const PersonReel: React.FC<{
         {/* Только район: расстояние считается от центра района и часто не сходится с жизнью */}
         <p className="mt-0.5 flex items-center gap-1.5 text-sm2 text-zine-inkMuted">
           <MapPin size={16} className="shrink-0" />
-          <span className="truncate">{user.isTourist ? 'В Минске проездом' : user.areaName || 'Минск'}</span>
+          <span className="truncate">{formatUserAreaLabel(user)}</span>
         </p>
         {tab === 'all' && <SharedPeopleAnswers answers={user.sharedAnswers} compact />}
         {!user.isMatch && user.questionnaire?.activities?.length > 0 && <p className="mt-1 text-sm2 line-clamp-1"><b>Позови на:</b> {user.questionnaire.activities.join(' · ')}</p>}

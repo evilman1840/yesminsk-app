@@ -81,10 +81,10 @@ export const MEETUP_TEXTS = {
     return `${n} ${m10 === 1 && m100 !== 11 ? 'сходка' : m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20) ? 'сходки' : 'сходок'}`;
   },
   // Значки организатора и подсказка по нажатию
-  badgesTitle: 'Значки организатора',
-  badgeStarter: '🌱 Организатор',
+  badgesTitle: 'Значки в ГУЛЯЙ!',
+  badgeStarter: '🌱 Завадатар',
   badgeStarterText: 'Есть хотя бы одна состоявшаяся сходка: собрал(а) людей, и они пришли.',
-  badgeActive: '🔥 Активный организатор',
+  badgeActive: '🔥 Майстар Сходак',
   badgeActiveText: 'Три и больше сходок за последние два месяца. Считаем только те, что состоялись.',
   badgeSupporter: '🍩 Кормит ГУЛЯЙ-Печку',
   badgeSupporterText: 'Поддерживает ГУЛЯЙ! донатом и отметил(а) это в анкете.',
@@ -278,7 +278,7 @@ export const MEETUP_TEXTS = {
   externalFilterAll: 'Все встречи',
   externalFilterChip: 'Из Threads',
   externalEmptyTitle: 'Находок из Threads пока нет',
-  externalEmptyText: 'Мы каждый день ищем классные встречи по Минску. А пока посмотри все остальные сходки!',
+  externalEmptyText: 'Мы каждый день ищем классные живые встречи в Threads. А пока посмотри все остальные сходки!',
   externalEmptyReset: 'Показать все сходки',
   externalBannerTitle: (handle?: string, name?: string) => (handle ? `Найдено в Threads у @${handle}` : `Найдено в Threads (${name || 'автор'})`),
   externalBannerText: 'Запись на саму встречу ведёт автор в Threads. А здесь можно сохранить идею, найти попутчиков из ГУЛЯЙ! и договориться в чате зайти вместе.',

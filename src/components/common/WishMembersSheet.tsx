@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { thumb } from '../../utils/thumb';
+import { formatUserAreaLabel } from '../../config/belarusCities';
 import { Loader2, ChevronRight } from 'lucide-react';
 import { UserProfile } from '../../types';
 import { api } from '../../services/api';
@@ -99,7 +100,7 @@ export const WishMembersSheet: React.FC<{
                   {u.firstName}
                   {u.age ? `, ${u.age}` : ''}
                 </span>
-                <span className="block text-sm2 text-zine-inkMuted truncate">{u.isTourist ? 'В Минске проездом' : u.areaName || 'Минск'}</span>
+                <span className="block text-sm2 text-zine-inkMuted truncate">{formatUserAreaLabel(u)}</span>
                 {u.bio && <span className="block text-sm2 text-zine-ink line-clamp-1">{u.bio}</span>}
               </span>
               <ChevronRight size={20} className="shrink-0 text-zine-inkMuted" />

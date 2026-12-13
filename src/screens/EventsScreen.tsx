@@ -3,7 +3,7 @@ import { NavDrawerSlot } from '../components/common/AppNavOverlays';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { thumb, NO_PHOTO } from '../utils/thumb';
 import { Plus, Check, Loader2, Edit2, Trash2, Repeat2, Navigation, MapPinned, Share2, ChevronRight, EyeOff, SlidersHorizontal, X, MapPin } from 'lucide-react';
-import { AppEvent, AudienceGender, audienceLabel, EventCategory, EVENT_CATEGORIES_CONFIG, LEGACY_CATEGORIES, isLegacyCategory, eventCategoryOf, isGathering, isUnclaimedExternal, EventTag, EVENT_TAGS, JoinOptions, EventWhen, EVENT_WHEN, matchesWhen, EventPayload, EventTemplate, TemplateField, CUSTOM_TEMPLATE, SUPPORT_RULES, MeetupCreateRequest, MeetupPlace, MeetupFormSource, PlaceItem, WishSummaryItem, WishWindow, MeetupStats, PayTo } from '../types';
+import { AppEvent, AudienceGender, audienceLabel, EventCategory, EVENT_CATEGORIES_CONFIG, LEGACY_CATEGORIES, isLegacyCategory, eventCategoryOf, isGathering, isUnclaimedExternal, EventTag, EVENT_TAGS, JoinOptions, EventWhen, EVENT_WHEN, matchesWhen, EventPayload, EventTemplate, TemplateField, CUSTOM_TEMPLATE, SUPPORT_RULES, MeetupCreateRequest, MeetupPlace, MeetupFormSource, PlaceItem, WishSummaryItem, WishWindow, MeetupStats, PayTo, UserProfile } from '../types';
 import { telegramService } from '../services/telegram';
 import { api } from '../services/api';
 import { BottomSheet } from '../components/ui/BottomSheet';
@@ -44,7 +44,7 @@ import { DemandMapBox } from '../components/common/SmartGatherBlock';
 import { DraftCardUser, isDraftNoteSnoozed, PersonalDraftNoteReel } from '../components/common/PersonalDraftNoteCard';
 import { EVENT_UPDATED } from '../context/eventUpdates';
 import { EVENT_DELETED } from '../context/admin';
-import { PARTNERS, partnerByQuery } from '../components/partners/partners';
+import { findCityBySlug, inBelarusBounds } from '../config/belarusCities';
 
 export const MINSK_SPOTS_PRESETS: Array<{ name: string; aliases: string[]; coords: [number, number] }> = [
   { name: 'ул. Ленина 5', aliases: ['ленина 5', 'ленина, 5', 'ул. ленина 5', 'ленина'], coords: [53.8998, 27.5585] },
@@ -85,29 +85,45 @@ const addressVariants = (address: string): string[] => {
   return [...new Set(variants)].filter((v) => v.length >= 3);
 };
 
-const withCity = (q: string) => (q.toLowerCase().includes('минск') ? q : `Беларусь, Минск, ${q}`);
-const inMinsk = (lat: number, lng: number) => lat >= 53.7 && lat <= 54.1 && lng >= 27.3 && lng <= 27.85;
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// Яндекс: принимаем только конкретное место (дом, улица, метро, парк), а не «весь Минск»
-const geocodeYandex = async (q: string): Promise<FoundPlace | null> => {
+const withCity = (q: string, cityName = 'Минск') => {
+  const cleanCity = (cityName || 'Минск').replace(/^(г\.|д\.|аг\.|г\.п\.|п\.)\s*/i, '').trim() || 'Минск';
+  const low = q.toLowerCase();
+  if (low.includes(cleanCity.toLowerCase()) || low.includes('беларусь')) return q;
+  return `Беларусь, ${cleanCity}, ${q}`;
+};
+
+const stripCityPrefix = (line: string, cityName = 'Минск') => {
+  let out = line.replace(/^Беларусь,\s*/i, '').replace(/^[^,]*область,\s*/i, '').replace(/^[^,]*район,\s*/i, '');
+  const cleanCity = (cityName || 'Минск').replace(/^(г\.|д\.|аг\.|г\.п\.|п\.)\s*/i, '').trim();
+  if (cleanCity) {
+    out = out.replace(new RegExp(`^(?:г\\.\\s*)?${escapeRegExp(cleanCity)},\\s*`, 'i'), '');
+  }
+  return out.replace(/^Минск,\s*/i, '');
+};
+
+// Яндекс: принимаем конкретное место (дом, улица, метро, парк) в пределах Беларуси
+const geocodeYandex = async (q: string, cityName = 'Минск', allowLocality = false): Promise<FoundPlace | null> => {
   const ymaps = (window as any).ymaps;
   if (!ymaps || typeof ymaps.geocode !== 'function') return null;
-  const res = await ymaps.geocode(withCity(q), { results: 1 });
+  const res = await ymaps.geocode(withCity(q, cityName), { results: 1 });
   const obj = res.geoObjects?.get?.(0);
   if (!obj) return null;
   const kind = obj.properties?.get('metaDataProperty.GeocoderMetaData.kind');
-  if (['country', 'province', 'area', 'locality'].includes(kind)) return null;
+  const blockedKinds = allowLocality ? ['country', 'province', 'area'] : ['country', 'province', 'area', 'locality'];
+  if (blockedKinds.includes(kind)) return null;
   const [a, b] = (obj.geometry?.getCoordinates() || []).map(Number);
   const coords: [number, number] = a > b ? [a, b] : [b, a];
-  if (!inMinsk(coords[0], coords[1])) return null;
+  if (!inBelarusBounds(coords[0], coords[1])) return null;
   const line: string = obj.getAddressLine?.() || obj.properties?.get('name') || q;
-  return { coords, label: line.replace(/^Беларусь,\s*/, '').replace(/^Минск,\s*/, '') };
+  return { coords, label: stripCityPrefix(line, cityName) };
 };
 
-// OpenStreetMap: запасной вариант
-const geocodeOsm = async (q: string): Promise<FoundPlace | null> => {
+// OpenStreetMap: запасной вариант по всей Беларуси
+const geocodeOsm = async (q: string, cityName = 'Минск'): Promise<FoundPlace | null> => {
   const response = await fetch(
-    `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(withCity(q))}`,
+    `https://nominatim.openstreetmap.org/search?format=json&countrycodes=by&limit=1&q=${encodeURIComponent(withCity(q, cityName))}`,
     { headers: { 'Accept-Language': 'ru' } }
   );
   if (!response.ok) return null;
@@ -115,7 +131,7 @@ const geocodeOsm = async (q: string): Promise<FoundPlace | null> => {
   if (!Array.isArray(data) || !data[0]) return null;
   const lat = parseFloat(data[0].lat);
   const lng = parseFloat(data[0].lon);
-  if (isNaN(lat) || isNaN(lng) || !inMinsk(lat, lng)) return null;
+  if (isNaN(lat) || isNaN(lng) || !inBelarusBounds(lat, lng)) return null;
   // «15, Юрово-Завальная улица, …» → «Юрово-Завальная улица, 15»
   const [first, second] = String(data[0].display_name || q).split(',').map((p: string) => p.trim());
   const label = /^\d/.test(first) && second ? `${second}, ${first}` : first;
@@ -123,34 +139,39 @@ const geocodeOsm = async (q: string): Promise<FoundPlace | null> => {
 };
 
 /**
- * Ищет место встречи. Возвращает null, если адрес не нашёлся —
- * тогда не ставим сходку куда попало, а просим уточнить адрес
+ * Ищет место встречи в городе пользователя (или любом названном месте Беларуси).
+ * Возвращает null, если адрес не нашёлся — тогда не ставим сходку куда попало, а просим уточнить адрес
  */
-export const findEventPlace = async (address: string): Promise<FoundPlace | null> => {
+export const findEventPlace = async (
+  address: string,
+  opts?: { cityId?: string; cityName?: string }
+): Promise<FoundPlace | null> => {
   const trimmed = address.trim();
   if (!trimmed) return null;
-
-  // Партнёрские места ГУЛЯЙ! — сразу точные координаты и название, чтобы подтянулась скидка
-  const partner = partnerByQuery(trimmed);
-  if (partner) return { coords: partner.coordinates, label: `${partner.name}, ${partner.address}` };
+  const cityId = (opts?.cityId || 'minsk').trim().toLowerCase();
+  const cityName = (opts?.cityName || 'Минск').trim() || 'Минск';
+  const isMinsk = !cityId || cityId === 'minsk';
+  const isVillage = cityId.startsWith('geo:') || /^(д\.|аг\.|п\.|г\.п\.)/i.test(cityName);
 
   for (const variant of addressVariants(trimmed)) {
     try {
-      const found = await geocodeYandex(variant);
+      const found = await geocodeYandex(variant, cityName, isVillage);
       if (found) return found;
     } catch (err) {
       console.warn('Yandex Geocode error:', err);
     }
   }
 
-  // Популярные места Минска
-  const lower = trimmed.toLowerCase();
-  const spot = MINSK_SPOTS_PRESETS.find((s) => s.aliases.some((alias) => lower.includes(alias)));
-  if (spot) return { coords: spot.coords, label: spot.name };
+  // Популярные места Минска — только если организатор собирает встречу в Минске
+  if (isMinsk) {
+    const lower = trimmed.toLowerCase();
+    const spot = MINSK_SPOTS_PRESETS.find((s) => s.aliases.some((alias) => lower.includes(alias)));
+    if (spot) return { coords: spot.coords, label: spot.name };
+  }
 
   for (const variant of addressVariants(trimmed)) {
     try {
-      const found = await geocodeOsm(variant);
+      const found = await geocodeOsm(variant, cityName);
       if (found) return found;
     } catch (err) {
       console.warn('Nominatim error:', err);
@@ -171,6 +192,7 @@ export interface EventsScreenProps {
   currentUser?: DraftCardUser;
   currentUserId?: number;
   onCreateEvent?: (eventData: EventPayload) => Promise<any>;
+  onCreatedDonateBanner?: (event: AppEvent) => boolean;
   onUpdateEvent?: (eventId: string, eventData: EventPayload) => Promise<any>;
   onDeleteEvent?: (eventId: string) => Promise<any> | void;
   // options — с кем идёшь; null — «Не пойду». Вернёт обновлённую сходку или null
@@ -225,6 +247,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   currentUser,
   currentUserId: propUserId,
   onCreateEvent,
+  onCreatedDonateBanner,
   onUpdateEvent,
   onDeleteEvent,
   onJoin,
@@ -591,10 +614,18 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   ) => {
     if (formSession.current) api.trackMeetupForm({ sessionId: formSession.current.id, step, ...extra });
   };
-  const me = isKnownPoint(myCoords) ? myCoords : null;
-  // Район и расстояние у места: «Центр · 1,2 км»
+  const myCityId = ((currentUser as any)?.cityId || (typeof localStorage !== 'undefined' && localStorage.getItem('yesminsk_city_id')) || 'minsk')
+    .trim()
+    .toLowerCase();
+  const myKnownCity = findCityBySlug(myCityId);
+  const myCityName =
+    ((currentUser as any)?.cityName || myKnownCity?.name || (typeof localStorage !== 'undefined' && localStorage.getItem('yesminsk_city_name')) || 'Минск').trim();
+  const isMinskCity = !myCityId || myCityId === 'minsk';
+  const myCityCenterCoords: [number, number] = myKnownCity?.coords || (Array.isArray(myCoords) && myCoords.length === 2 ? myCoords : [53.9045, 27.5615]);
+  const me = isMinskCity ? (isKnownPoint(myCoords) ? myCoords : null) : (Array.isArray(myCoords) && myCoords.length === 2 ? myCoords : myCityCenterCoords);
+  // Район и расстояние у места: «Центр · 1,2 км» (в регионах районы Минска не подписываем)
   const whereLine = (coords?: [number, number] | null) =>
-    [areaOf(coords), me && coords ? formatDistance(distanceMeters(me, coords)) : null].filter(Boolean).join(' · ');
+    [isMinskCity ? areaOf(coords) : null, me && coords ? formatDistance(distanceMeters(me, coords)) : null].filter(Boolean).join(' · ');
   // Подсказки в поле «Где встречаемся?» — только по делу: места из «Мест» того типа, что нужен шаблону (кофе → кофейни).
   // Подходящих нет — не подставляем «лучшие по рейтингу»: для бассейна кинотеатр только сбивает
   const placeTypes = template && template.key !== CUSTOM_TEMPLATE ? template.placeTypes : [];
@@ -603,35 +634,31 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     // Знаем, где человек, — сначала ближайшие
     return (me ? [...matching].sort((a, b) => distanceMeters(me, a.coordinates) - distanceMeters(me, b.coordinates)) : matching).slice(0, 8);
   })();
-  // Партнёры ГУЛЯЙ! со скидкой — всегда в начале подсказок, если подходят по формату (или в «Своей идее»)
-  const partnerHints = (() => {
-    const matching = placeTypes.length
-      ? PARTNERS.filter((p) => p.placeTypes.some((t) => placeTypes.includes(t)))
-      : PARTNERS;
-    return me ? [...matching].sort((a, b) => distanceMeters(me, a.coordinates) - distanceMeters(me, b.coordinates)) : matching;
-  })();
-  // Популярные точки Минска (парки, скверы, площади) — для прогулки, спорта и своей идеи; в кафе, кино и бане они мимо
-  const showSpots = !template || template.key === CUSTOM_TEMPLATE || placeTypes.some((t) => t === 'Парк' || t === 'Сквер');
-  // Один ряд кнопок: сначала партнёры со скидкой, за ними подходящие «Места» (с placeId) и точки Минска
+  // Популярные точки Минска (парки, скверы, площади) — только для Минска
+  const showSpots = isMinskCity && (!template || template.key === CUSTOM_TEMPLATE || placeTypes.some((t) => t === 'Парк' || t === 'Сквер'));
+  // Один ряд кнопок: подходящие места из «Мест» (с placeId), за ними точки Минска. Пусто — ряда нет, остаются адрес и карта
   const placeChips = [
-    ...partnerHints.map((p) => ({
-      key: `partner-${p.id}`,
-      placeId: null as string | null,
-      name: `${p.name} · ${p.discount.value}`,
-      text: `${p.name}, ${p.address}`,
-      coords: p.coordinates
-    })),
-    ...placeHints
-      .filter((p) => !partnerHints.some((partner) => partner.name.toLowerCase() === p.name.toLowerCase()))
-      .map((p) => ({ key: `p-${p.id}`, placeId: p.id as string | null, name: p.name, text: p.address && p.address !== p.name ? `${p.name}, ${p.address}` : p.name, coords: p.coordinates })),
+    ...placeHints.map((p) => ({ key: `p-${p.id}`, placeId: p.id as string | null, name: p.name, text: p.address && p.address !== p.name ? `${p.name}, ${p.address}` : p.name, coords: p.coordinates })),
     ...(showSpots ? (me ? [...MINSK_SPOTS_PRESETS].sort((a, b) => distanceMeters(me, a.coords) - distanceMeters(me, b.coords)) : MINSK_SPOTS_PRESETS) : [])
       .slice(0, 6)
       .filter((spot) => !placeHints.some((p) => p.name === spot.name))
       .map((spot) => ({ key: `s-${spot.name}`, placeId: null as string | null, name: spot.name, text: spot.name, coords: spot.coords }))
   ];
 
-  // Выбор района вместо точного места: открывается чипом «🤔 Решим вместе» (или кнопкой, если ряда мест нет)
-  const areaPicker = isAreaPickerOpen ? (
+  const handlePickCityCenterTogether = () => {
+    telegramService.haptic('selection');
+    setLocationName(`${myCityName}, в центре (решим вместе)`);
+    setCustomCoords(myCityCenterCoords);
+    setPlaceLabel(M.areaOnlyLabel);
+    setPlaceNotFound(false);
+    setIsPickedOnMap(true);
+    setPlaceId(null);
+    setIsAreaPickerOpen(false);
+    setFormError(null);
+  };
+
+  // Выбор района вместо точного места (для Минска): открывается чипом «🤔 Решим вместе»
+  const areaPicker = isMinskCity && isAreaPickerOpen ? (
     <>
       <p className="mb-1.5 text-cap text-zine-inkMuted">{M.areaOnlyHint}</p>
       <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-5 px-5 mb-3">
@@ -914,7 +941,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     if (!addr.trim()) return null;
     setIsGeocoding(true);
     try {
-      const found = await findEventPlace(addr.trim());
+      const found = await findEventPlace(addr.trim(), { cityId: myCityId, cityName: myCityName });
       setCustomCoords(found ? found.coords : null);
       setPlaceLabel(found ? found.label : null);
       setPlaceNotFound(!found);
@@ -1057,8 +1084,8 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
         resolvedCoords = found.coords;
       }
 
-      // «Гуляем в Уручье», а точка в центре — переспрашиваем, но не запрещаем
-      const far = farMentionedArea(`${title}\n${description}`, resolvedCoords as [number, number]);
+      // «Гуляем в Уручье», а точка в центре — переспрашиваем (только для районов Минска)
+      const far = isMinskCity ? farMentionedArea(`${title}\n${description}`, resolvedCoords as [number, number]) : null;
       if (far && !(await telegramService.confirm(M.areaMismatch(far.mentioned, areaOf(resolvedCoords as [number, number]), far.distanceKm), { okText: M.areaMismatchOk }))) {
         return;
       }
@@ -1121,8 +1148,9 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
       closeModal();
       telegramService.haptic('success');
       onRefreshEvents?.();
+      const bannerQueued = createdEvent ? onCreatedDonateBanner?.(createdEvent) : false;
       // Новая сходка со взносом организатору — попросить поддержать приложение (не чаще раза в неделю)
-      if (!editingEventId && isPaid && payTo === 'host' && takeHostDonateTurn()) setHostDonateOpen(true);
+      if (!bannerQueued && !editingEventId && isPaid && payTo === 'host' && takeHostDonateTurn()) setHostDonateOpen(true);
     } catch (err: any) {
       failForm(err.message || M.saveFailed, 'server');
     } finally {
@@ -2118,6 +2146,10 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                       <button
                         type="button"
                         onClick={() => {
+                          if (!isMinskCity) {
+                            handlePickCityCenterTogether();
+                            return;
+                          }
                           telegramService.haptic('selection');
                           setIsAreaPickerOpen((v) => !v);
                         }}
@@ -2208,12 +2240,16 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => {
+                      if (!isMinskCity) {
+                        handlePickCityCenterTogether();
+                        return;
+                      }
                       telegramService.haptic('selection');
                       setIsAreaPickerOpen((v) => !v);
                     }}
                     className="w-full min-h-[44px] rounded-zine-sm border-2 border-dashed border-zine-border text-cap font-semibold text-zine-ink cursor-pointer"
                   >
-                    {M.areaOnlyBtn}
+                    {isMinskCity ? M.areaOnlyBtn : `🤔 В центре (${myCityName}) · точное место решим вместе`}
                   </button>
                 )}
                 {placeChips.length === 0 && areaPicker}
@@ -2223,9 +2259,9 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                     <MapPinned size={18} className="text-zine-sage shrink-0" />
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm2 font-bold truncate">{placeLabel}</span>
-                      {(areaOf(customCoords) || me) && (
+                      {((isMinskCity ? areaOf(customCoords) : myCityName) || me) && (
                         <span className="block text-xs text-zine-inkMuted">
-                          {[areaOf(customCoords), me ? M.fromYou(formatDistance(distanceMeters(me, customCoords)) || '') : null].filter(Boolean).join(' · ')}
+                          {[isMinskCity ? areaOf(customCoords) : myCityName, me ? M.fromYou(formatDistance(distanceMeters(me, customCoords)) || '') : null].filter(Boolean).join(' · ')}
                         </span>
                       )}
                     </span>
@@ -2667,7 +2703,8 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
 
       {isMapPickerOpen && (
         <MapPicker
-          initial={customCoords}
+          initial={customCoords || myCityCenterCoords}
+          cityName={myCityName}
           onClose={() => setIsMapPickerOpen(false)}
           onPick={(coords, address) => {
             setIsMapPickerOpen(false);

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { thumb } from '../../utils/thumb';
+import { formatUserAreaLabel } from '../../config/belarusCities';
 import { Loader2, Check } from 'lucide-react';
 import { UserProfile, WishWindow } from '../../types';
 import { api } from '../../services/api';
@@ -197,7 +198,7 @@ export const WishKindSheet: React.FC<{
                       {u.firstName}
                       {u.age ? `, ${u.age}` : ''}
                     </span>
-                    <span className="block text-sm2 text-zine-inkMuted truncate">{u.isTourist ? 'В Минске проездом' : u.areaName || 'Минск'}</span>
+                    <span className="block text-sm2 text-zine-inkMuted truncate">{formatUserAreaLabel(u)}</span>
                     {u.bio && <span className="text-sm2 text-zine-ink line-clamp-1">{u.bio}</span>}
                   </span>
                 </button>

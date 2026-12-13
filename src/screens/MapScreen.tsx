@@ -5,11 +5,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { thumb, NO_PHOTO } from '../utils/thumb';
 import { api } from '../services/api';
 import { Pencil, Eye, EyeOff, Loader2, X, MapPin, Map as MapIcon, List, Forward } from 'lucide-react';
-import { ActivityGoal, UserProfile, LiveStatus, AppEvent, JoinOptions, placesForKids, EventWhen, EVENT_WHEN, matchesWhen, isAvailableNow, GoalFilter, matchesGoalFilter, PlaceItem, PlaceMood, PollData } from '../types';
+import { ActivityGoal, CityStatus, UserProfile, LiveStatus, AppEvent, JoinOptions, placesForKids, EventWhen, EVENT_WHEN, matchesWhen, isAvailableNow, GoalFilter, matchesGoalFilter, PlaceItem, PlaceMood, PollData } from '../types';
+import { BELARUS_TEXTS as BT } from '../texts/belarus';
+import { CityIgniteCard } from '../components/common/CityIgniteCard';
 import { MoodChips, MoodPicker, MoodFilter } from '../components/places/MoodPicker';
 import { PlaceSheet } from '../components/places/PlaceSheet';
 import { PlaceTypeFilter } from '../components/places/PlaceTypeFilter';
-import type { Partner } from '../components/partners/partners';
 import { telegramService } from '../services/telegram';
 import { MinskMap } from '../components/map/MinskMap';
 import { LiveStatusAnnouncement } from '../components/map/LiveStatusAnnouncement';
@@ -36,6 +37,8 @@ export interface MapScreenProps {
     avatarUrl?: string;
     goal?: ActivityGoal;
     area?: string;
+    cityId?: string;
+    cityName?: string;
     coordinates?: [number, number];
     bio?: string;
     age?: string | number;
@@ -74,13 +77,14 @@ export interface MapScreenProps {
   onOpenWishes?: () => void;
   onOpenPlaces?: () => void;
   onCreateEventAtPlace: (place: PlaceItem) => void;
-  onCreateEventAtPartner: (partner: Partner) => void;
   onToggleSavePlace: (place: PlaceItem) => Promise<PlaceItem>;
   initialPlaceId?: string | null;
-  initialPartner?: Partner;
-  onInitialPartnerUsed: () => void;
   poll?: PollData | null;               // опрос автора: пока не проголосовал, подпись в шапке зовёт голосовать
   onOpenPoll?: () => void;
+  cityStatus?: CityStatus | null;
+  belarusView?: boolean;
+  onToggleBelarusView?: () => void;
+  onOpenCityPicker?: () => void;
 }
 
 export type MapMode = 'all' | 'people' | 'events' | 'places';
@@ -128,10 +132,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
   mapMode,
   onChangeMapMode,
   onCreateEventAtPlace,
-  onCreateEventAtPartner,
   initialPlaceId,
-  initialPartner,
-  onInitialPartnerUsed,
   poll,
   onOpenPoll,
   onOpenEvents,
@@ -142,6 +143,10 @@ export const MapScreen: React.FC<MapScreenProps> = ({
   onOpenWishes,
   onOpenPlaces,
   onToggleSavePlace,
+  cityStatus,
+  belarusView = false,
+  onToggleBelarusView,
+  onOpenCityPicker,
 }) => {
   // Сходки на карте: только предстоящие (как в ленте «Сходки» — начавшиеся больше получаса назад не показываем) и фильтр по времени
   const [eventWhen, setEventWhen] = useState<EventWhen>('all');
@@ -288,9 +293,6 @@ export const MapScreen: React.FC<MapScreenProps> = ({
   return (
     <div className="relative h-full w-full overflow-hidden bg-zine-paper">
       <MinskMap
-        initialPartner={initialPartner}
-        onInitialPartnerUsed={onInitialPartnerUsed}
-        onCreateEventAtPartner={onCreateEventAtPartner}
         statusTopInset={mapMode === 'people' ? 176 : 124}
         users={mapMode === 'people' ? filteredUsers : mapMode === 'all' ? usersForMe : NO_USERS}
         events={mapMode === 'events' ? filteredEvents : mapMode === 'all' ? upcomingEvents : NO_EVENTS}
@@ -319,6 +321,10 @@ export const MapScreen: React.FC<MapScreenProps> = ({
         }}
         onUpdateLocation={onUpdateLocation}
         shownCoords={currentUser?.shownCoordinates}
+        cityId={cityStatus?.cityId || currentUser?.cityId || 'minsk'}
+        cityCenter={cityStatus?.center}
+        expandedRadius={Boolean(cityStatus && !cityStatus.ignited)}
+        belarusView={belarusView}
         picking={isPicking}
         onPickCenter={(fn) => (getMapCenter.current = fn)}
         pickHint={
@@ -380,15 +386,29 @@ export const MapScreen: React.FC<MapScreenProps> = ({
                     </button>
                   </span>
                   <span className="flex-1 min-w-0 text-left leading-tight">
-                    <button
-                      onClick={() => {
-                        telegramService.haptic('selection');
-                        onOpenPeople();
-                      }}
-                      className="block max-w-full text-left text-sm2 font-bold text-zine-ink cursor-pointer"
-                    >
-                      {peopleCount.toLocaleString('ru-RU')} с нами
-                    </button>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        onClick={() => {
+                          telegramService.haptic('selection');
+                          onOpenPeople();
+                        }}
+                        className="text-left text-sm2 font-bold text-zine-ink cursor-pointer"
+                      >
+                        {peopleCount.toLocaleString('ru-RU')} с нами
+                      </button>
+                      {onOpenCityPicker && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            telegramService.haptic('light');
+                            onOpenCityPicker();
+                          }}
+                          className="h-6 px-2 rounded-full bg-zine-card border border-zine-border text-cap font-bold text-zine-terracotta truncate max-w-[130px] cursor-pointer active:scale-95 transition-transform"
+                        >
+                          {currentUser?.cityName || cityStatus?.cityName || 'Минск'} ▾
+                        </button>
+                      )}
+                    </div>
                     {isPollPending ? (
                       // Опрос: плашка-кнопка, чтобы заметили; спрашиваем по-человечески
                       <button
@@ -584,24 +604,54 @@ export const MapScreen: React.FC<MapScreenProps> = ({
         />
       )}
 
-      {(mapMode === 'people' || mapMode === 'all') && fewPeople && !isFewHintClosed && (
-        <div className={`absolute left-4 right-[72px] ${overlayTop} z-20 p-3.5 rounded-zine bg-zine-cardElevated shadow-zine-float`}>
-          <div className="flex items-start gap-2">
-            <p className="flex-1 text-sm2 text-zine-ink">
-              <b>Рядом пока мало людей.</b> Позови друзей, вместе веселее 💛
-            </p>
-            <button onClick={() => setIsFewHintClosed(true)} aria-label="Скрыть" className="w-8 h-8 -mt-1 -mr-1 rounded-full flex items-center justify-center text-zine-inkMuted cursor-pointer">
-              <X size={18} />
+      {(mapMode === 'people' || mapMode === 'all') && !belarusView && cityStatus && !cityStatus.ignited && cityStatus.cityId !== 'minsk' ? (
+        <div className={`absolute inset-x-0 ${overlayTop} z-20 pointer-events-none`}>
+          <CityIgniteCard status={cityStatus} compact onChangeCity={onOpenCityPicker} />
+        </div>
+      ) : (
+        (mapMode === 'people' || mapMode === 'all') &&
+        !belarusView &&
+        fewPeople &&
+        !isFewHintClosed && (
+          <div className={`absolute left-4 right-[72px] ${overlayTop} z-20 p-3.5 rounded-zine bg-zine-cardElevated shadow-zine-float`}>
+            <div className="flex items-start gap-2">
+              <p className="flex-1 text-sm2 text-zine-ink">
+                <b>Рядом пока мало людей.</b> Позови друзей, вместе веселее 💛
+              </p>
+              <button onClick={() => setIsFewHintClosed(true)} aria-label="Скрыть" className="w-8 h-8 -mt-1 -mr-1 rounded-full flex items-center justify-center text-zine-inkMuted cursor-pointer">
+                <X size={18} />
+              </button>
+            </div>
+            <button
+              onClick={() => {
+                telegramService.haptic('selection');
+                telegramService.shareApp({ cityId: currentUser?.cityId, cityName: currentUser?.cityName });
+              }}
+              className="mt-2 w-full h-11 rounded-zine-sm bg-zine-terracotta text-white text-sm2 font-bold cursor-pointer"
+            >
+              💌 Позвать друзей
             </button>
           </div>
+        )
+      )}
+
+      {/* Кнопка переключения масштаба «🇧🇾 Вся Беларусь» / «📍 Мой город» в одном ряду между Донатом и GPS */}
+      {onToggleBelarusView && !isPicking && !isEventsList && (
+        <div className="absolute right-[64px] bottom-7 z-20">
           <button
+            type="button"
             onClick={() => {
               telegramService.haptic('selection');
-              telegramService.shareApp();
+              onToggleBelarusView();
             }}
-            className="mt-2 w-full h-11 rounded-zine-sm bg-zine-terracotta text-white text-sm2 font-bold cursor-pointer"
+            aria-pressed={belarusView}
+            className={`min-h-11 px-3.5 rounded-full border text-sm2 font-bold shadow-zine flex items-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-95 transition-transform ${
+              belarusView
+                ? 'bg-zine-terracotta text-white border-zine-terracotta'
+                : 'bg-zine-cardElevated text-zine-ink border-zine-border'
+            }`}
           >
-            💌 Позвать друзей
+            <span>{belarusView ? BT.myCityBtn(currentUser?.cityName || cityStatus?.cityName) : BT.belarusBtn}</span>
           </button>
         </div>
       )}
@@ -609,7 +659,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
       {/* Живая Искра (НЕ)Сводник: вылезает из-за кнопки Доната */}
       <IskraCompanion
         hidden={isPicking || isEventsList || Boolean(selectedUser) || Boolean(selectedEvent) || Boolean(selectedPlace) || isDonateOpen || isStatusEditorOpen || isMySheetOpen || isFiltersOpen}
-        quietStart={Boolean(isPlaces && (places.length === 0 || isMoodPickerOpen)) || Boolean((mapMode === 'people' || mapMode === 'all') && fewPeople && !isFewHintClosed)}
+        quietStart={Boolean(isPlaces && (places.length === 0 || isMoodPickerOpen)) || Boolean((mapMode === 'people' || mapMode === 'all') && !belarusView && fewPeople && !isFewHintClosed)}
         onOpenDonate={() => setIsDonateOpen(true)}
         onAction={(action: IskraAction, targetId?: string) => {
           if (action === 'open_people') {
@@ -638,6 +688,14 @@ export const MapScreen: React.FC<MapScreenProps> = ({
           } else if (action === 'open_places') {
             if (onOpenPlaces) onOpenPlaces();
             else onChangeMapMode('places');
+          } else if (action === 'open_share') {
+            telegramService.shareApp({
+              cityId: cityStatus?.cityId || currentUser?.cityId,
+              cityName: cityStatus?.cityName || currentUser?.cityName,
+              cityCount: cityStatus?.cityCount,
+              cityGoal: cityStatus?.cityGoal,
+              ignited: cityStatus?.ignited
+            });
           }
         }}
       />

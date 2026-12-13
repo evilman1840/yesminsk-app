@@ -37,7 +37,7 @@ export const ActivitySheet: React.FC<{
         <ActivityRow
           emoji="🎯"
           title="Подобрано под твои интересы"
-          text="Встречи по Минску под твою анкету и бюджет"
+          text="Живые встречи рядом под твою анкету и бюджет"
           count={forYouCount}
           onClick={onForYou}
         />

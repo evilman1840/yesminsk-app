@@ -4,6 +4,7 @@ import { AppEvent, HostInfo, MonthHost } from '../../types';
 import { thumb, NO_PHOTO } from '../../utils/thumb';
 import { telegramService } from '../../services/telegram';
 import { MEETUP_TEXTS as M } from '../../texts/meetups';
+import { BELARUS_TEXTS as BT } from '../../texts/belarus';
 import { BottomSheet } from '../ui/BottomSheet';
 import { DonateSheet } from './DonateSheet';
 import { api } from '../../services/api';
@@ -31,8 +32,17 @@ export const HostBadges: React.FC<{ host?: Partial<HostInfo> | null; className?:
     if (isOpen && hostsLink) loadMonthHosts().then((h) => setHasHosts(h.length > 0));
   }, [isOpen, hostsLink]);
   const starter = Boolean(host?.held) && !host?.active;
-  if (!host || (!starter && !host.active && !host.supporter)) return null;
-  const label = [starter ? M.badgeStarter : '', host.active ? M.badgeActive : '', host.supporter ? M.badgeSupporter : ''].filter(Boolean).join(', ');
+  const invited = host?.invited || 0;
+  const isSoul = invited >= 3;
+  const isFriend = invited >= 1 && !isSoul;
+  if (!host || (!starter && !host.active && !host.supporter && !host.buddy && !invited)) return null;
+  const label = [
+    starter ? M.badgeStarter : '',
+    host.active ? M.badgeActive : '',
+    host.buddy ? BT.badgeBuddy : '',
+    isSoul ? BT.badgeSoul : isFriend ? BT.badgeFriend : '',
+    host.supporter ? M.badgeSupporter : ''
+  ].filter(Boolean).join(', ');
   return (
     <>
       <button
@@ -51,6 +61,9 @@ export const HostBadges: React.FC<{ host?: Partial<HostInfo> | null; className?:
       >
         {starter && <span aria-hidden>🌱</span>}
         {host.active && <span aria-hidden>🔥</span>}
+        {host.buddy && <span aria-hidden>{BT.badgeBuddyEmoji}</span>}
+        {isSoul && <span aria-hidden>{BT.badgeSoulEmoji}</span>}
+        {isFriend && <span aria-hidden>{BT.badgeFriendEmoji}</span>}
         {host.supporter && <span aria-hidden>🍩</span>}
       </button>
       {(isOpen || isDonateOpen || isHostsOpen) && (
@@ -70,7 +83,32 @@ export const HostBadges: React.FC<{ host?: Partial<HostInfo> | null; className?:
                   <p className="text-body font-bold text-zine-ink">{M.badgeSupporter}</p>
                   <p className="mt-1 text-sm2 text-zine-ink">{M.badgeSupporterText}</p>
                 </div>
+                {host.buddy && (
+                  <div className="p-4 rounded-zine-sm bg-zine-mustard/15 border border-zine-mustard/35">
+                    <p className="text-body font-bold text-zine-ink">{BT.badgeBuddy}</p>
+                    <p className="mt-1 text-sm2 text-zine-ink">{BT.badgeBuddyText}</p>
+                  </div>
+                )}
+                <div className={`p-4 rounded-zine-sm bg-zine-card ${invited >= 1 ? '' : 'opacity-70'}`}>
+                  <p className="text-body font-bold text-zine-ink">{BT.badgeFriend}</p>
+                  <p className="mt-1 text-sm2 text-zine-ink">{BT.badgeFriendText}</p>
+                </div>
+                <div className={`p-4 rounded-zine-sm bg-zine-card ${isSoul ? '' : 'opacity-70'}`}>
+                  <p className="text-body font-bold text-zine-ink">{BT.badgeSoul}</p>
+                  <p className="mt-1 text-sm2 text-zine-ink">{BT.badgeSoulText}</p>
+                </div>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  telegramService.haptic('selection');
+                  setIsOpen(false);
+                  telegramService.shareApp();
+                }}
+                className="mt-4 w-full h-12 rounded-full bg-zine-ink text-zine-paper text-body font-bold cursor-pointer active:scale-[0.98] transition-transform"
+              >
+                {BT.badgeSoulEmoji} {BT.badgeInviteBtn}
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -78,7 +116,7 @@ export const HostBadges: React.FC<{ host?: Partial<HostInfo> | null; className?:
                   setIsOpen(false);
                   setIsDonateOpen(true);
                 }}
-                className="mt-4 w-full h-12 rounded-full bg-zine-terracotta text-white text-body font-bold cursor-pointer active:scale-[0.98] transition-transform"
+                className="mt-2 w-full h-12 rounded-full bg-zine-terracotta text-white text-body font-bold cursor-pointer active:scale-[0.98] transition-transform"
               >
                 🍩 {M.badgeDonate}
               </button>

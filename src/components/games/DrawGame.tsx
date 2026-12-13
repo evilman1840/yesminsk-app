@@ -553,7 +553,7 @@ export const DrawGame: React.FC<{
                   lobby.myComics.map((c) => (
                     <button
                       key={c.id}
-                      onClick={() => (c.status === 'finished' ? openComic(c.id, !c.unseen) : showToast('Комикс ещё в пути по Минску!'))}
+                      onClick={() => (c.status === 'finished' ? openComic(c.id, !c.unseen) : showToast('Комикс ещё в пути!'))}
                       className="w-full p-3.5 rounded-2xl bg-zine-cardElevated border border-zine-border text-left flex items-center justify-between gap-3 active:scale-[0.99] transition-transform"
                     >
                       <div className="min-w-0">
@@ -938,6 +938,7 @@ export const DrawGame: React.FC<{
                           >
                             <span className="truncate">
                               {s.kind === 'draw' ? `🎨 Рисунок · ${s.firstName}` : `💬 «${s.text}» · ${s.firstName}`}
+                              {s.areaName ? ` (${s.areaName})` : ''}
                             </span>
                             <span className="text-base shrink-0">{voted ? '👑' : '🏆'}</span>
                           </button>
@@ -996,7 +997,7 @@ export const DrawGame: React.FC<{
       <BottomSheet onClose={() => setShareOpen(false)} title={DT.shareSheetTitle}>
           <div className="flex flex-col gap-3 pb-2">
             <div className="p-3 rounded-2xl border border-zine-border bg-[#FAF7F2] text-[#2B2623] flex flex-col gap-2">
-              <div className="text-[11px] font-extrabold text-[#D95C3C]">ГУЛЯЙ! · МИНСК РИСУЕТ</div>
+              <div className="text-[11px] font-extrabold text-[#D95C3C]">ГУЛЯЙ! · БЕЛАРУСЬ РИСУЕТ</div>
               <div className="font-serif font-bold text-sm leading-snug">
                 Было: «{comic.prompt}» → Стало: «{comic.steps[comic.steps.length - 1]?.text || '…'}» 😂
               </div>

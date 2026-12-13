@@ -28,6 +28,9 @@ import { useBackButton, useClosingConfirmation, useMainButton } from '../hooks/u
 import { NO_PHOTO_URL } from '../utils/thumb';
 import { NearbySettingsBlock } from '../components/common/NearbySettingsBlock';
 import { NearbySettings } from '../texts/nearby';
+import { CityPickerSheet } from '../components/common/CityPickerSheet';
+import { MapPicker } from '../components/common/MapPicker';
+import { findCityBySlug } from '../config/belarusCities';
 
 interface ProfileFormScreenProps {
   initialData?: {
@@ -56,6 +59,8 @@ interface ProfileFormScreenProps {
     ventUntil?: string | null;
     avatarUrl?: string;
     area?: string;
+    cityId?: string;
+    cityName?: string;
     isTourist?: boolean;
     isProfileActive?: boolean;
     isGuide?: boolean;
@@ -88,6 +93,9 @@ interface ProfileFormScreenProps {
     avatarUrl?: string;
     photos: string[]; // id ещё до 5 фото
     area: string;
+    cityId?: string;
+    cityName?: string;
+    cityCoords?: [number, number];
     isTourist: boolean;
     isProfileActive: boolean;
     isGuide: boolean;
@@ -145,6 +153,11 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
   const [questionnaire, setQuestionnaire] = useState<Questionnaire>(initialData?.questionnaire || { version: 1 });
   const [savedQuestionnaire, setSavedQuestionnaire] = useState(JSON.stringify(initialData?.questionnaire || { version: 1 }));
   const [publicPreview, setPublicPreview] = useState(false);
+  const [cityId, setCityId] = useState<string>(initialData?.cityId || 'minsk');
+  const [cityName, setCityName] = useState<string>(initialData?.cityName || 'Минск');
+  const [cityCoords, setCityCoords] = useState<[number, number] | undefined>(undefined);
+  const [isCityPickerOpen, setIsCityPickerOpen] = useState(false);
+  const [isCityPinOpen, setIsCityPinOpen] = useState(false);
   const tgUser = telegramService.getUser();
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [legalDoc, setLegalDoc] = useState<LegalKind | null>(null);
@@ -297,7 +310,7 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
 
   const photoIds = photos.map((p) => p.id).filter(Boolean);
 
-  const settingsSnapshot = JSON.stringify([isEmpath, photoOnly, goesWith, area, digest, isGuide, isProfileActive, isPhotoUploading ? null : photoIds]);
+  const settingsSnapshot = JSON.stringify([isEmpath, photoOnly, goesWith, area, cityId, cityName, digest, isGuide, isProfileActive, isPhotoUploading ? null : photoIds]);
   const lastSavedSettings = useRef(settingsSnapshot);
   useEffect(() => {
     if (isFirstTime || settingsSnapshot === lastSavedSettings.current) return;
@@ -429,7 +442,10 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
         // Фото отправляем, только если оно новое — иначе каждое переключение настроек гоняло бы его на сервер
         avatarUrl: avatarUrl !== initialData?.avatarUrl ? avatarUrl : undefined,
         photos: photoIds,
-        area,
+        area: cityId === 'minsk' ? area : cityName,
+        cityId,
+        cityName,
+        cityCoords,
         isTourist,
         isProfileActive,
         isGuide: isGuide && !isTourist,
@@ -694,10 +710,10 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
 
           {!isFirstTime && <div className="rounded-zine bg-zine-card px-4 py-3">
             <p className="text-body font-bold">{name}{age ? `, ${age}` : ''}</p>
-            <p className="text-sm2 text-zine-inkMuted">{area} · {questionnaireCount(questionnaire)} из 8 новых ответов</p>
+            <p className="text-sm2 text-zine-inkMuted">{area}</p>
             <button type="button" onClick={() => setPublicPreview(true)} className="mt-2 w-full min-h-11 rounded-zine-sm border border-zine-border text-sm2 font-semibold">Посмотреть глазами других</button>
           </div>}
-          <QuestionnaireEditor value={questionnaire} onChange={next => {
+          <QuestionnaireEditor cityId={cityId} value={questionnaire} onChange={next => {
             if (next.activities?.length && JSON.stringify(next.activities) !== JSON.stringify(questionnaire.activities)) {
               const legacy = legacyActivities(next.activities);
               setSelectedGoals(legacy.goals); setCustomGoal(legacy.customGoal);
@@ -907,40 +923,107 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
             </div>
           </Section>
 
-          {/* Район */}
-          <Section title="Где ты в Минске?" subtitle="Точный адрес никто не увидит: метка смещается на 500-800 м, а на карте её можно передвинуть">
-            <select
-              value={area}
-              onChange={(e) => {
-                setArea(e.target.value);
-                // Новый район — и точка в нём (при сохранении возьмём центр района). Иначе оставалась старая точка,
-                // чаще всего центр Минска по умолчанию: у 1586 человек район свой, а метка и расстояние — от Немиги
-                setCoordinates(undefined);
-                telegramService.haptic('selection');
-              }}
-              className="field"
-            >
-              <option value={TOURIST_AREA}>🧳 {TOURIST_AREA}</option>
-              {AREA_GROUPS.map((g) => (
-                <optgroup key={g.title} label={g.title}>
-                  {Object.keys(g.areas).map((a) => (
-                    <option key={a} value={a}>
-                      {a}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
+          {/* Город или село Беларуси + район (для Минска) или точка (для других городов) */}
+          <Section
+            title="Где ты в Беларуси?"
+            subtitle="Точный адрес никто не увидит: метка смещается на 500-800 м, а на карте её всегда можно передвинуть"
+          >
             <button
               type="button"
-              onClick={handleGetGPS}
-              disabled={isLocating}
-              className="mt-2 w-full h-12 rounded-zine-sm bg-zine-card text-zine-ink text-sm2 font-semibold flex items-center justify-center gap-2 cursor-pointer"
+              onClick={() => {
+                telegramService.haptic('selection');
+                setIsCityPickerOpen(true);
+              }}
+              className="w-full min-h-[50px] px-4 py-2.5 rounded-zine-sm bg-zine-card border border-zine-border flex items-center justify-between gap-3 text-left cursor-pointer active:scale-[0.99] transition-transform"
             >
-              {isLocating ? <Loader2 size={18} className="animate-spin text-zine-terracotta" /> : <Navigation size={18} className="text-zine-terracotta" />}
-              <span>{isLocating ? 'Определяем…' : coordinates ? 'Место определено ✓ Обновить' : 'Определить по GPS'}</span>
+              <span className="min-w-0">
+                <span className="block text-cap text-zine-inkMuted">Город, посёлок или село</span>
+                <span className="block text-body font-bold text-zine-ink truncate">{cityName}</span>
+              </span>
+              <span className="shrink-0 px-3 py-1 rounded-full bg-zine-terracotta/12 text-zine-terracotta text-sm2 font-bold">
+                Сменить
+              </span>
             </button>
+
+            {cityId === 'minsk' ? (
+              <div className="mt-3">
+                <span className="block mb-1.5 text-sm2 font-semibold text-zine-ink">Район Минска</span>
+                <select
+                  value={area}
+                  onChange={(e) => {
+                    setArea(e.target.value);
+                    setCoordinates(undefined);
+                    telegramService.haptic('selection');
+                  }}
+                  className="field"
+                >
+                  <option value={TOURIST_AREA}>🧳 {TOURIST_AREA}</option>
+                  {AREA_GROUPS.map((g) => (
+                    <optgroup key={g.title} label={g.title}>
+                      {Object.keys(g.areas).map((a) => (
+                        <option key={a} value={a}>
+                          {a}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+            ) : findCityBySlug(cityId)?.kind === 'regional' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  telegramService.haptic('light');
+                  setIsCityPinOpen(true);
+                }}
+                className="mt-2.5 w-full min-h-[48px] rounded-zine-sm bg-zine-card border border-zine-border text-zine-ink text-sm2 font-semibold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] transition-transform"
+              >
+                <span>📍 Указать свою часть города на карте</span>
+              </button>
+            ) : (
+              <p className="mt-2.5 p-3 rounded-zine-sm bg-zine-card text-sm2 text-zine-inkMuted">
+                Твоя метка ставится у центра населённого пункта со случайным смещением 500-800 м. В ленте ты также увидишь соседей в радиусе 35 км.
+              </p>
+            )}
+
+            {(cityId === 'minsk' || findCityBySlug(cityId)?.kind === 'regional') && (
+              <button
+                type="button"
+                onClick={handleGetGPS}
+                disabled={isLocating}
+                className="mt-2 w-full h-12 rounded-zine-sm bg-zine-card text-zine-ink text-sm2 font-semibold flex items-center justify-center gap-2 cursor-pointer"
+              >
+                {isLocating ? <Loader2 size={18} className="animate-spin text-zine-terracotta" /> : <Navigation size={18} className="text-zine-terracotta" />}
+                <span>{isLocating ? 'Определяем…' : coordinates ? 'Место определено ✓ Обновить' : 'Определить по GPS'}</span>
+              </button>
+            )}
           </Section>
+
+          {isCityPickerOpen && (
+            <CityPickerSheet
+              currentCityId={cityId}
+              currentCityName={cityName}
+              onSelect={(picked) => {
+                setCityId(picked.cityId);
+                setCityName(picked.cityName);
+                setCityCoords(picked.cityCoords);
+                setCoordinates(picked.coordinates || picked.cityCoords);
+                if (picked.cityId !== 'minsk') setArea(picked.cityName);
+                setIsCityPickerOpen(false);
+              }}
+              onClose={() => setIsCityPickerOpen(false)}
+            />
+          )}
+          {isCityPinOpen && (
+            <MapPicker
+              initial={coordinates || cityCoords || findCityBySlug(cityId)?.coords}
+              onClose={() => setIsCityPinOpen(false)}
+              onPick={(coords) => {
+                setCoordinates(coords);
+                setIsCityPinOpen(false);
+              }}
+            />
+          )}
 
 
           </ProfileGroup>
@@ -1011,7 +1094,7 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
               >
                 <span>
                   <span className="block text-body font-bold text-zine-ink">🧭 Покажу город</span>
-                  <span className="block text-sm2 text-zine-inkMuted">Туристы увидят, что ты можешь показать им Минск</span>
+                  <span className="block text-sm2 text-zine-inkMuted">Гости города увидят, что ты можешь показать им {cityName || 'свой город'}</span>
                 </span>
                 <span className={`w-14 h-8 rounded-full p-1 transition-colors shrink-0 ${isGuide ? 'bg-zine-sky' : 'bg-zine-border'}`}>
                   <span className={`block w-6 h-6 rounded-full bg-white shadow transition-transform ${isGuide ? 'translate-x-6' : 'translate-x-0'}`} />

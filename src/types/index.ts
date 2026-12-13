@@ -125,6 +125,26 @@ export const eventCategoryOf = (ev: { category: EventCategory; customCategory?: 
 
 export type LiveStatus = { want: string; offer: string; expiresAt: string };
 
+export interface CityStatus {
+  cityId: string;
+  cityName: string;
+  center: [number, number]; // [lat, lng]
+  cityCount: number;
+  cityGoal: number;
+  ignited: boolean;
+  radiusKm: number;
+  inCity: string;
+}
+
+export interface BelarusCityCluster {
+  cityId: string;
+  cityName: string;
+  coords: [number, number]; // [lat, lng]
+  count: number;
+  goal: number;
+  ignited: boolean;
+}
+
 export interface UserProfile {
   questionnaire?: Questionnaire;
   id: string;
@@ -150,6 +170,8 @@ export interface UserProfile {
   mutualSerious?: boolean;   // приходит с сервера только когда «❤️ Серьёзные отношения» отмечено у обоих
   coordinates: [number, number]; // [lat, lng]
   areaName?: string;
+  cityId?: string;
+  cityName?: string;
   isTourist?: boolean;
   hasAgreedToRules?: boolean;
   blockedUsers?: number[];
@@ -162,9 +184,11 @@ export interface UserProfile {
   availableUntil?: string; // «⚡ Хочу сейчас» — до этого времени
   isGuide?: boolean;       // «🧭 Покажу город» — местный гид-волонтёр
   isSupporter?: boolean;   // «🍩 Кормлю ГУЛЯЙ-Печку» — отметил после доната
+  isBuddy?: boolean;       // «🌟 Бадди ГУЛЯЙ!» — волонтёр-помощник проекта (/buddy @ник)
   hostedCount?: number;    // сколько сходок провёл(а) — считаются только состоявшиеся
   attendedCount?: number;  // прошедшие сходки с участием человека, включая свои, без отметки «Не пришёл(ла)»
-  hostActive?: boolean;    // «🔥 Активный организатор»
+  hostActive?: boolean;    // «🔥 Майстар Сходак»
+  invitedCount?: number;   // сколько друзей привёл («🤗 Сябр ГУЛЯЙ!» от 1, «👑 Зорка ГУЛЯЙ!» от 3)
   guideAbout?: string;     // что может показать
   activeRecently?: boolean; // заходил(а) за последние 3 дня
   why?: string[];           // «почему показан»: общие планы и сходки (сервер)
@@ -320,6 +344,7 @@ export interface AppEvent {
   smartReason?: string;
   likesCount?: number;
   isLiked?: boolean;
+  donateBannerEligible?: boolean; // только в ответе на создание второй и следующих сходок
   distanceMeters?: number; // от моего места из анкеты (сервер считает)
   title: string;
   description: string;
@@ -392,8 +417,10 @@ export interface AppEvent {
 // Организатор: считаются только состоявшиеся сходки (пришли хотя бы двое)
 export interface HostInfo {
   held: number;         // всего проведено
-  active?: boolean;     // «🔥 Активный организатор»: три и больше сходок за два месяца
+  active?: boolean;     // «🔥 Майстар Сходак»: три и больше сходок за два месяца
   supporter?: boolean;  // «🍩 Кормит ГУЛЯЙ-Печку»
+  buddy?: boolean;      // «🌟 Бадди ГУЛЯЙ!» — волонтёр-помощник проекта
+  invited?: number;     // сколько друзей привёл («🤗 Сябр ГУЛЯЙ!» от 1, «👑 Зорка ГУЛЯЙ!» от 3)
   excellent?: number;   // сколько раз гости поставили «😍 Отлично»
   followers?: number;   // сколько человек подписаны «🔔 Звать на встречи автора»
 }

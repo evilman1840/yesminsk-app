@@ -3,6 +3,7 @@ import { useAnalyticsView } from '../../analytics/hooks';
 import React from 'react';
 import { UserProfile, PreferredGender, AgeRange, isAvailableNow, GoesWith, GOES_WITH, GoalFilter } from '../../types';
 import { telegramService } from '../../services/telegram';
+import { getSavedUserCity } from '../../config/belarusCities';
 import { BottomSheet } from '../ui/BottomSheet';
 import { GoalChips } from '../ui/GoalChips';
 import { currentLiveStatus } from '../common/LiveStatus';
@@ -211,7 +212,7 @@ export const PeopleFiltersSheet: React.FC<{
         <Section title="Расстояние">
           {([1, 3, 10, 0] as const).map((km) => (
             <Chip key={km} active={f.maxKm === km} onClick={() => set({ maxKm: km })}>
-              {km ? `До ${km} км` : 'Весь Минск'}
+              {km ? `До ${km} км` : getSavedUserCity().isMinsk ? 'Весь Минск' : 'Весь город'}
             </Chip>
           ))}
         </Section>

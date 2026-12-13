@@ -3,6 +3,7 @@ import { api } from '../../services/api';
 import { telegramService } from '../../services/telegram';
 import { isTouristArea } from '../../types';
 import { NEARBY_TEXTS as T, NEARBY_DEFAULT, NearbySettings } from '../../texts/nearby';
+import { getSavedUserCity } from '../../config/belarusCities';
 
 /**
  * Блок анкеты «Сходки рядом»: звать ли через бота, сколько сообщений в день и как далеко.
@@ -39,10 +40,11 @@ export const NearbySettingsBlock: React.FC<{
     }
   };
 
+  const { isMinsk, inCity } = getSavedUserCity();
   const myArea = s.radiusKm === -1;
   const where =
     s.radiusKm === 0
-      ? T.anywhere
+      ? T.anywhere(inCity)
       : myArea && locationManual
         ? T.myAreaPin
         : myArea && isTouristArea(area)
@@ -101,7 +103,7 @@ export const NearbySettingsBlock: React.FC<{
             {chips(T.radius, s.radiusKm, 'radiusKm')}
           </div>
           <p className="text-sm2 text-zine-inkMuted">{where}</p>
-          {s.radiusKm !== 0 && !locationManual && area === 'Немига / Центр' && <p className="text-sm2 text-zine-inkMuted">{T.centerHint}</p>}
+          {isMinsk && s.radiusKm !== 0 && !locationManual && area === 'Немига / Центр' && <p className="text-sm2 text-zine-inkMuted">{T.centerHint}</p>}
         </div>
       ) : (
         <p className="mt-3 text-sm2 text-zine-inkMuted">{T.off}</p>

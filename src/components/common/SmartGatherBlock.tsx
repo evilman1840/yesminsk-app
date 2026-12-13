@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Check, ChevronDown, ChevronRight, EyeOff, Heart, Loader2, MapPin, RefreshCw, RotateCcw, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
+import { getSavedUserCity } from '../../config/belarusCities';
 import { AppEvent, DemandPreviewData, eventCategoryOf, ForYouItem, PayTo } from '../../types';
 import { api } from '../../services/api';
 import { telegramService } from '../../services/telegram';
@@ -183,7 +184,7 @@ export const DemandMapBox: React.FC<{
               <div className="flex gap-2">
                 {(
                   [
-                    ['city', '🏙 Весь Минск'],
+                    ['city', getSavedUserCity().isMinsk ? '🏙 Весь Минск' : '🏙 Весь город'],
                     ['area', '📍 Только рядом']
                   ] as const
                 ).map(([id, label]) => (
@@ -290,8 +291,8 @@ export const HostSmartStatsCard: React.FC<{
           <div className="overflow-hidden">
             <p className="px-4 pb-4 text-sm2 text-zine-inkMuted">
               {sg.matchedCount
-                ? `Подобрано активных минчан: ${sg.matchedCount} · уже доставлено в подборках и приложении: ${sg.deliveredCount || 0}`
-                : 'Подбираем активных ребят по Минску под твою тему - сводка обновится через несколько минут.'}
+                ? `Подобрано активных участников: ${sg.matchedCount} · уже доставлено в подборках и приложении: ${sg.deliveredCount || 0}`
+                : `Подбираем активных ребят ${getSavedUserCity().inCity} под твою тему - сводка обновится через несколько минут.`}
             </p>
           </div>
         </div>
@@ -321,7 +322,7 @@ export const HostSmartStatsCard: React.FC<{
             <p className="text-sm2 text-zine-inkMuted">
               {demand && demand.total > 0
                 ? `Сейчас в ГУЛЯЙ активны ${demand.total} чел., которым близка твоя тема. Бережно добавим встречу в их персональные подборки и в раздел «Для тебя».`
-                : 'Бережно добавим твою встречу в персональные подборки активным ребятам по всему Минску, которым близка эта тема.'}
+                : `Бережно добавим твою встречу в персональные подборки активным ребятам ${getSavedUserCity().inCity}, которым близка эта тема.`}
             </p>
             {sg?.requested ? (
               <p className="mt-3 p-3 rounded-zine-sm bg-zine-cardElevated text-sm2 font-semibold text-zine-ink">
@@ -777,7 +778,7 @@ export const ForYouSheet: React.FC<{
   return (
     <BottomSheet title="Подобрано для тебя" onClose={onClose}>
       <p className="text-sm2 text-zine-inkMuted">
-        Встречи по Минску под твои интересы, любимых ведущих и комфортный бюджет. Твои лайки и скрытия делают следующие подборки точнее.
+        Встречи {getSavedUserCity().inCity} под твои интересы, любимых ведущих и комфортный бюджет. Твои лайки и скрытия делают следующие подборки точнее.
       </p>
 
       {/* Понятная подсказка про свайпы и кнопки */}
@@ -853,7 +854,7 @@ export const ForYouSheet: React.FC<{
           <p className="mt-1.5 text-sm2 text-zine-inkMuted">
             {noMoreLeft
               ? 'Загляни в общую ленту сходок или в сохранённые лайки ❤️ - как только появятся новые встречи, подберём ещё.'
-              : 'Нажми кнопку ниже, чтобы подобрать ещё подходящих встреч по Минску, или открой всю ленту.'}
+              : `Нажми кнопку ниже, чтобы подобрать ещё подходящих встреч ${getSavedUserCity().inCity}, или открой всю ленту.`}
           </p>
           <div className="mt-4 flex flex-col gap-2.5">
             {!noMoreLeft && (

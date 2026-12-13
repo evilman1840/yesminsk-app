@@ -1,10 +1,10 @@
 export const attendanceBadge = (count: number) => count >= 10
-  ? { emoji: '✨', label: 'В ритме Сходок', range: '10 и больше Сходок' }
-  : count >= 5
-    ? { emoji: '🎒', label: 'Частый гость', range: '5–9 Сходок' }
-    : count >= 2
-      ? { emoji: '🚶', label: 'В компании', range: '2–4 Сходки' }
-      : { emoji: '👋', label: 'Первая Сходка', range: '1 Сходка' };
+  ? { emoji: '✨', label: 'Сэрца ГУЛЯЙ!', range: '10 и больше Сходок' }
+  : count >= 6
+    ? { emoji: '🎒', label: 'Заўсёднік', range: '6-9 Сходок' }
+    : count >= 3
+      ? { emoji: '🚶', label: 'Свае людзі', range: '3-5 Сходок' }
+      : { emoji: '👋', label: 'Першы крок', range: '1-2 Сходки' };
 
 export const attendedLabel = (n: number) => `На ${n} ${n % 10 === 1 && n % 100 !== 11 ? 'Сходке' : 'Сходках'}`;
 

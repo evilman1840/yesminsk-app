@@ -1,4 +1,5 @@
-import { PARTNERS, type Partner } from '../components/partners/partners';
+import { BELARUS_TEXTS } from '../texts/belarus';
+import type { Partner } from '../components/partners/partners';
 
 export interface TelegramUser {
   id: number;
@@ -20,6 +21,17 @@ export interface ShareData {
   title: string;
   text: string;
   link: string;
+  threadsVariants?: string[];
+  cityId?: string;
+  cityName?: string;
+  cityCount?: number;
+  cityGoal?: number;
+  ignited?: boolean;
+  meetup?: {
+    title: string;
+    when: string;
+    location?: string;
+  };
 }
 export const SHARE_EVENT = 'yesminsk:share';
 const openShare = (data: ShareData) => window.dispatchEvent(new CustomEvent<ShareData>(SHARE_EVENT, { detail: data }));
@@ -388,25 +400,47 @@ export const telegramService = {
    * «Позвать на сходку»: открывает окно «Поделиться» со ссылкой-приглашением.
    * Ссылка ведёт в бота, он присылает карточку сходки с кнопкой «Открыть сходку»
    */
-  shareEvent(event: { id: string; title: string; dateTime: string }) {
+  shareEvent(event: { id: string; title: string; dateTime: string; locationName?: string }) {
     const when = new Date(event.dateTime).toLocaleString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
     openShare({
       title: 'Позвать на сходку',
       text: `Пойдём вместе? «${event.title}», ${when} 👋`,
-      link: `https://t.me/${BOT}?start=event_${event.id}`
+      link: `https://t.me/${BOT}?start=event_${event.id}`,
+      meetup: {
+        title: event.title,
+        when,
+        location: event.locationName
+      }
     });
   },
 
   /**
-   * «Позвать друзей»: личная ссылка-приглашение в приложение.
-   * Бот встретит друга словами «<имя> зовёт тебя в «ГУЛЯЙ!»», а пригласившему придёт спасибо
+   * «Позвать друзей»: прямая ссылка запуска мини-аппа с выбранным городом и ID пригласившего.
+   * Друг из Threads или Telegram попадает сразу внутрь ГУЛЯЙ! на карту своего города, а пригласившему засчитывается +1 к значку.
    */
-  shareApp() {
+  shareApp(opts?: { cityId?: string; cityName?: string; cityCount?: number; cityGoal?: number; ignited?: boolean }) {
     const me = this.getUser();
+    const savedCityId = opts?.cityId || (typeof localStorage !== 'undefined' ? localStorage.getItem('yesminsk_city_id') || 'minsk' : 'minsk');
+    const savedCityName = opts?.cityName || (typeof localStorage !== 'undefined' ? localStorage.getItem('yesminsk_city_name') || 'Минск' : 'Минск');
+    const cleanSlug = /^[a-z0-9_]+$/i.test(savedCityId) ? savedCityId.toLowerCase() : '';
+    const startAppParam = me?.id
+      ? `inv_${me.id}${cleanSlug ? `_${cleanSlug}` : ''}`
+      : cleanSlug
+        ? `city_${cleanSlug}`
+        : '';
+    const link = startAppParam
+      ? `https://t.me/${BOT}/start?startapp=${startAppParam}`
+      : `https://t.me/${BOT}/start`;
     openShare({
-      title: 'Позвать друзей',
-      text: 'Пошли со мной в «ГУЛЯЙ!»: там легко найти компанию для прогулок, кофе и выставок в Минске 👋',
-      link: me?.id ? `https://t.me/${BOT}?start=invite_${me.id}` : `https://t.me/${BOT}`
+      title: savedCityId && savedCityId !== 'minsk' ? `Позвать земляков (${savedCityName})` : 'Позвать друзей',
+      text: BELARUS_TEXTS.shareTextForCity(savedCityId, savedCityName),
+      link,
+      threadsVariants: BELARUS_TEXTS.threadsVariants(savedCityId, savedCityName),
+      cityId: savedCityId,
+      cityName: savedCityName,
+      cityCount: opts?.cityCount,
+      cityGoal: opts?.cityGoal,
+      ignited: opts?.ignited
     });
   },
 
@@ -461,10 +495,23 @@ export const telegramService = {
   /**
    * Что открыть при запуске: сходку по ссылке (?event=<id>) или вкладку (?tab=events)
    */
-  getLaunchTarget(): { eventId?: string; repeatEventId?: string; claim?: boolean; forYou?: boolean; smartInviteId?: string; legacySmartInvite?: boolean; meetupQuestion?: { askerId?: number }; nearPing?: string; settings?: string; rsvp?: 'yes' | 'no'; buddy?: boolean; attendance?: boolean; tab?: string; placeId?: string; partner?: Partner; create?: CreateMeetupLink; want?: { placeId?: string }; userId?: string; together?: boolean; chat?: boolean; hello?: boolean; duel?: boolean; wishGroupId?: string; serial?: number; game?: { id?: string; code?: string; tractor?: boolean; sea?: { id?: string; code?: string }; draw?: { id?: string } } } {
+  getLaunchTarget(): { citySlug?: string; inviterId?: number; eventId?: string; repeatEventId?: string; claim?: boolean; forYou?: boolean; smartInviteId?: string; legacySmartInvite?: boolean; meetupQuestion?: { askerId?: number }; nearPing?: string; settings?: string; rsvp?: 'yes' | 'no'; buddy?: boolean; attendance?: boolean; tab?: string; placeId?: string; create?: CreateMeetupLink; want?: { placeId?: string }; userId?: string; together?: boolean; chat?: boolean; hello?: boolean; duel?: boolean; wishGroupId?: string; serial?: number; game?: { id?: string; code?: string; tractor?: boolean; sea?: { id?: string; code?: string }; draw?: { id?: string } } } {
     const params = new URLSearchParams(window.location.search);
-    const startParam = tg()?.initDataUnsafe?.start_param || '';
-    const partnerId = startParam.startsWith('partner_') ? startParam.slice('partner_'.length) : undefined;
+    const startParam = tg()?.initDataUnsafe?.start_param || params.get('startapp') || '';
+    // Прямые ссылки на город и инвайты: startapp=city_grodno или startapp=inv_12345_grodno (а также ?city=grodno&inv=12345)
+    let citySlug = params.get('city')?.trim().toLowerCase() || undefined;
+    let inviterId = Number(params.get('inv')) || undefined;
+    if (startParam.startsWith('city_')) {
+      citySlug = startParam.slice(5).trim().toLowerCase() || citySlug;
+    } else if (startParam.startsWith('inv_')) {
+      const rest = startParam.slice(4);
+      const m = rest.match(/^(\d+)(?:_([a-z0-9_]+))?$/i);
+      if (m) {
+        const parsedInv = Number(m[1]);
+        if (Number.isSafeInteger(parsedInv) && parsedInv > 0) inviterId = parsedInv;
+        if (m[2]) citySlug = m[2].toLowerCase();
+      }
+    }
     const claimFromStart = startParam.startsWith('claim_') ? startParam.slice(6) : '';
     const eventId = params.get('event') || claimFromStart || (startParam.startsWith('event_') ? startParam.slice(6) : '') || undefined;
     const repeatEventId = params.get('repeat') || (startParam.startsWith('repeat_') ? startParam.slice(7) : '') || undefined;
@@ -486,6 +533,8 @@ export const telegramService = {
     const rsvp = params.get('rsvp');
     const asker = Number(params.get('asker'));
     return {
+      citySlug,
+      inviterId,
       eventId,
       repeatEventId,
       claim,
@@ -500,7 +549,6 @@ export const telegramService = {
       settings: params.get('settings') || undefined, // «⚙️ Настроить или выключить»: анкета сразу на блоке «Сходки рядом»
       tab: params.get('tab') || undefined,
       placeId: create || want ? undefined : params.get('place') || undefined,
-      partner: PARTNERS.find((partner) => partner.id === partnerId),
       create,
       want,
       userId: params.get('user') || undefined, // «Посмотреть анкету» из «хочет пообщаться»

@@ -13,6 +13,7 @@ import { api } from './services/api';
 import { MapScreen } from './screens/MapScreen';
 import { PARTNERS, type Partner } from './components/partners/partners';
 import { PartnerDiscountsSheet } from './components/partners/PartnerDiscountsSheet';
+import { PartnerSheet } from './components/partners/PartnerSheet';
 import { FeedScreen } from './screens/FeedScreen';
 import { EventsScreen } from './screens/EventsScreen';
 import { OnboardingScreen } from './screens/OnboardingScreen';
@@ -81,6 +82,10 @@ import { GamesScreen } from './screens/GamesScreen';
 import type { GameLaunch } from './components/people/GameReel';
 import { FirstStepsCard } from './components/people/FirstSteps';
 import { ShareSheet } from './components/common/ShareSheet';
+import { CityPickerSheet, SelectedCityResult } from './components/common/CityPickerSheet';
+import { CityIgniteCard } from './components/common/CityIgniteCard';
+import { findCityBySlug, inCityPhrase } from './config/belarusCities';
+import type { CityStatus } from './types';
 import type { MapMode } from './screens/MapScreen';
 import { NewsItem } from './services/api';
 import { AREA_COORDINATES } from './config/areas';
@@ -130,7 +135,15 @@ const getSavedCoordinates = (): [number, number] => {
 export const App: React.FC = () => {
   const [currentScreen, setCurrentScreen] = useState<
     'onboarding' | 'profile_create' | 'main' | 'feed' | 'events' | 'places' | 'news' | 'profile_edit' | 'banned' | 'deleted' | 'games'
-  >('main');
+  >(() => {
+    if (import.meta.env.DEV) {
+      const ds = new URLSearchParams(window.location.search).get('devScreen');
+      if (ds === 'onboarding') return 'onboarding';
+      if (ds === 'feed') return 'feed';
+      if (ds === 'profile') return 'profile_edit';
+    }
+    return 'main';
+  });
   // Мини-игры: открыли по ссылке на партию или приглашению знакомого
   const [gameLaunch, setGameLaunch] = useState<GameLaunch>({});
 
@@ -163,6 +176,8 @@ export const App: React.FC = () => {
     ventUntil: null as string | null,
     avatarUrl: tgUser?.photo_url || '',
     area: 'Немига / Центр',
+    cityId: (typeof localStorage !== 'undefined' && localStorage.getItem('yesminsk_city_id')) || 'minsk',
+    cityName: (typeof localStorage !== 'undefined' && localStorage.getItem('yesminsk_city_name')) || 'Минск',
     isTourist: false,
     isProfileActive: true,
     isGuide: false,
@@ -180,7 +195,45 @@ export const App: React.FC = () => {
     isSupporter: false,
     hostedCount: undefined as number | undefined,
     hostActive: false,
+    invitedCount: undefined as number | undefined,
     attendedCount: undefined as number | undefined
+  });
+
+  const launchTargetInitial = useMemo(() => telegramService.getLaunchTarget(), []);
+  const [cityStatus, setCityStatus] = useState<CityStatus | null>(() => {
+    if (import.meta.env.DEV) {
+      const devCity = new URLSearchParams(window.location.search).get('devCity');
+      const found = devCity ? findCityBySlug(devCity) : null;
+      if (found) {
+        return {
+          cityId: found.slug,
+          cityName: found.name,
+          center: found.coords,
+          cityCount: 6,
+          cityGoal: found.kind === 'town' || found.kind === 'village' ? 10 : 15,
+          ignited: false,
+          radiusKm: 35,
+          inCity: inCityPhrase(found.slug, found.name)
+        };
+      }
+    }
+    return null;
+  });
+  const [isBelarusMapView, setIsBelarusMapView] = useState(false);
+  const isBelarusMapViewRef = useRef(false);
+  isBelarusMapViewRef.current = isBelarusMapView;
+  const [isGlobalCityPickerOpen, setIsGlobalCityPickerOpen] = useState(false);
+  const [onboardingSuggestedCity, setOnboardingSuggestedCity] = useState<(SelectedCityResult & { inviterName?: string }) | null>(() => {
+    const found = launchTargetInitial.citySlug ? findCityBySlug(launchTargetInitial.citySlug) : null;
+    return found ? { cityId: found.slug, cityName: found.name, cityCoords: found.coords } : null;
+  });
+  const [pendingCitySwitch, setPendingCitySwitch] = useState<(SelectedCityResult & { inviterName?: string }) | null>(() => {
+    if (import.meta.env.DEV) {
+      const switchTo = new URLSearchParams(window.location.search).get('devSwitchCity');
+      const found = switchTo ? findCityBySlug(switchTo) : null;
+      if (found) return { cityId: found.slug, cityName: found.name, cityCoords: found.coords };
+    }
+    return null;
   });
 
   const [users, setUsers] = useState<UserProfile[]>([]);
@@ -229,8 +282,7 @@ export const App: React.FC = () => {
   const [focusProfileSection, setFocusProfileSection] = useState<MissingProfileSection | null>(null);
   const [inviteDismissed, setInviteDismissed] = useState(false);
   // Deep links always open their intended content first; no startup announcements during this session.
-  const launchTarget = useMemo(() => telegramService.getLaunchTarget(), []);
-  const inviteDeepLink = Object.values(launchTarget).some(v => v !== undefined && v !== false);
+  const inviteDeepLink = useMemo(() => Object.values(telegramService.getLaunchTarget()).some(v => v !== undefined && v !== false), []);
   // Автопоказ полноэкранного приглашения на входе убран (76,4% закрывали за 5 с): теперь оно спокойно живёт внутри карточки «Мой профиль»
   const invitePending = false;
   const markProfileInviteSeen = useCallback(() => {
@@ -379,6 +431,7 @@ export const App: React.FC = () => {
   const [isMyAuthorsOpen, setIsMyAuthorsOpen] = useState(false);
   const [isMonthHostsOpen, setIsMonthHostsOpen] = useState(false);
   const [isDiscountsOpen, setIsDiscountsOpen] = useState(false);
+  const [pollPartner, setPollPartner] = useState<Partner | null>(null);
   const [openMineAt, setOpenMineAt] = useState<number>(0);
   const [openLikedAt, setOpenLikedAt] = useState<number>(0);
   const [followingCount, setFollowingCount] = useState<number>(0);
@@ -455,7 +508,6 @@ export const App: React.FC = () => {
     }
   };
   const [initialPlaceId, setInitialPlaceId] = useState<string | null>(null);
-  const [initialPartner, setInitialPartner] = useState(launchTarget.partner);
   // Открыть форму сходки: из карточки места, по ссылке из бота или поста
   const [isAgePromptDismissed, setIsAgePromptDismissed] = useState(false);
   // Для openUserById: актуальные списки без пересоздания функции
@@ -515,7 +567,7 @@ export const App: React.FC = () => {
     try {
       const launches = Number(localStorage.getItem('yesminsk_launches') || '0') + 1;
       localStorage.setItem('yesminsk_launches', String(launches));
-      if (launchTarget.partner || launches < 2 || localStorage.getItem('yesminsk_home_tip_shown')) return;
+      if (launches < 2 || localStorage.getItem('yesminsk_home_tip_shown')) return;
       telegramService.homeScreenStatus().then((status) => {
         if (status === 'added') return;
         window.setTimeout(() => setIsHomeTipOpen(true), 4000);
@@ -617,9 +669,17 @@ export const App: React.FC = () => {
       setApiError(null);
       const coords = currentUserCoordsRef.current || getSavedCoordinates();
       const filters = filterQuery(peopleFiltersRef.current);
+      const scope = surface === 'map' && isBelarusMapViewRef.current ? 'all' : 'city';
       const [data] = await Promise.all([
-        api.getNearbyUsers({ goal: serverGoal, surface, lat: coords[0], lng: coords[1], radiusKm: 25, filters }),
-        api.getNearbyCount({ goal: serverGoal, surface, filters }).then((r) => request === peopleRequest.current && setPeopleTotal(r.total)).catch(() => {})
+        api.getNearbyUsers({ goal: serverGoal, surface, scope, lat: coords[0], lng: coords[1], radiusKm: 25, filters }),
+        api
+          .getNearbyCount({ goal: serverGoal, surface, scope, filters })
+          .then((r) => {
+            if (request !== peopleRequest.current) return;
+            setPeopleTotal(r.total);
+            if (r.cityStatus) setCityStatus(r.cityStatus);
+          })
+          .catch(() => {})
       ]);
 
       if (Array.isArray(data) && request === peopleRequest.current) {
@@ -630,6 +690,10 @@ export const App: React.FC = () => {
       }
     } catch (err: any) {
       if (request !== peopleRequest.current) return;
+      if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('devCity')) {
+        setIsUsersLoaded(true);
+        return;
+      }
       console.warn('Ошибка загрузки пользователей:', err);
       setApiError('Не получилось загрузить людей рядом. Попробуй ещё раз 🙏');
     }
@@ -676,9 +740,10 @@ export const App: React.FC = () => {
   }, [peopleFilters]);
 
   // Загрузка событий
-  const fetchEvents = useCallback(async (): Promise<AppEvent[]> => {
+  const fetchEvents = useCallback(async (scopeOverride?: 'city' | 'all'): Promise<AppEvent[]> => {
     try {
-      const data = await api.getEvents();
+      const scope = scopeOverride || (isBelarusMapViewRef.current ? 'all' : 'city');
+      const data = await api.getEvents({ scope });
       setEvents(data || []);
       return data || [];
     } catch (err: any) {
@@ -869,10 +934,14 @@ export const App: React.FC = () => {
       try {
         // Сервер перезапускается или просыпается — пробуем ещё (около 20 секунд)
         let me: any = null;
-        for (const delay of [0, 1500, 3000, 5000, 8000]) {
+        const devPreviewActive =
+          import.meta.env.DEV &&
+          (new URLSearchParams(window.location.search).has('devScreen') || new URLSearchParams(window.location.search).has('devCity'));
+        const retryDelays = devPreviewActive ? [0] : [0, 1500, 3000, 5000, 8000];
+        for (const delay of retryDelays) {
           if (delay) await new Promise((res) => setTimeout(res, delay));
           try {
-            me = await api.getMe();
+            me = await api.getMe(launchTargetInitial.inviterId);
             break;
           } catch (e: any) {
             // 4xx (кроме 408/429) — повтор не поможет
@@ -885,6 +954,12 @@ export const App: React.FC = () => {
         isAdminRef.current = Boolean(me.isAdmin);
         setGamesOpen(Boolean(me.gamesOpen));
         gamesOpenRef.current = Boolean(me.gamesOpen);
+        if (me?.isBanned) {
+          setDeletedWhileBanned(me.accountDeleted === true);
+          setCurrentScreen(me.accountDeleted === true ? 'deleted' : 'banned');
+          return;
+        }
+
         if (me) {
           let userCoords = getSavedCoordinates();
           const hasSaved = Boolean(localStorage.getItem('yesminsk_user_coords'));
@@ -933,6 +1008,8 @@ export const App: React.FC = () => {
             ventUntil: me.ventUntil || null,
             avatarUrl: me.avatarUrl || tgUser?.photo_url || prev.avatarUrl,
             area: me.areaName || prev.area,
+            cityId: me.cityId || 'minsk',
+            cityName: me.cityName || 'Минск',
             isTourist: Boolean(me.isTourist),
             isProfileActive: me.isProfileActive !== false,
             isGuide: Boolean(me.isGuide),
@@ -950,8 +1027,34 @@ export const App: React.FC = () => {
             isSupporter: Boolean(me.isSupporter),
             hostedCount: typeof me.hostedCount === 'number' ? me.hostedCount : prev.hostedCount,
             hostActive: Boolean(me.hostActive),
+            invitedCount: typeof me.invitedCount === 'number' ? me.invitedCount : prev.invitedCount,
             attendedCount: typeof me.attendedCount === 'number' ? me.attendedCount : prev.attendedCount
           }));
+          if (me.cityStatus) setCityStatus(me.cityStatus);
+          try {
+            localStorage.setItem('yesminsk_city_id', me.cityId || 'minsk');
+            localStorage.setItem('yesminsk_city_name', me.cityName || 'Минск');
+          } catch {}
+
+          // Прямая ссылка города (?startapp=city_grodno) или приглашение друга (?startapp=inv_123_... / деревня geo:...)
+          const linkSlugCity = launchTargetInitial.citySlug ? findCityBySlug(launchTargetInitial.citySlug) : null;
+          const linkCity: (SelectedCityResult & { inviterName?: string }) | null = linkSlugCity
+            ? { cityId: linkSlugCity.slug, cityName: linkSlugCity.name, cityCoords: linkSlugCity.coords }
+            : me.inviterCity?.cityId && me.inviterCity?.cityName && Array.isArray(me.inviterCity?.cityCoords)
+              ? {
+                  cityId: me.inviterCity.cityId,
+                  cityName: me.inviterCity.cityName,
+                  cityCoords: me.inviterCity.cityCoords,
+                  inviterName: me.inviterCity.inviterName
+                }
+              : null;
+          if (linkCity) {
+            if (me.hasAgreedToRules === false) {
+              setOnboardingSuggestedCity(linkCity);
+            } else if ((me.cityId || 'minsk') !== linkCity.cityId) {
+              setPendingCitySwitch(linkCity);
+            }
+          }
 
           // Может ли бот писать: сервер знает про «Старт» в боте, Telegram — про разрешение при запуске
           setBotAccessKnown(me.canMessage === true);
@@ -967,11 +1070,6 @@ export const App: React.FC = () => {
             } catch (e) {}
           }
 
-          if (me.isBanned) {
-            setDeletedWhileBanned(me.accountDeleted === true);
-            setCurrentScreen(me.accountDeleted === true ? 'deleted' : 'banned');
-            return;
-          }
           if (me.hasAgreedToRules === false) {
             setCurrentScreen('onboarding');
           } else if (!me.profileCompleted) {
@@ -984,6 +1082,83 @@ export const App: React.FC = () => {
       } catch (err) {
         console.warn('Профиль me не получен:', err);
         setMeFailed(true);
+        if (import.meta.env.DEV) {
+          const devParams = new URLSearchParams(window.location.search);
+          const devScreen = devParams.get('devScreen');
+          const devCity = devParams.get('devCity');
+          const found = devCity ? findCityBySlug(devCity) : null;
+          if (found) {
+            try {
+              localStorage.setItem('yesminsk_city_id', found.slug);
+              localStorage.setItem('yesminsk_city_name', found.name);
+            } catch {}
+            setCurrentUser((prev) => ({
+              ...prev,
+              cityId: found.slug,
+              cityName: found.name,
+              area: found.name,
+              coordinates: found.coords,
+              invitedCount: 3,
+              hostedCount: 1
+            }));
+            setUsers([
+              {
+                id: '9001',
+                telegramId: 9001,
+                firstName: 'Катя',
+                age: 26,
+                gender: 'female',
+                preferredGender: 'all',
+                preferredAgeRange: { min: 18, max: 99 },
+                avatarUrl: '/no-photo.svg',
+                bio: 'Люблю уютные кофейни, настолки и вечерние прогулки по нашему городу.',
+                goal: 'cafe_bar',
+                goals: ['cafe_bar', 'walk'],
+                coordinates: [found.coords[0] + 0.004, found.coords[1] + 0.005],
+                areaName: found.name,
+                cityId: found.slug,
+                cityName: found.name,
+                invitedCount: 3,
+                attendedCount: 2
+              },
+              {
+                id: '9002',
+                telegramId: 9002,
+                firstName: 'Дима',
+                age: 29,
+                gender: 'male',
+                preferredGender: 'all',
+                preferredAgeRange: { min: 18, max: 99 },
+                avatarUrl: '/no-photo.svg',
+                bio: 'Ищу компанию на прогулки и квизы на выходных.',
+                goal: 'walk',
+                goals: ['walk', 'boardgames'],
+                coordinates: [found.coords[0] - 0.003, found.coords[1] - 0.004],
+                areaName: found.name,
+                cityId: found.slug,
+                cityName: found.name,
+                invitedCount: 1
+              }
+            ]);
+            setApiError(null);
+            setMeFailed(false);
+            setIsMeLoaded(true);
+          }
+          if (devScreen === 'onboarding') {
+            setApiError(null);
+            setCurrentScreen('onboarding');
+          } else if (devScreen === 'feed') {
+            setApiError(null);
+            setUsersSurface('people');
+            usersSurfaceRef.current = 'people';
+            setCurrentScreen('feed');
+          } else if (devScreen === 'profile') {
+            setApiError(null);
+            setMeFailed(false);
+            setIsMeLoaded(true);
+            setCurrentScreen('profile_edit');
+          }
+        }
       }
 
       // Открыли по ссылке на сходку или из уведомления бота
@@ -1170,6 +1345,9 @@ export const App: React.FC = () => {
     avatarUrl?: string;
     photos?: string[];
     area: string;
+    cityId?: string;
+    cityName?: string;
+    cityCoords?: [number, number];
     isTourist?: boolean;
     isProfileActive?: boolean;
     isGuide?: boolean;
@@ -1211,6 +1389,9 @@ export const App: React.FC = () => {
       avatarUrl: formData.avatarUrl,
       photos: formData.photos,
       areaName: formData.area,
+      cityId: formData.cityId,
+      cityName: formData.cityName,
+      cityCoords: formData.cityCoords,
       isTourist: formData.isTourist,
       isProfileActive: formData.isProfileActive,
       isGuide: formData.isGuide,
@@ -1220,6 +1401,13 @@ export const App: React.FC = () => {
 
     // Сверяем: сервер действительно записал то, что отправили? Если нет — покажем, что именно
     const saved = res?.user;
+    if (res?.cityStatus) setCityStatus(res.cityStatus);
+    if (formData.cityId || saved?.cityId) {
+      try {
+        localStorage.setItem('yesminsk_city_id', saved?.cityId || formData.cityId || 'minsk');
+        localStorage.setItem('yesminsk_city_name', saved?.cityName || formData.cityName || 'Минск');
+      } catch {}
+    }
     if (res?.shownCoordinates) setCurrentUser(prev => ({ ...prev, shownCoordinates: res.shownCoordinates, locationManual: Boolean(res.locationManual) }));
     if (saved) {
       const notSaved: string[] = [];
@@ -1252,7 +1440,7 @@ export const App: React.FC = () => {
     const tab = launch.get('tab');
     const next = launch.get('from') === 'return_test' && (tab === 'feed' || tab === 'events') ? tab : 'main';
     setCurrentScreen(prev => (prev === 'profile_create' ? next : prev));
-    await fetchNearbyUsers();
+    await Promise.all([fetchNearbyUsers(), fetchEvents(), fetchPlaces(), fetchForYou()]);
   };
 
   // Пожаловались на человека — убираем его отовсюду у того, кто пожаловался
@@ -1548,25 +1736,101 @@ export const App: React.FC = () => {
           Object.keys(localStorage)
             .filter((k) => k.startsWith('yesminsk'))
             .forEach((k) => localStorage.removeItem(k));
-        } catch (e) {}
+        } catch {}
         setSelectedUser(null);
         setCurrentScreen('deleted');
-      }).finally(() => {
-        deleteAccountRequest.current = null;
-      });
+      }).finally(() => { deleteAccountRequest.current = null; });
     }
     return deleteAccountRequest.current;
   };
 
-  const handleAgreeRules = async () => {
-    // Запись на сервере создаётся только сейчас, после согласия
-    const res = await api.agreeToRules(LEGAL_VERSION);
+  const handleAgreeRules = async (pickedCity: SelectedCityResult) => {
+    const coords = pickedCity.coordinates || pickedCity.cityCoords;
+    const res = await api.agreeToRules(LEGAL_VERSION, {
+      cityId: pickedCity.cityId,
+      cityName: pickedCity.cityName,
+      cityCoords: pickedCity.cityCoords,
+      coordinates: coords,
+      inviterId: launchTargetInitial.inviterId
+    });
     if (res?.success !== true) throw new Error('Agreement was not saved');
-    setCurrentUser((prev) => ({ ...prev, legalVersion: LEGAL_VERSION, hasAgreedToRules: true }));
+
+    try {
+      localStorage.setItem('yesminsk_city_id', pickedCity.cityId);
+      localStorage.setItem('yesminsk_city_name', pickedCity.cityName);
+      localStorage.setItem('yesminsk_user_coords', JSON.stringify(coords));
+    } catch {}
+    if (res.cityStatus) setCityStatus(res.cityStatus);
+    setCurrentUser((prev) => ({
+      ...prev,
+      legalVersion: LEGAL_VERSION,
+      hasAgreedToRules: true,
+      cityId: pickedCity.cityId,
+      cityName: pickedCity.cityName,
+      area: pickedCity.cityId === 'minsk' ? prev.area : pickedCity.cityName,
+      coordinates: coords
+    }));
     // Первый вход: просим разрешить боту писать (иначе не дойдут ни напоминания, ни совпадения)
     askBotAccess();
     setCurrentScreen('profile_create');
   };
+
+  const handleQuickSwitchCity = useCallback(async (picked: SelectedCityResult) => {
+    const coords = picked.coordinates || picked.cityCoords;
+    setIsGlobalCityPickerOpen(false);
+    setIsBelarusMapView(false);
+    isBelarusMapViewRef.current = false;
+    try {
+      localStorage.setItem('yesminsk_city_id', picked.cityId);
+      localStorage.setItem('yesminsk_city_name', picked.cityName);
+      localStorage.setItem('yesminsk_user_coords', JSON.stringify(coords));
+    } catch {}
+    setCurrentUser((prev) => ({
+      ...prev,
+      cityId: picked.cityId,
+      cityName: picked.cityName,
+      area: picked.cityId === 'minsk' ? (prev.cityId === 'minsk' ? prev.area : 'Немига / Центр') : picked.cityName,
+      coordinates: coords,
+      shownCoordinates: null
+    }));
+    currentUserCoordsRef.current = coords;
+    try {
+      const res = await api.updateProfile({
+        cityId: picked.cityId,
+        cityName: picked.cityName,
+        cityCoords: picked.cityCoords,
+        areaName: picked.cityId === 'minsk' ? 'Немига / Центр' : picked.cityName,
+        coordinates: coords
+      });
+      if (res?.cityStatus) setCityStatus(res.cityStatus);
+      if (res?.shownCoordinates) {
+        setCurrentUser((prev) => ({ ...prev, shownCoordinates: res.shownCoordinates, locationManual: Boolean(res.locationManual) }));
+      }
+    } catch {
+      if (import.meta.env.DEV) {
+        const pickedKnown = findCityBySlug(picked.cityId);
+        const goal = pickedKnown?.kind === 'town' || pickedKnown?.kind === 'village' ? 10 : 15;
+        setCityStatus({
+          cityId: picked.cityId,
+          cityName: picked.cityName,
+          center: picked.cityCoords,
+          cityCount: picked.cityId === 'minsk' ? 5256 : 5,
+          cityGoal: goal,
+          ignited: picked.cityId === 'minsk',
+          radiusKm: picked.cityId === 'minsk' ? 25 : 35,
+          inCity: inCityPhrase(picked.cityId, picked.cityName)
+        });
+      }
+    }
+    void Promise.all([fetchNearbyUsers(), fetchEvents('city'), fetchPlaces(), fetchForYou()]);
+  }, [fetchEvents, fetchForYou, fetchNearbyUsers]);
+
+  const handleToggleBelarusView = useCallback(() => {
+    const next = !isBelarusMapViewRef.current;
+    isBelarusMapViewRef.current = next;
+    setIsBelarusMapView(next);
+    void Promise.all([fetchNearbyUsers(), fetchEvents(next ? 'all' : 'city')]);
+  }, [fetchEvents, fetchNearbyUsers]);
 
   const handleUpdateLocation = useCallback((coords: [number, number]) => {
     try {
@@ -1599,21 +1863,6 @@ export const App: React.FC = () => {
   };
   const createEventAtPlace = (p: PlaceItem) => {
     setPendingCreate({ place: placeForMeetup(p), source: 'place' });
-    handleNavigate('events');
-  };
-  const createEventAtPartner = (partner: Partner) => {
-    const place = places.find((p) => p.mapUrl === partner.mapUrl);
-    setPendingCreate({
-      place: {
-        name: `${partner.name}, ${partner.address}`,
-        coordinates: partner.coordinates,
-        placeId: place?.id,
-        placeType: partner.kind
-      },
-      template: partner.kind === 'Кофейня' ? 'coffee' : undefined,
-      source: 'place'
-    });
-    setIsNewspaperMode(false);
     handleNavigate('events');
   };
 
@@ -1942,7 +2191,7 @@ export const App: React.FC = () => {
           <AppPinchZoom />
           <ServerWakingBanner />
 
-          {apiError && (
+          {apiError && currentScreen !== 'onboarding' && (
             <div className="absolute top-[208px] inset-x-3 z-50 p-3.5 rounded-zine bg-zine-cardElevated border border-zine-border shadow-zine-float flex items-center justify-between gap-3">
               <span className="text-sm2 text-zine-ink">{apiError}</span>
               <button
@@ -1957,10 +2206,49 @@ export const App: React.FC = () => {
             </div>
           )}
 
+          {pendingCitySwitch && currentScreen !== 'onboarding' && (
+            <div className="shrink-0 mx-3 mt-2.5 p-3.5 rounded-zine bg-zine-cardElevated border border-zine-terracotta/35 shadow-zine-sm space-y-2.5 z-50">
+              <p className="text-sm2 font-bold text-zine-ink leading-snug">
+                📍 {pendingCitySwitch.inviterName ? `${pendingCitySwitch.inviterName} зовёт на карту ` : 'Открыта ссылка города '}
+                <span className="text-zine-terracotta">{pendingCitySwitch.cityName}</span>. Переключить твой город?
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetCity = pendingCitySwitch;
+                    telegramService.haptic('success');
+                    setPendingCitySwitch(null);
+                    void handleQuickSwitchCity(targetCity);
+                  }}
+                  className="flex-1 min-h-[44px] px-3.5 rounded-full bg-zine-terracotta text-white text-sm2 font-bold cursor-pointer active:scale-[0.98] transition-transform"
+                >
+                  Да, в {pendingCitySwitch.cityName}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    telegramService.haptic('light');
+                    setPendingCitySwitch(null);
+                  }}
+                  className="min-h-[44px] px-3.5 rounded-full bg-zine-card border border-zine-border text-zine-inkMuted text-sm2 font-semibold cursor-pointer active:scale-[0.98] transition-transform"
+                >
+                  Оставить {currentUser.cityName || 'Минск'}
+                </button>
+              </div>
+            </div>
+          )}
+
           <NavDrawerProvider value={drawerButton}>
           <SerialTvProvider value={profileAvatarButton}>
           <div className="flex-1 min-h-0 relative">
-            {currentScreen === 'onboarding' && <OnboardingScreen onAgree={handleAgreeRules} />}
+            {currentScreen === 'onboarding' && (
+              <OnboardingScreen
+                initialCitySlug={launchTargetInitial.citySlug}
+                initialSuggestedCity={onboardingSuggestedCity}
+                onAgree={handleAgreeRules}
+              />
+            )}
 
             {/* Аккаунт удалён по просьбе человека */}
             {currentScreen === 'deleted' && (
@@ -1988,7 +2276,10 @@ export const App: React.FC = () => {
                 </p>
                 <button
                   type="button"
-                  onClick={() => setBannedDeleteOpen(true)}
+                  onClick={() => {
+                    telegramService.haptic('light');
+                    setBannedDeleteOpen(true);
+                  }}
                   className="mt-3 min-h-[44px] px-3 text-body font-semibold text-zine-terracotta underline underline-offset-2 cursor-pointer active:scale-[0.98] transition-transform"
                 >
                   {ACCOUNT_TEXTS.deleteLink}
@@ -2084,17 +2375,18 @@ export const App: React.FC = () => {
                   handleNavigate('profile_edit');
                 }}
                 onOpenWishes={() => openWishSheet({ mine: true })}
-                onOpenPlaces={() => setIsDiscountsOpen(true)}
+                onOpenPlaces={() => handleNavigate('places')}
                 onToggleSavePlace={toggleSavePlace}
                 activityUnread={unseenActivity}
                 onOpenActivity={openActivity}
                 initialPlaceId={initialPlaceId}
-                initialPartner={currentUser.profileCompleted && currentUser.hasAgreedToRules ? initialPartner : undefined}
-                onInitialPartnerUsed={() => setInitialPartner(undefined)}
                 poll={poll}
                 onOpenPoll={() => setIsPollOpen(true)}
                 onCreateEventAtPlace={createEventAtPlace}
-                onCreateEventAtPartner={createEventAtPartner}
+                cityStatus={cityStatus}
+                belarusView={isBelarusMapView}
+                onToggleBelarusView={handleToggleBelarusView}
+                onOpenCityPicker={() => setIsGlobalCityPickerOpen(true)}
               />
             )}
 
@@ -2115,7 +2407,19 @@ export const App: React.FC = () => {
                 hasMorePeople={hasMorePeople}
                 onLoadMorePeople={loadMorePeople}
                 myUsername={currentUser.username}
-                topSlot={!isFirstStepsHidden && firstSteps.some((s) => !s.done) && <FirstStepsCard steps={firstSteps} onDismiss={hideFirstSteps} />}
+                topSlot={
+                  (cityStatus && !cityStatus.ignited && cityStatus.cityId !== 'minsk') ||
+                  (!isFirstStepsHidden && firstSteps.some((s) => !s.done)) ? (
+                    <div className="space-y-3">
+                      {cityStatus && !cityStatus.ignited && cityStatus.cityId !== 'minsk' && (
+                        <CityIgniteCard status={cityStatus} onChangeCity={() => setIsGlobalCityPickerOpen(true)} />
+                      )}
+                      {!isFirstStepsHidden && firstSteps.some((s) => !s.done) && (
+                        <FirstStepsCard steps={firstSteps} onDismiss={hideFirstSteps} />
+                      )}
+                    </div>
+                  ) : undefined
+                }
                 selectedGoal={selectedGoal}
                 onSelectGoal={handleSelectGoal}
                 onSelectUser={(u) => setSelectedUser(u)}
@@ -2262,7 +2566,6 @@ export const App: React.FC = () => {
           {/* На развороте «Тёплой газеты» скрываем и полосу подсказок, и нижний таббар (100% экрана под газету) */}
           {!(currentScreen === 'events' && isNewspaperMode && !pendingCreate && !pendingEdit && !pendingWish) && (
             <>
-              {/* Над меню одно место: новая серия важнее подсказок; посмотрел или ✕ — подсказки возвращаются */}
               {/* Над меню оставляем только полоску сериала (ежедневные подсказки NoticeBar убраны — теперь на Карте живёт Искра) */}
               {serialOn && isMainTab && serialResume && !serialResume.afterDonate ? (
                 <SerialResumeStrip
@@ -2448,6 +2751,37 @@ export const App: React.FC = () => {
               setDirectChatWith({ id: t.peerId, name: t.name, avatarUrl: t.avatarUrl });
             }}
           />
+
+          {isMeLoaded &&
+            isTab &&
+            !chatIntroDismissed &&
+            currentUser.hasAgreedToRules &&
+            currentUser.ageConfirmed &&
+            currentUser.legalVersion === LEGAL_VERSION &&
+            !currentUser.openToSerious &&
+            !currentUser.openToCasual &&
+            !isHomeTipOpen &&
+            !isHostDonateOpen &&
+            !isDonateOpen &&
+            !isPollOpen &&
+            !shareData &&
+            !goTogetherWith &&
+            !duelWith &&
+            !sharedEvent &&
+            !matchPopupUser &&
+            !directChatWith &&
+            !selectedUser &&
+            !serialPlaying &&
+            !launchNotice &&
+            !waveGate && (
+              <ChatComfortAnnouncementSheet
+                onClose={dismissChatIntro}
+                onOpenProfile={() => {
+                  dismissChatIntro();
+                  setCurrentScreen('profile_edit');
+                }}
+              />
+            )}
           {duelWith && (
             <DuelSheet
               friendId={duelWith.id}
@@ -2526,7 +2860,6 @@ export const App: React.FC = () => {
             myEventsCount={myUpcomingEventsCount}
             followingCount={followingCount}
             myWishesCount={wishSummary.filter((w) => w.includesMe).length}
-            discountsCount={PARTNERS.length}
             onOpenForYou={() => {
               fetchForYou();
               setIsNewspaperMode(true);
@@ -2549,10 +2882,22 @@ export const App: React.FC = () => {
             onOpenMyAuthors={() => setIsMyAuthorsOpen(true)}
             onOpenMyWishes={() => openWishSheet({ mine: true })}
             onOpenMonthHosts={() => setIsMonthHostsOpen(true)}
+            discountsCount={PARTNERS.length}
             onOpenDiscounts={() => setIsDiscountsOpen(true)}
             onOpenPlaces={() => handleNavigate('places')}
             onOpenDonate={() => openSupport("menu")}
+            cityName={currentUser.cityName}
+            onOpenCityPicker={() => setIsGlobalCityPickerOpen(true)}
           />
+
+          {isGlobalCityPickerOpen && (
+            <CityPickerSheet
+              currentCityId={currentUser.cityId}
+              currentCityName={currentUser.cityName}
+              onSelect={handleQuickSwitchCity}
+              onClose={() => setIsGlobalCityPickerOpen(false)}
+            />
+          )}
 
           {isAccountOpen && (
             <ProfileAccountSheet
@@ -2610,7 +2955,13 @@ export const App: React.FC = () => {
           {isDiscountsOpen && (
             <PartnerDiscountsSheet
               onClose={() => setIsDiscountsOpen(false)}
-              onCreateEventAtPartner={createEventAtPartner}
+            />
+          )}
+
+          {pollPartner && (
+            <PartnerSheet
+              partner={pollPartner}
+              onClose={() => setPollPartner(null)}
             />
           )}
 
@@ -2792,8 +3143,8 @@ export const App: React.FC = () => {
               onClose={() => setIsPollOpen(false)}
               onVoted={setPoll}
               onOpenPartner={(partner) => {
-                setInitialPartner(partner);
-                handleNavigate('main');
+                setIsPollOpen(false);
+                setPollPartner(partner);
               }}
               onAction={(tab) => {
                 setIsPollOpen(false);
@@ -2830,7 +3181,14 @@ export const App: React.FC = () => {
             />
           )}
 
-          {shareData && <ShareSheet data={shareData} onClose={() => setShareData(null)} />}
+          {shareData && (
+            <ShareSheet
+              data={shareData}
+              cityStatus={cityStatus}
+              userGoals={currentUser.goals}
+              onClose={() => setShareData(null)}
+            />
+          )}
 
           {profileInviteOpen && (
             <ProfileInviteBanner onSeen={markProfileInviteSeen} onClose={() => { setInviteDismissed(true); setProfileInviteOpen(false); }} onContinue={() => { setInviteDismissed(true); setProfileInviteOpen(false); setFocusQuestionnaire(true); setCurrentScreen('profile_edit'); }} />

@@ -170,7 +170,11 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({ user, myGoals,
           <p className="mt-1 flex items-center gap-1.5 text-sm2 text-white/85">
             <MapPin size={16} className="shrink-0" />
             <span className="truncate">
-              {user.isTourist ? 'В Минске проездом' : user.areaName || 'Минск'}
+              {user.isTourist
+                ? user.cityId && user.cityId !== 'minsk'
+                  ? `В гостях (${user.cityName || 'Беларусь'})`
+                  : 'В Минске проездом'
+                : user.areaName || user.cityName || 'Минск'}
               {distance && ` · ${distance}`}
             </span>
           </p>
@@ -190,7 +194,8 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({ user, myGoals,
         </p>
       )}
 
-      {(user.isGuide || user.isEmpath || user.activeRecently) && <div className="mt-3 flex flex-wrap items-center gap-2">
+      {(user.isBuddy || user.isGuide || user.isEmpath || user.activeRecently) && <div className="mt-3 flex flex-wrap items-center gap-2">
+        {user.isBuddy && <span className="text-sm2 font-bold rounded-full bg-zine-mustard/20 border border-zine-mustard/40 text-zine-ink px-3 py-2">🌟 Бадди ГУЛЯЙ!</span>}
         {user.isGuide && <span className="text-sm2 rounded-full bg-zine-card px-3 py-2">🧭 Покажу город</span>}
         {user.isEmpath && <span className="text-sm2 rounded-full bg-zine-card px-3 py-2">🫶 Эмпат</span>}
         {user.activeRecently && <span className="w-full text-cap text-zine-inkMuted">Недавно в приложении</span>}
@@ -222,7 +227,7 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({ user, myGoals,
       {user.isGuide && (
         <section className="mt-5 p-4 rounded-zine-sm bg-zine-sky/10 border border-zine-sky/25">
           <p className="text-body font-bold text-zine-ink">🧭 Покажу город</p>
-          <p className="mt-1 text-body text-zine-ink">{user.guideAbout || 'С радостью покажу Минск гостям города.'}</p>
+          <p className="mt-1 text-body text-zine-ink">{user.guideAbout || `С радостью покажу ${user.cityName || 'свой город'} гостям.`}</p>
           <p className="mt-2 text-sm2 text-zine-inkMuted">Бесплатно. Обо всех условиях договаривайтесь лично.</p>
         </section>
       )}

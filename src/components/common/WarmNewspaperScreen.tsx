@@ -10,6 +10,7 @@ import { photoSrc } from './PhotoPicker';
 import { isOwnPhoto, thumb } from '../../utils/thumb';
 import { priceShort } from '../../texts/meetups';
 import { formatEventDate } from '../../screens/MapScreen';
+import { getSavedUserCity } from '../../config/belarusCities';
 import { EVENT_UPDATED } from '../../context/eventUpdates';
 import { forgetNotInterestedEvent, markNotInterestedEvent } from '../../screens/EventsScreen';
 import type { DraftCardUser } from './PersonalDraftNoteCard';
@@ -264,8 +265,9 @@ export const WarmNewspaperScreen: React.FC<{
     return allEvents.filter((e) => new Date(e.dateTime).getTime() > cut);
   }, [allEvents]);
 
-  // Собираем полный газетный выпуск: сначала персональные находки SmartGather, затем ВСЕ остальные живые сходки Минска
+  // Собираем полный газетный выпуск: сначала персональные находки SmartGather, затем ВСЕ остальные живые сходки города
   // (чтобы фильтр «💚 Бесплатно» и «@ Threads» всегда находил все подходящие встречи города без обрезки)
+  const { inCity } = getSavedUserCity();
   const newspaperItems = useMemo<ForYouItem[]>(() => {
     const map = new Map<string, ForYouItem>();
     for (const item of forYouItems) {
@@ -279,12 +281,12 @@ export const WarmNewspaperScreen: React.FC<{
       if (currentUserId && Number(ev.creator?.telegramId) === Number(currentUserId)) continue;
       const cat = eventCategoryOf(ev);
       const fallbackReason = ev.external
-        ? 'Находка из Threads в Минске'
+        ? `Находка из Threads ${inCity}`
         : !ev.isPaid
-          ? '💚 Бесплатная встреча в Минске'
+          ? `💚 Бесплатная встреча ${inCity}`
           : ev.welcomesSolo
             ? '🤝 Рады новичкам, встретят на месте'
-            : `${cat.emoji} Живая встреча в Минске`;
+            : `${cat.emoji} Живая встреча ${inCity}`;
       map.set(id, {
         event: ev,
         reason: ev.smartReason || fallbackReason,
@@ -293,7 +295,7 @@ export const WarmNewspaperScreen: React.FC<{
     }
 
     return Array.from(map.values());
-  }, [forYouItems, upcomingEvents, currentUserId]);
+  }, [forYouItems, upcomingEvents, currentUserId, inCity]);
 
   // Отмечаем подборку просмотренной в приложении (анти-дубль для бота)
   useEffect(() => {
@@ -971,7 +973,7 @@ export const WarmNewspaperScreen: React.FC<{
             {filteredItems.length === 0 ? (
               <div className="px-6 py-10 text-center space-y-3">
                 <p className="font-serif text-lead font-bold text-zine-ink">В таком сочетании фильтров пока пусто</p>
-                <p className="text-sm2 text-zine-inkMuted">Сбрось фильтры выпуска или загляни во все сходки Минска.</p>
+                <p className="text-sm2 text-zine-inkMuted">Сбрось фильтры выпуска или загляни во все сходки {inCity}.</p>
                 <button
                   type="button"
                   onClick={() => {

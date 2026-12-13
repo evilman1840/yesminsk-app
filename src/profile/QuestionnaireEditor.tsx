@@ -6,7 +6,13 @@ import { CORE_QUESTIONS, EXTRA_QUESTIONS, PERSONAL_QUESTIONS, ChoiceQuestion, Qu
 
 const selectedStyle = 'border-zine-terracotta bg-zine-terracotta/10 text-zine-ink';
 const idleStyle = 'border-zine-border bg-zine-cardElevated text-zine-ink';
-export function QuestionnaireEditor({ value, onChange, focus }: { value: Questionnaire; onChange: (q: Questionnaire) => void; focus?: boolean }) {
+export function QuestionnaireEditor({ value, onChange, focus, cityId = 'minsk' }: { value: Questionnaire; onChange: (q: Questionnaire) => void; focus?: boolean; cityId?: string }) {
+  const isMinsk = !cityId || cityId === 'minsk';
+  const visibleCoreQuestions = isMinsk ? CORE_QUESTIONS : CORE_QUESTIONS.filter((q) => q.key !== 'meetingAreas');
+  const answeredCoreCount = visibleCoreQuestions.filter((f) => {
+    const answer = value?.[f.key as keyof Questionnaire];
+    return Array.isArray(answer) && answer.length > 0;
+  }).length;
   const edited = useRef(false);
   const root = useRef<HTMLDetailsElement>(null);
   const [search, setSearch] = useState('');
@@ -14,7 +20,7 @@ export function QuestionnaireEditor({ value, onChange, focus }: { value: Questio
   useEffect(() => {
     if (!focus || !root.current) return;
     root.current.open = true;
-    const firstMissingKey = CORE_QUESTIONS.find((f) => {
+    const firstMissingKey = visibleCoreQuestions.find((f) => {
       const answer = value?.[f.key as keyof Questionnaire];
       return !Array.isArray(answer) || answer.length === 0;
     })?.key;
@@ -63,10 +69,10 @@ export function QuestionnaireEditor({ value, onChange, focus }: { value: Questio
     </details>;
   };
   return <details ref={root} className="rounded-zine border border-zine-border bg-zine-cardElevated px-4" id="new-questionnaire">
-    <summary data-analytics="profile_questionnaire" className="min-h-16 py-4 cursor-pointer"><b className="text-body">Чтобы тебя было проще позвать</b><span className="block text-sm2 text-zine-inkMuted mt-1">{questionnaireCount(value)} из 8 основных ответов · добровольно</span></summary>
+    <summary data-analytics="profile_questionnaire" className="min-h-16 py-4 cursor-pointer"><b className="text-body">Чтобы тебя было проще позвать</b><span className="block text-sm2 text-zine-inkMuted mt-1">{answeredCoreCount} из {visibleCoreQuestions.length} основных ответов · добровольно</span></summary>
     <p className="mb-4 text-sm2 text-zine-inkMuted">Любой вопрос можно пропустить. Основные ответы и «Хочу / Могу» будут видны другим. Сохрани изменения кнопкой «Сохранить».</p>
     {limitMessage && <p role="status" className="p-3 mb-3 bg-zine-card text-sm2">{limitMessage}</p>}
-    {CORE_QUESTIONS.map(f => field(f))}
+    {visibleCoreQuestions.map(f => field(f))}
     <h3 className="font-serif font-bold text-title mt-6 mb-2">Хочу / Могу</h3>
     <p className="mb-3 text-sm2 text-zine-inkMuted">Можно заполнить только одну сторону. Обмена услугами не требуется. Ответы и пояснения увидят другие.</p>
     {EXTRA_QUESTIONS.map(f => <React.Fragment key={f.key}>{field(f)}{(value[f.key] || []).length > 0 && <label className="block py-3 text-sm2 font-semibold">{f.key === 'wants' ? 'Что именно хочется? Например, какой спорт или навык' : 'Чем именно можешь поделиться?'}<textarea className="field mt-2" rows={2} maxLength={150} value={value[f.key === 'wants' ? 'wantDetails' : 'offerDetails'] || ''} onChange={e => patch({ [f.key === 'wants' ? 'wantDetails' : 'offerDetails']: e.target.value })} placeholder="Необязательно, до 150 знаков" /></label>}</React.Fragment>)}

@@ -6,14 +6,23 @@ import { useBackButton, useMainButton } from '../../hooks/useTelegram';
 
 const MINSK_CENTER: [number, number] = [53.9045, 27.5615];
 
-const cleanAddress = (line: string) => line.replace(/^Беларусь,\s*/, '').replace(/^Минск,\s*/, '');
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const addressFromYandex = async (ymaps: any, coords: [number, number]): Promise<string | null> => {
+const cleanAddress = (line: string, cityName?: string) => {
+  let out = line.replace(/^Беларусь,\s*/i, '').replace(/^[^,]*область,\s*/i, '').replace(/^[^,]*район,\s*/i, '');
+  const cleanCity = (cityName || 'Минск').replace(/^(г\.|д\.|аг\.|г\.п\.|п\.)\s*/i, '').trim();
+  if (cleanCity) {
+    out = out.replace(new RegExp(`^(?:г\\.\\s*)?${escapeRegExp(cleanCity)},\\s*`, 'i'), '');
+  }
+  return out.replace(/^Минск,\s*/i, '');
+};
+
+const addressFromYandex = async (ymaps: any, coords: [number, number], cityName?: string): Promise<string | null> => {
   try {
     const res = await ymaps.geocode(coords, { results: 1 });
     const obj: any = res.geoObjects?.get?.(0);
     const line: string | null = obj?.getAddressLine?.() || obj?.properties?.get('name') || null;
-    return line ? cleanAddress(line) : null;
+    return line ? cleanAddress(line, cityName) : null;
   } catch {
     return null;
   }
@@ -40,9 +49,10 @@ const addressFromOsm = async ([lat, lng]: [number, number]): Promise<string | nu
  */
 export const MapPicker: React.FC<{
   initial?: [number, number] | null;
+  cityName?: string;
   onPick: (coords: [number, number], address: string | null) => void;
   onClose: () => void;
-}> = ({ initial, onPick, onClose }) => {
+}> = ({ initial, cityName, onPick, onClose }) => {
   useBackButton(onClose);
   const ymaps = useYMaps(['geocode']);
   const mapRef = useRef<any>(null);
@@ -64,7 +74,7 @@ export const MapPicker: React.FC<{
     let cancelled = false;
     setIsLooking(true);
     const timer = window.setTimeout(async () => {
-      const found = (await addressFromYandex(ymaps, center)) || (await addressFromOsm(center));
+      const found = (await addressFromYandex(ymaps, center, cityName)) || (await addressFromOsm(center));
       if (!cancelled) {
         setAddress(found);
         setIsLooking(false);

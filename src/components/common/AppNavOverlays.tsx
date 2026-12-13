@@ -16,6 +16,7 @@ import { useBackButton } from '../../hooks/useTelegram';
 import { useOpenUser } from '../../context/openUser';
 import type { NavigationElement } from '../../analytics/contract';
 import type { AppEvent, LiveStatus, PreferredGender } from '../../types';
+import { cityTaglineOf } from '../../config/belarusCities';
 import { profileCompleteness, type MissingProfileSection, type Questionnaire } from '../../profile/questionnaire';
 
 // Контекст для левой кнопки ☰ в шапках экранов (как SerialTvProvider для правой кнопки)
@@ -132,6 +133,8 @@ export const AppSideDrawer: React.FC<{
   onOpenDiscounts?: () => void;
   onOpenPlaces: () => void;
   onOpenDonate: () => void;
+  cityName?: string;
+  onOpenCityPicker?: () => void;
 }> = ({
   open,
   onClose,
@@ -155,7 +158,9 @@ export const AppSideDrawer: React.FC<{
   onOpenMonthHosts,
   onOpenDiscounts,
   onOpenPlaces,
-  onOpenDonate
+  onOpenDonate,
+  cityName,
+  onOpenCityPicker
 }) => {
   const reducedMotion = useReducedMotion();
   useBackButton(open ? onClose : undefined);
@@ -200,7 +205,17 @@ export const AppSideDrawer: React.FC<{
             <div className="shrink-0 px-4 pt-[max(14px,env(safe-area-inset-top))] pb-2.5 border-b border-zine-border flex items-center justify-between gap-2">
               <div className="flex items-baseline gap-2 min-w-0">
                 <span className="font-serif font-extrabold text-[22px] leading-none text-zine-ink tracking-tight">ГУЛЯЙ!</span>
-                <span className="text-cap font-bold text-zine-inkMuted truncate">ДА! МИНСК</span>
+                {onOpenCityPicker ? (
+                  <button
+                    type="button"
+                    onClick={() => pick(onOpenCityPicker)}
+                    className="min-h-[36px] px-2 rounded-full bg-zine-card text-cap font-bold text-zine-terracotta truncate cursor-pointer active:scale-95 transition-transform"
+                  >
+                    {cityTaglineOf(cityName)} ▾
+                  </button>
+                ) : (
+                  <span className="text-cap font-bold text-zine-inkMuted truncate">{cityTaglineOf(cityName)}</span>
+                )}
               </div>
               <button
                 type="button"
@@ -1042,7 +1057,7 @@ export const FollowedHostsSheet: React.FC<{
       ) : (
         <div className="space-y-2.5">
           <p className="text-sm2 text-zine-inkMuted">
-            Бот напишет тебе, когда кто-то из этих авторов соберёт новую встречу в Минске.
+            Бот напишет тебе, когда кто-то из этих авторов соберёт новую встречу.
           </p>
           {hosts.map((h) => {
             const nextEv = nextEventOf(h.telegramId);
