@@ -386,57 +386,45 @@ export const MapScreen: React.FC<MapScreenProps> = ({
                     </button>
                   </span>
                   <span className="flex-1 min-w-0 text-left leading-tight">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <button
-                        onClick={() => {
-                          telegramService.haptic('selection');
-                          onOpenPeople();
-                        }}
-                        className="text-left text-sm2 font-bold text-zine-ink cursor-pointer"
-                      >
-                        {peopleCount.toLocaleString('ru-RU')} с нами
-                      </button>
-                      {onOpenCityPicker && (
+                    <button
+                      onClick={() => {
+                        telegramService.haptic('selection');
+                        onOpenPeople();
+                      }}
+                      className="block max-w-full truncate whitespace-nowrap text-left text-sm2 font-bold text-zine-ink cursor-pointer leading-[20px]"
+                    >
+                      {peopleCount.toLocaleString('ru-RU')} с нами
+                    </button>
+                    <div className="mt-0.5 h-[18px] flex items-center min-w-0">
+                      {isPollPending ? (
+                        // Опрос: плашка-кнопка, чтобы заметили; спрашиваем по-человечески
                         <button
-                          type="button"
                           onClick={() => {
-                            telegramService.haptic('light');
-                            onOpenCityPicker();
+                            telegramService.haptic('selection');
+                            onOpenPoll?.();
                           }}
-                          className="h-6 px-2 rounded-full bg-zine-card border border-zine-border text-cap font-bold text-zine-terracotta truncate max-w-[130px] cursor-pointer active:scale-95 transition-transform"
+                          className="max-w-full h-[18px] px-2 rounded-full bg-zine-terracotta text-white text-[11px] font-bold whitespace-nowrap truncate flex items-center cursor-pointer active:scale-95 transition-transform"
                         >
-                          {currentUser?.cityName || cityStatus?.cityName || 'Минск'} ▾
+                          {poll?.pill || POLL_TEXTS.headerPill}
                         </button>
+                      ) : pollLeader && isLeaderShown ? (
+                        // Проголосовал: куда пока идут донаты; нажал — итоги (строго в 1 строку, чтобы шапка не дёргалась)
+                        <button
+                          key="leader"
+                          onClick={() => {
+                            telegramService.haptic('selection');
+                            onOpenPoll?.();
+                          }}
+                          className="fade-swap block max-w-full truncate whitespace-nowrap text-left text-cap leading-[18px] text-zine-inkMuted cursor-pointer"
+                        >
+                          {pollLeader}
+                        </button>
+                      ) : (
+                        <span key="now" className={`${pollLeader ? 'fade-swap ' : ''}block max-w-full text-cap leading-[18px] text-zine-inkMuted whitespace-nowrap truncate`}>
+                          {freeNowCount > 0 ? `⚡ ${freeNowCount} хочет сейчас` : 'загляни к ним'}
+                        </span>
                       )}
                     </div>
-                    {isPollPending ? (
-                      // Опрос: плашка-кнопка, чтобы заметили; спрашиваем по-человечески
-                      <button
-                        onClick={() => {
-                          telegramService.haptic('selection');
-                          onOpenPoll?.();
-                        }}
-                        className="mt-1 max-w-full h-6 px-2.5 rounded-full bg-zine-terracotta text-white text-cap font-bold whitespace-nowrap truncate flex items-center cursor-pointer active:scale-95 transition-transform"
-                      >
-                        {poll?.pill || POLL_TEXTS.headerPill}
-                      </button>
-                    ) : pollLeader && isLeaderShown ? (
-                      // Проголосовал: куда пока идут донаты; нажал — итоги
-                      <button
-                        key="leader"
-                        onClick={() => {
-                          telegramService.haptic('selection');
-                          onOpenPoll?.();
-                        }}
-                        className="fade-swap block max-w-full break-words text-left text-cap text-zine-inkMuted cursor-pointer"
-                      >
-                        {pollLeader}
-                      </button>
-                    ) : (
-                      <span key="now" className={`${pollLeader ? 'fade-swap ' : ''}block text-cap text-zine-inkMuted whitespace-nowrap truncate`}>
-                        {freeNowCount > 0 ? `⚡ ${freeNowCount} хочет сейчас` : 'загляни к ним'}
-                      </span>
-                    )}
                   </span>
                 </div>
               ) : (

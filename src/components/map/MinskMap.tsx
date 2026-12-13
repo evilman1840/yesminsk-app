@@ -871,8 +871,8 @@ const MinskMapContent: React.FC<{
       {/* 2. Кластеризация: аватарки остальных (когда приблизили к городу), места и сходки */}
       <Clusterer options={clusterOptions} onClick={handleClusterClick}>
         {showBelarusCityClusters ? null : userMarks}
-        {placeMarks}
-        {eventMarks}
+        {showBelarusCityClusters ? null : placeMarks}
+        {showBelarusCityClusters ? null : eventMarks}
       </Clusterer>
       {showBelarusCityClusters ? null : featuredMarks}
       {showBelarusCityClusters ? null : partnerMarks}
@@ -1088,6 +1088,30 @@ export const MinskMap: React.FC<MinskMapProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [belarusView, cityId, cityCenter?.[0], cityCenter?.[1], expandedRadius]);
 
+  const effectiveCityClusters = useMemo<BelarusCityCluster[]>(() => {
+    if (cityClusters.length > 0) return cityClusters;
+    // Мгновенный запасной вариант, пока /api/cities/overview ещё грузится
+    const byCity: Record<string, BelarusCityCluster> = {};
+    for (const u of users) {
+      const slug = (u.cityId || 'minsk').trim().toLowerCase() || 'minsk';
+      const existing = byCity[slug];
+      if (existing) {
+        existing.count += 1;
+      } else {
+        const coords = ensureLatLng(u.coordinates || (slug === cityId && cityCenter ? cityCenter : MINSK_CENTER));
+        byCity[slug] = {
+          cityId: slug,
+          cityName: u.cityName || (slug === 'minsk' ? 'Минск' : slug),
+          coords,
+          count: 1,
+          goal: slug === 'minsk' ? 1 : 10,
+          ignited: slug === 'minsk'
+        };
+      }
+    }
+    return Object.values(byCity);
+  }, [cityClusters, users, cityId, cityCenter]);
+
   return (
     <div data-gulyai-map className="w-full h-full relative overflow-hidden bg-zine-paper">
       <style>{`
@@ -1144,8 +1168,8 @@ export const MinskMap: React.FC<MinskMapProps> = ({
           places={places}
           onSelectPlace={onSelectPlace}
           isZoomedIn={isZoomedIn}
-          showBelarusCityClusters={Boolean(belarusView && isCountryZoom && cityClusters.length > 0)}
-          cityClusters={cityClusters}
+          showBelarusCityClusters={Boolean(belarusView && isCountryZoom)}
+          cityClusters={effectiveCityClusters}
           onClusterItems={setClusterItems}
           onSelectPartner={setSelectedPartner}
         />
