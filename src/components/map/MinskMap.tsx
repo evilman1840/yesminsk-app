@@ -14,10 +14,35 @@ import { track } from '../../analytics/runtime';
 import { PARTNERS, type Partner } from '../partners/partners';
 import { PARTNER_PIN_CSS, partnerPinMarkup } from '../partners/partnerPin';
 import { PartnerSheet } from '../partners/PartnerSheet';
-import { BELARUS_BOUNDS, BELARUS_CENTER, QUICK_CITY_SLUGS, defaultZoomForCity, findCityBySlug, inBelarusBounds } from '../../config/belarusCities';
+import { BELARUS_BOUNDS, BELARUS_CENTER, BELARUS_CITIES, defaultZoomForCity, findCityBySlug, inBelarusBounds } from '../../config/belarusCities';
 
-const formatCompactCityCount = (n: number): string => {
-  if (n <= 0) return '✨';
+const INVITE_STYLES: Array<{ bg: string; emoji: string }> = [
+  { bg: '#E07A38', emoji: '✨' },
+  { bg: '#4F8A65', emoji: '🌿' },
+  { bg: '#4A7FA8', emoji: '🌊' },
+  { bg: '#C96A7B', emoji: '🌸' },
+  { bg: '#E29B2E', emoji: '☀️' },
+  { bg: '#8C63A8', emoji: '🎉' },
+  { bg: '#C86D4A', emoji: '☕' }
+];
+
+const FEATURED_COUNTRY_SLUGS = new Set([
+  'minsk', 'gomel', 'grodno', 'brest', 'vitebsk', 'mogilev',
+  'bobruisk', 'baranovichi', 'borisov', 'pinsk', 'orsha', 'mozyr',
+  'soligorsk', 'lida', 'polotsk', 'molodechno', 'zhlobin', 'kobrin',
+  'slutsk', 'nesvizh', 'mir', 'naroch', 'braslav', 'turov',
+  'slonim', 'volkovysk', 'smorgon', 'rogachev', 'luninets',
+  'vileika', 'gorki', 'krichev', 'glubokoe', 'postavy', 'lepiel'
+]);
+
+const inviteStyleFor = (slug: string): { bg: string; emoji: string } => {
+  let h = 0;
+  for (let i = 0; i < slug.length; i++) h = (h * 31 + slug.charCodeAt(i)) >>> 0;
+  return INVITE_STYLES[h % INVITE_STYLES.length];
+};
+
+const formatCompactCityCount = (n: number, slug = ''): string => {
+  if (n <= 0) return inviteStyleFor(slug).emoji;
   if (n >= 10_000) return `${Math.round(n / 1000)}K`;
   return n.toLocaleString('ru-RU');
 };
@@ -428,9 +453,22 @@ const MinskMapContent: React.FC<{
     return (ymaps as any).templateLayoutFactory.createClass(
       `<div style="display: flex; flex-direction: column; align-items: center; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
         <div style="min-width: 42px; height: 42px; padding: 0 9px; border-radius: 21px; background-color: $[properties.bg]; border: 2.5px solid #FFFDF9; color: #FFFFFF; display: flex; align-items: center; justify-content: center; box-shadow: 0 5px 14px rgba(43, 38, 35, 0.34); box-sizing: border-box;">
-          <span style="font-size: 14px; font-weight: 800; line-height: 1; pointer-events: none;">$[properties.countLabel]</span>
+          <span style="font-size: 15px; font-weight: 800; line-height: 1; pointer-events: none;">$[properties.countLabel]</span>
         </div>
         <span style="margin-top: 2px; padding: 1px 6px; border-radius: 8px; background: rgba(255, 253, 249, 0.94); border: 1px solid rgba(43, 38, 35, 0.14); color: #2B2623; font-size: 11px; font-weight: 700; line-height: 14px; white-space: nowrap; max-width: 112px; overflow: hidden; text-overflow: ellipsis; pointer-events: none; box-shadow: 0 2px 6px rgba(43, 38, 35, 0.12);">$[properties.cityName]</span>
+      </div>`
+    );
+  }, [ymaps]);
+
+  // 4б. Компактные яркие кружки-приглашения для райцентров и сёл
+  const belarusSmallCityLayout = useMemo(() => {
+    if (!ymaps) return null;
+    return (ymaps as any).templateLayoutFactory.createClass(
+      `<div style="display: flex; flex-direction: column; align-items: center; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+        <div style="width: 30px; height: 30px; border-radius: 15px; background-color: $[properties.bg]; border: 2px solid #FFFDF9; color: #FFFFFF; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 10px rgba(43, 38, 35, 0.28); box-sizing: border-box;">
+          <span style="font-size: 13px; line-height: 1; pointer-events: none;">$[properties.countLabel]</span>
+        </div>
+        <span style="margin-top: 1px; padding: 0 5px; border-radius: 7px; background: rgba(255, 253, 249, 0.92); border: 1px solid rgba(43, 38, 35, 0.12); color: #2B2623; font-size: 10px; font-weight: 700; line-height: 13px; white-space: nowrap; max-width: 96px; overflow: hidden; text-overflow: ellipsis; pointer-events: none;">$[properties.cityName]</span>
       </div>`
     );
   }, [ymaps]);
@@ -830,38 +868,45 @@ const MinskMapContent: React.FC<{
 
   const belarusCityMarks = useMemo(() => {
     if (!showBelarusCityClusters || picking || !belarusCityLayout || cityClusters.length === 0) return null;
-    return cityClusters.map((c) => (
-      <Placemark
-        key={`by-city-${c.cityId}-${c.count}`}
-        geometry={c.coords}
-        properties={{
-          countLabel: formatCompactCityCount(c.count),
-          cityName: c.cityName,
-          bg: c.count <= 0 ? '#7D6E62' : c.ignited ? '#D95C3C' : '#C98A2E'
-        }}
-        options={{
-          iconLayout: belarusCityLayout,
-          iconOffset: [-28, -24],
-          iconShape: { type: 'Rectangle', coordinates: [[-20, 0], [76, 62]] } as any,
-          interactivityModel: 'default#geoObject',
-          cursor: 'pointer',
-          zIndex: c.count <= 0 ? 1210 : 1250 + Math.min(200, c.count),
-          hasBalloon: false
-        } as any}
-        onClick={() => {
-          telegramService.haptic('selection');
-          if (c.count <= 0) {
-            onSelectEmptyCity?.(c);
-            return;
-          }
-          const map = latest.current.mapInstance;
-          if (map) {
-            map.setCenter(c.coords, defaultZoomForCity(c.cityId, !c.ignited), { duration: 350 });
-          }
-        }}
-      />
-    ));
-  }, [showBelarusCityClusters, picking, belarusCityLayout, cityClusters, onSelectEmptyCity]);
+    return cityClusters.map((c) => {
+      const isEmpty = c.count <= 0;
+      const isMajor = !isEmpty || c.cityId === 'minsk' || c.cityId === 'gomel' || c.cityId === 'grodno' || c.cityId === 'brest' || c.cityId === 'vitebsk' || c.cityId === 'mogilev';
+      const style = inviteStyleFor(c.cityId);
+      return (
+        <Placemark
+          key={`by-city-${c.cityId}-${c.count}`}
+          geometry={c.coords}
+          properties={{
+            countLabel: formatCompactCityCount(c.count, c.cityId),
+            cityName: c.cityName,
+            bg: isEmpty ? style.bg : c.ignited ? '#D95C3C' : '#C98A2E'
+          }}
+          options={{
+            iconLayout: isMajor || !belarusSmallCityLayout ? belarusCityLayout : belarusSmallCityLayout,
+            iconOffset: isMajor ? [-28, -24] : [-20, -18],
+            iconShape: isMajor
+              ? ({ type: 'Rectangle', coordinates: [[-20, 0], [76, 62]] } as any)
+              : ({ type: 'Rectangle', coordinates: [[-16, 0], [56, 46]] } as any),
+            interactivityModel: 'default#geoObject',
+            cursor: 'pointer',
+            zIndex: isEmpty ? (isMajor ? 1230 : 1200) : 1260 + Math.min(200, c.count),
+            hasBalloon: false
+          } as any}
+          onClick={() => {
+            telegramService.haptic('selection');
+            if (isEmpty) {
+              onSelectEmptyCity?.(c);
+              return;
+            }
+            const map = latest.current.mapInstance;
+            if (map) {
+              map.setCenter(c.coords, defaultZoomForCity(c.cityId, !c.ignited), { duration: 350 });
+            }
+          }}
+        />
+      );
+    });
+  }, [showBelarusCityClusters, picking, belarusCityLayout, belarusSmallCityLayout, cityClusters, onSelectEmptyCity]);
 
   if (!ymaps || !avatarLayout || !clusterLayout || !eventLayout || !currentUserLayout) {
     return null;
@@ -917,8 +962,9 @@ export const MinskMap: React.FC<MinskMapProps> = ({
   const mapRef = useRef<any>(null);
   // Приближена ли карта — от этого зависит размер меток сходок
   const [isZoomedIn, setIsZoomedIn] = useState(false);
-  // Общий масштаб страны (zoom <= 9): показываем честные кружки городов Беларуси вместо урезанной выборки аватарок
-  const [isCountryZoom, setIsCountryZoom] = useState(belarusView);
+  // Общий масштаб страны (zoom <= 9.5): показываем кружки городов и сёл Беларуси
+  const [mapZoom, setMapZoom] = useState(belarusView ? 5.55 : defaultZoomForCity(cityId, expandedRadius));
+  const isCountryZoom = mapZoom <= 9.5;
   const [cityClusters, setCityClusters] = useState<BelarusCityCluster[]>([]);
   // Экземпляр карты в состоянии — чтобы метки получили его после загрузки и могли приближать карту
   const [mapInstance, setMapInstance] = useState<YandexMap | null>(null);
@@ -930,7 +976,7 @@ export const MinskMap: React.FC<MinskMapProps> = ({
 
   useEffect(() => {
     if (!belarusView) return;
-    setIsCountryZoom(true);
+    setMapZoom(5.55);
     let cancelled = false;
     api
       .getBelarusOverview()
@@ -1128,23 +1174,25 @@ export const MinskMap: React.FC<MinskMapProps> = ({
       }
     }
 
-    // Главные областные города Беларуси: если там пока 0 человек, ставим тёплый кружок-приглашение ✨
-    for (const slug of QUICK_CITY_SLUGS) {
-      if (byCity[slug]) continue;
-      const meta = findCityBySlug(slug);
-      if (!meta) continue;
-      byCity[slug] = {
+    // Главные города, райцентры и сёла Беларуси (141 точка):
+    // На дальнем обзоре показываем ~35 ключевых городов по всей стране (чтобы не слипались),
+    // а при лёгком приближении (zoom >= 6.4) раскрываются все 141 город и село!
+    const showAllSettlements = mapZoom >= 6.4;
+    for (const meta of BELARUS_CITIES) {
+      if (byCity[meta.slug]) continue;
+      if (!showAllSettlements && !FEATURED_COUNTRY_SLUGS.has(meta.slug)) continue;
+      byCity[meta.slug] = {
         cityId: meta.slug,
         cityName: meta.name,
         coords: meta.coords,
-        count: slug === 'minsk' && totalPeople > 0 ? totalPeople : 0,
+        count: meta.slug === 'minsk' && totalPeople > 0 ? totalPeople : 0,
         goal: meta.kind === 'regional' ? 15 : 10,
-        ignited: slug === 'minsk'
+        ignited: meta.slug === 'minsk'
       };
     }
 
     return Object.values(byCity);
-  }, [cityClusters, users, cityId, cityCenter, totalPeople]);
+  }, [cityClusters, users, cityId, cityCenter, totalPeople, mapZoom]);
 
   return (
     <div data-gulyai-map className="w-full h-full relative overflow-hidden bg-zine-paper">
@@ -1178,11 +1226,11 @@ export const MinskMap: React.FC<MinskMapProps> = ({
             setMapInstance(ref);
             const z = ref.getZoom();
             setIsZoomedIn(z >= 15);
-            setIsCountryZoom(z <= 9);
+            setMapZoom(z);
             ref.events.add('boundschange', (e: any) => {
               const nz = e.get('newZoom');
               setIsZoomedIn(nz >= 15);
-              setIsCountryZoom(nz <= 9);
+              setMapZoom(nz);
             });
           }
         }}
