@@ -415,7 +415,7 @@ export function renderBridgeHtml(target, origin = "https://gulyai.app", disableA
     <section class="card">
       <div class="top-row">
         <span class="city-badge">${escapeHtml(target.badge)}</span>
-        <span class="age-pill">18+ · Бесплатно</span>
+        <span class="age-pill">18+ · Свои люди</span>
       </div>
 
       <div class="art-wrap">
