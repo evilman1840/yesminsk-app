@@ -1132,6 +1132,19 @@ class ApiService {
       true
     );
   }
+
+  // Прислать готовую PNG-открытку города или сходки прямо в чат с ботом Telegram
+  async sendPostcardToBot(params: {
+    imageDataUrl: string;
+    cityName?: string;
+    meetupTitle?: string;
+  }): Promise<{ ok: boolean }> {
+    return this.request<{ ok: boolean }>(
+      '/share/send-postcard',
+      { method: 'POST', body: JSON.stringify(params) },
+      true
+    );
+  }
 }
 
 export type ThreadsPostMood = 'interests' | 'humor' | 'ignite' | 'question';

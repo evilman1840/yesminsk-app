@@ -6,7 +6,7 @@ import { api, ThreadsPostMood } from '../../services/api';
 import { CityStatus } from '../../types';
 import { BELARUS_TEXTS as BT } from '../../texts/belarus';
 import { getSavedUserCity, inCityPhrase } from '../../config/belarusCities';
-import { renderCityPostcardDataUrl, saveOrShareCityPostcard } from '../../utils/cityPostcard';
+import { renderCityPostcardDataUrl } from '../../utils/cityPostcard';
 
 const MOODS: Array<{ id: ThreadsPostMood; label: string }> = [
   { id: 'ignite', label: '🔥 Зажигаем' },
@@ -132,6 +132,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
   const [copiedAll, setCopiedAll] = useState<boolean>(false);
   const [copiedComment, setCopiedComment] = useState<boolean>(false);
   const [postcardState, setPostcardState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [postcardError, setPostcardError] = useState<string | null>(null);
 
   const usedTextsRef = useRef<string[]>([postText]);
   const fallbackCounterRef = useRef<number>(0);
@@ -220,15 +221,26 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
 
   const handleSavePostcard = async () => {
     if (postcardState === 'saving') return;
+    const imageDataUrl = postcardPreviewUrl || renderCityPostcardDataUrl(postcardOptions);
+    if (!imageDataUrl) {
+      setPostcardError('Не получилось подготовить картинку, попробуй ещё раз');
+      return;
+    }
     setPostcardState('saving');
+    setPostcardError(null);
     telegramService.haptic('medium');
-    const res = await saveOrShareCityPostcard(postcardOptions);
-    if (res !== 'failed') {
+    try {
+      await api.sendPostcardToBot({
+        imageDataUrl,
+        cityName,
+        meetupTitle: data.meetup?.title,
+      });
       telegramService.haptic('success');
       setPostcardState('saved');
-      setTimeout(() => setPostcardState('idle'), 2800);
-    } else {
+    } catch (err: any) {
+      telegramService.haptic('error');
       setPostcardState('idle');
+      setPostcardError(err?.message || 'Не получилось прислать открытку в бота, попробуй ещё раз');
     }
   };
 
@@ -343,43 +355,57 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
           </div>
         )}
 
-        {/* Открытка города (картинка 4:5 для Threads или сторис) */}
+        {/* Открытка города или сходки (картинка 4:5 для Threads или сторис) */}
         {postcardPreviewUrl && (
-          <div className="p-3.5 rounded-zine-sm bg-zine-card border border-zine-border flex items-center gap-3.5">
-            <img
-              src={postcardPreviewUrl}
-              alt={`Открытка ${cityName}`}
-              className="w-16 aspect-[4/5] rounded-lg border border-zine-border object-cover shrink-0 shadow-sm"
-            />
-            <div className="min-w-0 flex-1 space-y-2">
-              <div>
-                <p className="text-sm2 font-bold text-zine-ink leading-tight">
-                  Открытка «{cityName}»
-                </p>
-                <p className="text-xs text-zine-inkMuted leading-snug mt-0.5">
-                  Тёплая картинка с картой Беларуси. Прикрепи её к посту в Threads или сторис!
-                </p>
+          <div className="p-3.5 rounded-zine-sm bg-zine-card border border-zine-border space-y-3">
+            <div className="flex items-center gap-3.5">
+              <img
+                src={postcardPreviewUrl}
+                alt={`Открытка ${cityName}`}
+                className="w-16 aspect-[4/5] rounded-lg border border-zine-border object-cover shrink-0 shadow-sm"
+              />
+              <div className="min-w-0 flex-1 space-y-2">
+                <div>
+                  <p className="text-sm2 font-bold text-zine-ink leading-tight">
+                    {isMeetup ? 'Открытка сходки' : `Открытка «${cityName}»`}
+                  </p>
+                  <p className="text-xs text-zine-inkMuted leading-snug mt-0.5">
+                    Тёплая картинка для Threads или сторис. Пришлём её прямо в чат с ботом!
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSavePostcard}
+                  disabled={postcardState === 'saving'}
+                  className={`min-h-[44px] w-full px-3 rounded-zine-sm text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-all disabled:opacity-60 ${
+                    postcardState === 'saved'
+                      ? 'bg-zine-sage text-white'
+                      : 'bg-zine-paper border border-zine-border text-zine-ink'
+                  }`}
+                >
+                  {postcardState === 'saved' ? <Check size={16} strokeWidth={3} /> : <ImageDown size={16} />}
+                  <span>
+                    {postcardState === 'saving'
+                      ? 'Отправляю в бота...'
+                      : postcardState === 'saved'
+                        ? 'Отправлено в бота!'
+                        : 'Прислать открытку в бота'}
+                  </span>
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={handleSavePostcard}
-                disabled={postcardState === 'saving'}
-                className={`min-h-[44px] w-full px-3 rounded-zine-sm text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-all ${
-                  postcardState === 'saved'
-                    ? 'bg-zine-sage text-white'
-                    : 'bg-zine-paper border border-zine-border text-zine-ink'
-                }`}
-              >
-                {postcardState === 'saved' ? <Check size={16} strokeWidth={3} /> : <ImageDown size={16} />}
-                <span>
-                  {postcardState === 'saving'
-                    ? 'Готовлю картинку...'
-                    : postcardState === 'saved'
-                      ? 'Открытка сохранена!'
-                      : 'Сохранить открытку'}
-                </span>
-              </button>
             </div>
+
+            {postcardState === 'saved' && (
+              <div className="p-3 rounded-xl bg-zine-sage/12 border border-zine-sage/30 text-xs text-zine-ink leading-snug">
+                📩 <strong className="font-bold">Открытка уже в чате с ботом!</strong> Сверни приложение: там ждёт готовая картинка, которую можно сохранить в галерею.
+              </div>
+            )}
+
+            {postcardError && (
+              <div className="p-3 rounded-xl bg-zine-danger/10 border border-zine-danger/25 text-xs text-zine-ink leading-snug">
+                {postcardError}
+              </div>
+            )}
           </div>
         )}
 
