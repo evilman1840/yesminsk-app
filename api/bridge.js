@@ -5,8 +5,11 @@
  * инвайты (gulyai.app/i/12345_grodno) и мгновенно открывает ГУЛЯЙ! в Telegram.
  */
 
+import { randomUUID } from "crypto";
+
 const BOT_USERNAME = "yesminsk_app_bot";
 const APP_SHORT_NAME = "start";
+const BOT_UA_RE = /bot|crawler|spider|facebookexternalhit|Facebot|TelegramBot|Twitterbot|WhatsApp|Slackbot|Discordbot|vkShare|Applebot|bingbot|Googlebot|YandexBot|HeadlessChrome/i;
 
 const CITIES = [{"s":"minsk","n":"Минск","i":"в Минске","a":["мінск","minsk"]},{"s":"gomel","n":"Гомель","i":"в Гомеле","a":["гомель","homel","gomel"]},{"s":"grodno","n":"Гродно","i":"в Гродно","a":["гародня","гродна","hrodna","grodno"]},{"s":"brest","n":"Брест","i":"в Бресте","a":["брэст","берасце","brest"]},{"s":"vitebsk","n":"Витебск","i":"в Витебске","a":["віцебск","vitebsk"]},{"s":"mogilev","n":"Могилёв","i":"в Могилёве","a":["магілёў","могилев","mogilev"]},{"s":"bobruisk","n":"Бобруйск","i":"в Бобруйске","a":["бабруйск"]},{"s":"baranovichi","n":"Барановичи","i":"в Барановичах","a":["баранавічы"]},{"s":"borisov","n":"Борисов","i":"в Борисове","a":["барысаў"]},{"s":"pinsk","n":"Пинск","i":"в Пинске","a":["пінск"]},{"s":"orsha","n":"Орша","i":"в Орше","a":["ворша"]},{"s":"mozyr","n":"Мозырь","i":"в Мозыре","a":["мазыр"]},{"s":"soligorsk","n":"Солигорск","i":"в Солигорске","a":["салігорск"]},{"s":"lida","n":"Лида","i":"в Лиде","a":["ліда"]},{"s":"novopolotsk","n":"Новополоцк","i":"в Новополоцке","a":["наваполацк"]},{"s":"molodechno","n":"Молодечно","i":"в Молодечно","a":["маладзечна"]},{"s":"polotsk","n":"Полоцк","i":"в Полоцке","a":["полацк"]},{"s":"zhlobin","n":"Жлобин","i":"в Жлобине","a":["жлобін"]},{"s":"svetlogorsk","n":"Светлогорск","i":"в Светлогорске","a":["светлагорск"]},{"s":"rechitsa","n":"Речица","i":"в Речице","a":["рэчыца"]},{"s":"zhodino","n":"Жодино","i":"в Жодино","a":["жодзіна"]},{"s":"slutsk","n":"Слуцк","i":"в Слуцке","a":["слуцк"]},{"s":"kobrin","n":"Кобрин","i":"в Кобрине","a":["кобрын"]},{"s":"dzerzhinsk","n":"Дзержинск","a":["дзяржынск","койданава"]},{"s":"vileika","n":"Вилейка","a":["вілейка"]},{"s":"smolevichi","n":"Смолевичи","a":["смалявічы"]},{"s":"marina_gorka","n":"Марьина Горка","a":["мар’іна горка"]},{"s":"stolbtsy","n":"Столбцы","a":["стаўбцы"]},{"s":"nesvizh","n":"Несвиж","i":"в Несвиже","a":["нясвіж"]},{"s":"zaslavl","n":"Заславль","a":["заслаўе"]},{"s":"fanipol","n":"Фаниполь","a":["фаніпаль"]},{"s":"logoisk","n":"Логойск","a":["лагойск"]},{"s":"berezino","n":"Березино","a":["беразано","беразіно"]},{"s":"kleck","n":"Клецк","a":["клецк"]},{"s":"kopyl","n":"Копыль","a":["капыль"]},{"s":"krupki","n":"Крупки","a":["крупкі"]},{"s":"lyuban","n":"Любань","a":["любань"]},{"s":"myadel","n":"Мядель","a":["мядзел"]},{"s":"naroch","n":"Нарочь","i":"на Нарочи","a":["нарач"]},{"s":"starye_dorogi","n":"Старые Дороги","a":["старыя дарогі"]},{"s":"uzda","n":"Узда","a":["узда"]},{"s":"cherven","n":"Червень","a":["чэрвень"]},{"s":"volozhin","n":"Воложин","a":["валожын"]},{"s":"borovlyany","n":"Боровляны","a":["бараўляны"]},{"s":"kolodishchi","n":"Колодищи","a":["калодзішчы"]},{"s":"machulishchi","n":"Мачулищи","a":["мачулішчы"]},{"s":"rudensk","n":"Руденск","a":["рудзенск"]},{"s":"ivenets","n":"Ивенец","a":["івянец"]},{"s":"bereza","n":"Берёза","a":["бяроза","береза"]},{"s":"luninets","n":"Лунинец","a":["лунінец"]},{"s":"ivatsevichi","n":"Ивацевичи","a":["івацэвічы"]},{"s":"pruzhany","n":"Пружаны","a":["пружаны"]},{"s":"ivanovo","n":"Иваново","a":["іванава","янов"]},{"s":"drogichin","n":"Дрогичин","a":["драгічын"]},{"s":"gantsevichi","n":"Ганцевичи","a":["ганцавічы"]},{"s":"zhabinka","n":"Жабинка","a":["жабінка"]},{"s":"stolin","n":"Столин","a":["столін"]},{"s":"mikachevichi","n":"Микашевичи","a":["мікашэвічы"]},{"s":"beloozersk","n":"Белоозёрск","a":["белаазёрск","белоозерск"]},{"s":"malorita","n":"Малорита","a":["маларыта"]},{"s":"lyakhovichi","n":"Ляховичи","a":["ляхавічы"]},{"s":"kamenets","n":"Каменец","a":["камянец"]},{"s":"david_gorodok","n":"Давид-Городок","a":["давыд-гарадок"]},{"s":"vysokoe","n":"Высокое","a":["высокае"]},{"s":"telekhany","n":"Телеханы","a":["целяханы"]},{"s":"ruzhany","n":"Ружаны","a":["ружаны"]},{"s":"slonim","n":"Слоним","a":["слонім"]},{"s":"volkovysk","n":"Волковыск","a":["ваўкавыск"]},{"s":"smorgon","n":"Сморгонь","a":["смаргонь"]},{"s":"novogrudok","n":"Новогрудок","a":["навагрудак"]},{"s":"oshmyany","n":"Ошмяны","a":["ашмяны"]},{"s":"shchuchin","n":"Щучин","a":["шчучын"]},{"s":"mosty","n":"Мосты","a":["масты"]},{"s":"ostrovets","n":"Островец","a":["астравец"]},{"s":"skidel","n":"Скидель","a":["скідзель"]},{"s":"berezovka","n":"Берёзовка","a":["бярозаўка","березовка"]},{"s":"ivye","n":"Ивье","a":["іўе"]},{"s":"dyatlovo","n":"Дятлово","a":["дзятлава"]},{"s":"svisloch","n":"Свислочь","a":["свіслач"]},{"s":"korelichi","n":"Кореличи","a":["карэлічы"]},{"s":"voronovo","n":"Вороново","a":["воранава"]},{"s":"zelva","n":"Зельва","a":["зэльва"]},{"s":"mir","n":"Мир","a":["мір"]},{"s":"kalinkovichi","n":"Калинковичи","a":["калінкавічы"]},{"s":"rogachev","n":"Рогачёв","a":["рагачоў","рогачев"]},{"s":"dobrush","n":"Добруш","a":["добруш"]},{"s":"zhitkovichi","n":"Житковичи","a":["жыткавічы"]},{"s":"khoiniki","n":"Хойники","a":["хойнікі"]},{"s":"petrikov","n":"Петриков","a":["петрыкаў"]},{"s":"elsk","n":"Ельск","a":["ельск"]},{"s":"buda_koshelevo","n":"Буда-Кошелёво","a":["буда-кашалёва","буда-кошелево"]},{"s":"narovlya","n":"Наровля","a":["нароўля"]},{"s":"vetka","n":"Ветка","a":["ветка"]},{"s":"chechersk","n":"Чечерск","a":["чачэрск"]},{"s":"vasilevichi","n":"Василевичи","a":["васілевічы"]},{"s":"turov","n":"Туров","a":["тураў"]},{"s":"lelchitsy","n":"Лельчицы","a":["лельчыцы"]},{"s":"oktyabrskiy","n":"Октябрьский","a":["акцябрскі"]},{"s":"korma","n":"Корма","a":["карма"]},{"s":"loev","n":"Лоев","a":["лоеў"]},{"s":"bragin","n":"Брагин","a":["брагін"]},{"s":"postavy","n":"Поставы","a":["паставы"]},{"s":"glubokoe","n":"Глубокое","i":"в Глубоком","a":["глыбокае"]},{"s":"lepel","n":"Лепель","a":["лепель"]},{"s":"novolukoml","n":"Новолукомль","a":["навалукомль"]},{"s":"gorodok","n":"Городок","a":["гарадок"]},{"s":"baran","n":"Барань","a":["барань"]},{"s":"tolochin","n":"Толочин","a":["талачын"]},{"s":"braslav","n":"Браслав","a":["браслаў"]},{"s":"chashniki","n":"Чашники","a":["чашнікі"]},{"s":"miory","n":"Миоры","a":["міёры"]},{"s":"dubrovno","n":"Дубровно","a":["дуброўна"]},{"s":"senno","n":"Сенно","a":["сянно"]},{"s":"verkhnedvinsk","n":"Верхнедвинск","a":["верхнядзвінск"]},{"s":"dokshitsy","n":"Докшицы","a":["докшыцы"]},{"s":"ushachi","n":"Ушачи","a":["ушачы"]},{"s":"sharkovshchina","n":"Шарковщина","a":["шаркаўшчына"]},{"s":"shumilino","n":"Шумилино","a":["шуміліна"]},{"s":"beshenkovichi","n":"Бешенковичи","a":["бешанковічы"]},{"s":"liozno","n":"Лиозно","a":["лёзна"]},{"s":"rossony","n":"Россоны","a":["расоны"]},{"s":"osipovichi","n":"Осиповичи","a":["асіповічы"]},{"s":"gorki","n":"Горки","a":["горкі"]},{"s":"krichev","n":"Кричев","a":["крычаў"]},{"s":"bykhov","n":"Быхов","a":["быхаў"]},{"s":"kostyukovichi","n":"Костюковичи","a":["касцюковічы"]},{"s":"klimovichi","n":"Климовичи","a":["клімавічы"]},{"s":"shklov","n":"Шклов","a":["шклоў"]},{"s":"mstislavl","n":"Мстиславль","a":["мсціслаў"]},{"s":"chausy","n":"Чаусы","a":["чавусы"]},{"s":"cherikov","n":"Чериков","a":["чэрыкаў"]},{"s":"slavgorod","n":"Славгород","a":["слаўгарад"]},{"s":"kirovsk","n":"Кировск","a":["кіраўск"]},{"s":"klichev","n":"Кличев","a":["клічаў"]},{"s":"belynichi","n":"Белыничи","a":["бялынічы"]},{"s":"krugloe","n":"Круглое","a":["круглае"]},{"s":"krasnopolye","n":"Краснополье","a":["краснаполле"]},{"s":"dribin","n":"Дрибин","a":["дрыбін"]},{"s":"khotimsk","n":"Хотимск","a":["хацімск"]},{"s":"glusk","n":"Глуск","a":["глуск"]}];
 
@@ -389,6 +392,28 @@ export function renderBridgeHtml(target, origin = "https://gulyai.app", disableA
       transition: transform 0.14s ease;
     }
     .copy-btn:active { transform: scale(0.98); }
+    .legal-footer {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 2px 6px 0;
+      font-size: 12.5px;
+      line-height: 1.4;
+      color: var(--muted);
+      text-align: center;
+    }
+    .legal-footer a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 36px;
+      padding: 4px 2px;
+      color: var(--muted);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .legal-footer a:hover { color: var(--ink); }
     .toast {
       position: fixed;
       left: 50%;
@@ -448,6 +473,12 @@ export function renderBridgeHtml(target, origin = "https://gulyai.app", disableA
       <span class="domain-label">${escapeHtml(target.shortDisplayPath)}</span>
       <button type="button" class="copy-btn" id="copy-btn">Скопировать ссылку</button>
     </div>
+
+    <footer class="legal-footer">
+      <span>Без cookies</span>
+      <span aria-hidden="true">·</span>
+      <a href="/privacy">Политика конфиденциальности</a>
+    </footer>
   </main>
 
   <div class="toast" id="toast" role="status" aria-live="polite">Ссылка скопирована!</div>
@@ -509,10 +540,283 @@ export function renderBridgeHtml(target, origin = "https://gulyai.app", disableA
 </html>`;
 }
 
-export default function handler(req, res) {
+export function renderPrivacyHtml() {
+  return `<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Политика конфиденциальности и cookies · ГУЛЯЙ!</title>
+  <meta name="description" content="Политика обработки персональных данных и сведения о cookies для сайта gulyai.app и приложения ГУЛЯЙ! по Закону Республики Беларусь № 99-З." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Lora:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: light dark;
+      --paper: #FAF7F2;
+      --card: #FFFDF9;
+      --surface: #F4EFEA;
+      --border: #E8DFD5;
+      --ink: #2B2623;
+      --muted: #6B635C;
+      --terracotta: #D95C3C;
+      --terracotta-hover: #C64F30;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #1C1917;
+        --card: #2E2A26;
+        --surface: #26221F;
+        --border: #423C36;
+        --ink: #F3EEE8;
+        --muted: #B2A9A0;
+        --terracotta: #E8714F;
+        --terracotta-hover: #F08262;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+      padding: calc(18px + env(safe-area-inset-top, 0px)) 16px calc(32px + env(safe-area-inset-bottom, 0px));
+    }
+    .wrap {
+      max-width: 640px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .back {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      width: fit-content;
+      padding: 8px 14px;
+      border-radius: 14px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--ink);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .doc {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      border-radius: 24px;
+      padding: 22px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .badge {
+      display: inline-block;
+      width: fit-content;
+      padding: 3px 12px;
+      border-radius: 999px;
+      background: var(--surface);
+      font-family: "Caveat", cursive;
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--terracotta);
+    }
+    h1 {
+      margin: 0;
+      font-family: "Lora", Georgia, serif;
+      font-size: 24px;
+      line-height: 1.25;
+    }
+    h2 {
+      margin: 4px 0 6px;
+      font-family: "Lora", Georgia, serif;
+      font-size: 18px;
+      line-height: 1.3;
+    }
+    p {
+      margin: 0 0 8px;
+      font-size: 15px;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+    p:last-child { margin-bottom: 0; }
+    strong { color: var(--ink); }
+    .highlight {
+      background: var(--surface);
+      border-radius: 16px;
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+    }
+    .cta {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 50px;
+      padding: 12px 18px;
+      border-radius: 16px;
+      background: var(--terracotta);
+      color: #FFFDF9;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 15.5px;
+    }
+    .cta:hover { background: var(--terracotta-hover); }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <a class="back" href="/go">← Назад к ГУЛЯЙ!</a>
+    <article class="doc">
+      <span class="badge">ГУЛЯЙ! · Документы</span>
+      <h1>Политика конфиденциальности и cookies</h1>
+      <p>Составлена в соответствии с Законом Республики Беларусь от 7 мая 2021 г. № 99-З «О защите персональных данных». Оператор: <strong>Позднев Михаил</strong> (физическое лицо). Связь: Telegram <strong>@evilman1840</strong>.</p>
+
+      <section class="highlight">
+        <h2>1. Сайт gulyai.app и файлы cookies</h2>
+        <p>Страница перехода <strong>gulyai.app</strong> <strong>не устанавливает файлы cookies</strong>, не сохраняет рекламные трекеры и не собирает персональные данные посетителей.</p>
+        <p>Чтобы понимать, из каких площадок и городов приходят люди (например, из Threads, Instagram или Telegram), сервер фиксирует только обезличенный факт перехода: источник (Referer или UTM-метку), выбранный город из ссылки и тип устройства (iOS, Android или компьютер). IP-адрес и данные, позволяющие установить личность, в аналитику не передаются.</p>
+      </section>
+
+      <section>
+        <h2>2. Приложение «ГУЛЯЙ!» в Telegram</h2>
+        <p>Полная Политика обработки персональных данных и Пользовательское соглашение доступны внутри мини-приложения «ГУЛЯЙ!» (при первом входе и в разделе «Я» -> «Документы»).</p>
+        <p>Внутри приложения обрабатываются данные, необходимые для работы сервиса (анкета, город, участие в сходках, переписка в чатах и настройки). Точный адрес и личный username Telegram скрыты от посторонних.</p>
+      </section>
+
+      <section>
+        <h2>3. Поставщики и аналитика</h2>
+        <p>Для работы сервиса и обезличенной статистики используются Telegram, Vercel (выдача интерфейса и страницы gulyai.app), Render и MongoDB Atlas (сервер и база данных в Германии, Франкфурт), Яндекс Карты (карта без передачи анкет) и PostHog Cloud EU (обезличенная статистика без записи экрана, без IP-адресов и без персональных профилей).</p>
+        <p>Оператор не продаёт данные и не использует их для сторонней рекламы.</p>
+      </section>
+
+      <section>
+        <h2>4. Права пользователя и удаление данных</h2>
+        <p>По Закону Республики Беларусь № 99-З (ст. 10-15) ты вправе в любой момент отозвать согласие, запросить сведения об обработке, исправить или удалить свои данные. Удалить аккаунт в приложении можно самостоятельно в один шаг («Я» -> «Удалить аккаунт») либо написав Оператору в Telegram <strong>@evilman1840</strong>.</p>
+      </section>
+
+      <a class="cta" href="https://t.me/yesminsk_app_bot/start" target="_top" rel="noopener noreferrer">Открыть ГУЛЯЙ! в Telegram</a>
+    </article>
+  </main>
+</body>
+</html>`;
+}
+
+function cleanTag(value, maxLen = 64) {
+  const s = String(value || "").trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
+  return s ? s.slice(0, maxLen) : undefined;
+}
+
+export function detectBridgeSource(req, query = {}) {
+  const utmSource = cleanTag(query.utm_source || query.ref || query.src, 48);
+  const referer = String(req?.headers?.referer || req?.headers?.referrer || "").trim();
+  const ua = String(req?.headers?.["user-agent"] || "");
+
+  let sourceHost = "direct";
+  if (referer) {
+    try {
+      sourceHost = new URL(referer).hostname.replace(/^www\./i, "").toLowerCase() || "direct";
+    } catch {
+      sourceHost = "direct";
+    }
+  }
+
+  let sourceChannel = utmSource || "";
+  if (!sourceChannel) {
+    if (/(^|\.)threads\.(net|com)$/i.test(sourceHost) || /Barcelona/i.test(ua)) sourceChannel = "threads";
+    else if (/(^|\.)instagram\.com$/i.test(sourceHost) || /Instagram/i.test(ua)) sourceChannel = "instagram";
+    else if (/(^|\.)t\.me$|telegram/i.test(sourceHost) || /Telegram/i.test(ua)) sourceChannel = "telegram";
+    else if (/(^|\.)tiktok\.com$/i.test(sourceHost) || /TikTok|BytedanceWebview/i.test(ua)) sourceChannel = "tiktok";
+    else if (/(^|\.)(youtube\.com|youtu\.be)$/i.test(sourceHost)) sourceChannel = "youtube";
+    else if (/(^|\.)vk\.com$/i.test(sourceHost)) sourceChannel = "vk";
+    else if (/(^|\.)google\./i.test(sourceHost)) sourceChannel = "google";
+    else if (/(^|\.)yandex\./i.test(sourceHost) || /(^|\.)ya\.ru$/i.test(sourceHost)) sourceChannel = "yandex";
+    else if (/(^|\.)facebook\.com$|^l\.facebook\.com$/i.test(sourceHost) || /FBAN|FBAV/i.test(ua)) sourceChannel = "facebook";
+    else if (sourceHost !== "direct") sourceChannel = sourceHost;
+    else sourceChannel = "direct";
+  }
+
+  const deviceType = /iPhone|iPad|iPod/i.test(ua) ? "ios" : /Android/i.test(ua) ? "android" : "desktop";
+
+  return {
+    source_channel: sourceChannel,
+    source_host: sourceHost,
+    utm_source: utmSource,
+    utm_medium: cleanTag(query.utm_medium, 48),
+    utm_campaign: cleanTag(query.utm_campaign, 64),
+    utm_content: cleanTag(query.utm_content, 64),
+    device_type: deviceType
+  };
+}
+
+async function trackBridgeVisit(req, target, query) {
+  const token = (process.env.POSTHOG_PROJECT_TOKEN || "").trim();
+  const host = (process.env.POSTHOG_HOST || "https://eu.i.posthog.com").trim().replace(/\/+$/, "");
+  if (!token || !/^phc_[a-zA-Z0-9_-]+$/.test(token)) return;
+  const ua = String(req?.headers?.["user-agent"] || "");
+  if (!ua || BOT_UA_RE.test(ua)) return;
+
+  const src = detectBridgeSource(req, query);
+  const startAppType = !target.startApp
+    ? "root"
+    : target.startApp.startsWith("city_")
+      ? "city"
+      : target.startApp.startsWith("inv_")
+        ? "invite"
+        : target.startApp.startsWith("event_")
+          ? "event"
+          : "other";
+
+  const properties = {
+    $process_person_profile: false,
+    $geoip_disable: true,
+    $ip: null,
+    app: "gulyai",
+    origin: "bridge",
+    bridge_path: target.shortDisplayPath,
+    city_slug: target.city ? target.city.s : "all",
+    city_name: target.city ? target.city.n : "Вся Беларусь",
+    start_app_type: startAppType,
+    ...src
+  };
+  for (const k of Object.keys(properties)) {
+    if (properties[k] === undefined) delete properties[k];
+  }
+
+  try {
+    await fetch(`${host}/capture/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        api_key: token,
+        event: "gulyai_bridge_visit",
+        distinct_id: randomUUID(),
+        timestamp: new Date().toISOString(),
+        properties
+      }),
+      signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(700) : undefined
+    });
+  } catch {
+    // Аналитика никогда не должна ломать или задерживать переход в Telegram
+  }
+}
+
+export default async function handler(req, res) {
   const urlObj = new URL(req.url || "/", "https://gulyai.app");
   const rawPath = urlObj.searchParams.get("p") || urlObj.pathname || "/";
   const query = Object.fromEntries(urlObj.searchParams.entries());
+  const cleanSegment = String(rawPath).split("?")[0].replace(/^\/+|\/+$/g, "").toLowerCase();
+
+  if (cleanSegment === "privacy" || cleanSegment === "cookies") {
+    res.statusCode = 200;
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=300, s-maxage=600");
+    res.end(renderPrivacyHtml());
+    return;
+  }
+
   const disableAutoJump = query.nojump === "1";
 
   const proto = req.headers?.["x-forwarded-proto"] || "https";
@@ -520,10 +824,12 @@ export default function handler(req, res) {
   const origin = `${proto}://${host}`;
 
   const target = resolveBridgeTarget(rawPath, query);
+  await trackBridgeVisit(req, target, query);
+
   const html = renderBridgeHtml(target, origin, disableAutoJump);
 
   res.statusCode = 200;
   res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.setHeader("Cache-Control", "public, max-age=300, s-maxage=600");
+  res.setHeader("Cache-Control", "private, no-cache, no-store, must-revalidate");
   res.end(html);
 }
