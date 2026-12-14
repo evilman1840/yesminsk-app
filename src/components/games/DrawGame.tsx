@@ -1011,7 +1011,7 @@ export const DrawGame: React.FC<{
                     </div>
                   ))}
               </div>
-              <div className="text-[11px] text-[#6B635C] text-center">t.me/yesminsk_app_bot</div>
+              <div className="text-[11px] text-[#6B635C] text-center">gulyai.app</div>
             </div>
             <div className="text-xs text-zine-inkMuted text-center">{DT.shareSheetNote}</div>
             <button

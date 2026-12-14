@@ -403,7 +403,8 @@ export function renderCityPostcardCanvas(opts: CityPostcardOptions): HTMLCanvasE
 
   ctx.fillStyle = '#D95C3C';
   ctx.font = '800 30px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
-  ctx.fillText('@yesminsk_app_bot', W / 2, 1254);
+  const knownCity = findCityBySlug(opts.cityId);
+  ctx.fillText(knownCity ? `gulyai.app/${knownCity.slug}` : 'gulyai.app', W / 2, 1254);
 
   return canvas;
 }

@@ -405,7 +405,7 @@ export const telegramService = {
     openShare({
       title: 'Позвать на сходку',
       text: `Пойдём вместе? «${event.title}», ${when} 👋`,
-      link: `https://t.me/${BOT}?start=event_${event.id}`,
+      link: `https://gulyai.app/e/${event.id}`,
       meetup: {
         title: event.title,
         when,
@@ -423,14 +423,11 @@ export const telegramService = {
     const savedCityId = opts?.cityId || (typeof localStorage !== 'undefined' ? localStorage.getItem('yesminsk_city_id') || 'minsk' : 'minsk');
     const savedCityName = opts?.cityName || (typeof localStorage !== 'undefined' ? localStorage.getItem('yesminsk_city_name') || 'Минск' : 'Минск');
     const cleanSlug = /^[a-z0-9_]+$/i.test(savedCityId) ? savedCityId.toLowerCase() : '';
-    const startAppParam = me?.id
-      ? `inv_${me.id}${cleanSlug ? `_${cleanSlug}` : ''}`
+    const link = me?.id
+      ? `https://gulyai.app/i/${me.id}${cleanSlug ? `_${cleanSlug}` : ''}`
       : cleanSlug
-        ? `city_${cleanSlug}`
-        : '';
-    const link = startAppParam
-      ? `https://t.me/${BOT}/start?startapp=${startAppParam}`
-      : `https://t.me/${BOT}/start`;
+        ? `https://gulyai.app/${cleanSlug}`
+        : 'https://gulyai.app';
     openShare({
       title: savedCityId && savedCityId !== 'minsk' ? `Позвать земляков (${savedCityName})` : 'Позвать друзей',
       text: BELARUS_TEXTS.shareTextForCity(savedCityId, savedCityName),
@@ -449,7 +446,7 @@ export const telegramService = {
     openShare({
       title: 'Позвать сыграть',
       text: 'Сыграем в «Крестики-Нолики»? Большое поле, собираем пять в ряд 🎲',
-      link: `https://t.me/${BOT}?startapp=game_${code}`
+      link: `https://gulyai.app/s/game_${code}`
     });
   },
 
@@ -458,12 +455,12 @@ export const telegramService = {
     openShare({
       title: 'Позвать сыграть',
       text: 'Сыграем в «Морской бой»? Один на один, расставляй корабли 🚢',
-      link: `https://t.me/${BOT}?startapp=sea_${code}`
+      link: `https://gulyai.app/s/sea_${code}`
     });
   },
 
   partnerLink(id: Partner['id']) {
-    return `https://t.me/${BOT}/start?startapp=partner_${id}`;
+    return `https://gulyai.app/s/partner_${id}`;
   },
 
   async sharePartner(partner: Partner) {

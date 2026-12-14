@@ -83,6 +83,8 @@ export function resolveBridgeTarget(rawPath, query = {}) {
       }
     } else if ((low === "e" || low === "event") && second) {
       startApp = sanitizeStartApp(`event_${second}`);
+    } else if ((low === "c" || low === "claim") && second) {
+      startApp = sanitizeStartApp(`claim_${second}`);
     } else if (low === "s" && second) {
       startApp = sanitizeStartApp(second);
     } else if (low.startsWith("inv_")) {
@@ -124,23 +126,46 @@ export function resolveBridgeTarget(rawPath, query = {}) {
     ? `tg://resolve?domain=${BOT_USERNAME}&appname=${APP_SHORT_NAME}&startapp=${encodeURIComponent(startApp)}`
     : `tg://resolve?domain=${BOT_USERNAME}&appname=${APP_SHORT_NAME}`;
 
-  const badge = city ? `ДА! ${city.n.toUpperCase()}` : "ДА! БЕЛАРУСЬ";
+  const isEvent = startApp.startsWith("event_") || startApp.startsWith("claim_");
+  const isGame = startApp.startsWith("game_") || startApp.startsWith("sea_") || startApp.startsWith("draw");
+
+  const badge = city ? `ДА! ${city.n.toUpperCase()}` : isEvent ? "СХОДКА В ГУЛЯЙ!" : isGame ? "ИГРА В ГУЛЯЙ!" : "ДА! БЕЛАРУСЬ";
   const heading = city
     ? city.i
       ? `ГУЛЯЙ! ${city.i}`
       : `ГУЛЯЙ! · ${city.n}`
-    : "ГУЛЯЙ! Беларусь";
+    : isEvent
+      ? "Тебя зовут на сходку!"
+      : isGame
+        ? "Тебя зовут сыграть!"
+        : "ГУЛЯЙ! Беларусь";
 
   const ogTitle = city
     ? `${heading} · Друзья и живые сходки 🇧🇾`
-    : "ГУЛЯЙ! Беларусь · Друзья и живые сходки 🇧🇾";
+    : isEvent
+      ? "Тебя зовут на сходку · ГУЛЯЙ! 🇧🇾"
+      : isGame
+        ? "Тебя зовут сыграть · ГУЛЯЙ! 🇧🇾"
+        : "ГУЛЯЙ! Беларусь · Друзья и живые сходки 🇧🇾";
 
-  const subtitle = city
-    ? "Найти друзей, живые сходки и компанию на кофе, прогулку или игры рядом. Новичкам тут рады!"
-    : "Живые сходки, кнопка «Хочу сходить», анкеты людей рядом по вайбу и игры в каждом городе Беларуси.";
+  const subtitle = isEvent
+    ? "Открой карточку встречи в Telegram, посмотри подробности и присоединяйся. Новичкам тут рады!"
+    : isGame
+      ? "Заходи в партию прямо в Telegram без установки и лишних регистраций."
+      : city
+        ? "Найти друзей, живые сходки и компанию на кофе, прогулку или игры рядом. Новичкам тут рады!"
+        : "Живые сходки, кнопка «Хочу сходить», анкеты людей рядом по вайбу и игры в каждом городе Беларуси.";
 
-  const shortDisplayPath = city ? `gulyai.app/${city.s}` : "gulyai.app";
-  const canonicalUrl = city ? `https://gulyai.app/${city.s}` : "https://gulyai.app";
+  const shortDisplayPath = city
+    ? `gulyai.app/${city.s}`
+    : startApp.startsWith("event_")
+      ? `gulyai.app/e/${startApp.slice(6)}`
+      : startApp.startsWith("claim_")
+        ? `gulyai.app/c/${startApp.slice(6)}`
+        : startApp
+          ? `gulyai.app/s/${startApp}`
+          : "gulyai.app";
+  const canonicalUrl = `https://${shortDisplayPath}`;
 
   return {
     city,
