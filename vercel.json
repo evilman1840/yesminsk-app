@@ -1,0 +1,50 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "gulyai.app"
+        }
+      ],
+      "destination": "/go",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.gulyai.app"
+        }
+      ],
+      "destination": "https://gulyai.app/go",
+      "permanent": false
+    },
+    {
+      "source": "/:path+",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.gulyai.app"
+        }
+      ],
+      "destination": "https://gulyai.app/:path+",
+      "permanent": false
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/:path+",
+      "has": [
+        {
+          "type": "host",
+          "value": "gulyai.app"
+        }
+      ],
+      "destination": "/api/bridge?p=:path+"
+    }
+  ]
+}

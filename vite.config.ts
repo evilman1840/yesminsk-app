@@ -1,8 +1,33 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+function gulyaiBridgeDevPlugin() {
+  const attach = (middlewares: any) => {
+    middlewares.use(async (req: any, res: any, next: any) => {
+      const url = req.url || '/';
+      if (url.startsWith('/api/bridge') || url === '/go' || url.startsWith('/go?') || url.startsWith('/bridge-preview/')) {
+        // @ts-expect-error plain ESM serverless handler outside tsconfig include
+        const mod = await import('./api/bridge.js');
+        const cleanUrl = url.startsWith('/bridge-preview/') ? url.replace('/bridge-preview', '') : url;
+        req.url = cleanUrl;
+        return mod.default(req, res);
+      }
+      next();
+    });
+  };
+  return {
+    name: 'gulyai-bridge-dev',
+    configureServer(server: any) {
+      attach(server.middlewares);
+    },
+    configurePreviewServer(server: any) {
+      attach(server.middlewares);
+    }
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), gulyaiBridgeDevPlugin()],
   server: {
     port: 3000,
     host: true
