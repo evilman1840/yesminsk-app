@@ -439,7 +439,7 @@ export function renderBridgeHtml(target, origin = "https://gulyai.app", disableA
         <span id="status-text">Открываем приложение в Telegram...</span>
       </div>
 
-      <a class="cta" id="open-btn" href="${escapeHtml(target.tmeUrl)}" rel="noopener noreferrer">
+      <a class="cta" id="open-btn" href="${escapeHtml(target.tmeUrl)}" target="_top" rel="noopener noreferrer">
         <span>Открыть ГУЛЯЙ! в Telegram</span>
       </a>
     </section>
@@ -455,40 +455,19 @@ export function renderBridgeHtml(target, origin = "https://gulyai.app", disableA
   <script>
     (function () {
       var autoJump = ${autoJumpJson};
-      var tgDeep = ${tgDeepJson};
       var tmeUrl = ${tmeJson};
       var copyUrl = ${copyUrlJson};
       var statusEl = document.getElementById("status-text");
-      var openBtn = document.getElementById("open-btn");
       var copyBtn = document.getElementById("copy-btn");
       var toast = document.getElementById("toast");
 
       var ua = navigator.userAgent || "";
       var isBot = /bot|crawler|spider|facebookexternalhit|Facebot|TelegramBot|Twitterbot|WhatsApp|Slackbot|Discordbot|vkShare/i.test(ua);
 
-      function tryOpenTelegram(withWebFallback) {
-        var jumpedAt = Date.now();
-        window.location.href = tgDeep;
-        if (withWebFallback) {
-          setTimeout(function () {
-            if (document.visibilityState === "visible" && Date.now() - jumpedAt < 1800) {
-              window.location.href = tmeUrl;
-            }
-          }, 480);
-        }
-      }
-
-      if (openBtn) {
-        openBtn.addEventListener("click", function (e) {
-          e.preventDefault();
-          tryOpenTelegram(true);
-        });
-      }
-
       if (autoJump && !isBot) {
         setTimeout(function () {
-          tryOpenTelegram(false);
-        }, 70);
+          window.location.replace(tmeUrl);
+        }, 220);
         setTimeout(function () {
           if (statusEl && document.visibilityState === "visible") {
             statusEl.textContent = "Если Telegram не открылся сам, нажми кнопку ниже 👇";
