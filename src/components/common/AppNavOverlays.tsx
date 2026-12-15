@@ -1,7 +1,7 @@
 import { AMBASSADOR_GOAL, invitationBadge } from '../../texts/belarus';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { ChevronRight, EyeOff, Menu, Pencil, Play, Sparkles, X } from 'lucide-react';
+import { ChevronRight, EyeOff, Heart, Menu, Pencil, Play, Sparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { BottomSheet } from '../ui/BottomSheet';
 import { LiveStatusText, useLiveStatus } from './LiveStatus';
@@ -625,6 +625,28 @@ export const ProfileAccountSheet: React.FC<{
               </button>
             </div>
 
+            <button
+              type="button"
+              onClick={() => {
+                telegramService.haptic('selection');
+                onClose();
+                telegramService.shareApp();
+              }}
+              className="w-full flex items-center gap-2.5 p-3 rounded-zine-sm bg-zine-mustard text-zine-ink dark:text-zine-paper shadow-zine-sm text-left active:scale-[0.98] transition-transform"
+            >
+              <span aria-hidden className="relative grid place-items-center shrink-0 w-10 h-10 rounded-full bg-zine-cardElevated text-zine-terracotta -rotate-12">
+                <Heart size={23} fill="currentColor" />
+                <Sparkles size={15} className="absolute -top-1 -right-1 text-zine-ink dark:text-zine-paper" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-serif font-bold text-lead leading-tight">Дружба начинается с&nbsp;тебя</span>
+                <span className="flex items-center gap-1 mt-1 text-sm2 font-semibold">Позвать друзей <ChevronRight size={16} aria-hidden /></span>
+                {award && !ambassador && (
+                  <span className="block mt-1 text-xs font-bold">{award.label} · 🏅 {invited}/{AMBASSADOR_GOAL}</span>
+                )}
+              </span>
+            </button>
+
             {completeness.percent < 100 && (
               <button
                 type="button"
@@ -647,17 +669,16 @@ export const ProfileAccountSheet: React.FC<{
               </button>
             )}
 
-            {award && (
+            {award && ambassador && (
               <button type="button" className="w-full p-4 flex items-center justify-between gap-2 rounded-zine-sm bg-zine-mustard/15 text-left text-zine-ink active:scale-[0.98] transition-transform"
                 onClick={() => {
                   telegramService.haptic('selection');
                   onClose();
-                  if (ambassador) telegramService.shareAmbassador(user.name || '');
-                  else telegramService.shareApp();
+                  telegramService.shareAmbassador(user.name || '');
                 }}>
                 <span>
                   <span className="block font-serif font-bold text-body">{award.label}</span>
-                  <span className="block mt-1 text-sm2">{ambassador ? 'Зажигаю дружбу · Моя открытка' : `🏅 ${invited} из ${AMBASSADOR_GOAL} регистраций по ссылке`}</span>
+                  <span className="block mt-1 text-sm2">Зажигаю дружбу · Моя открытка</span>
                 </span>
                 <ChevronRight size={18} className="shrink-0" aria-hidden />
               </button>
