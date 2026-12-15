@@ -23,6 +23,7 @@ export interface ShareData {
   link: string;
   postId?: string;
   threadsVariants?: string[];
+  board?: import('../utils/ranking').BoardCard;
   ambassadorName?: string;
   cityId?: string;
   cityName?: string;
@@ -438,6 +439,16 @@ export const telegramService = {
    * «Позвать друзей»: прямая ссылка запуска мини-аппа с выбранным городом и ID пригласившего.
    * Друг из Threads или Telegram попадает сразу внутрь ГУЛЯЙ! на карту своего города, а пригласившему засчитывается +1 к значку.
    */
+  shareRanking(board: import('../utils/ranking').BoardCard, city?: string) {
+    const id = this.getUser()?.id;
+    const slug = city && /^[a-z0-9_]+$/i.test(city) ? '_' + city : '';
+    openShare({
+      title: 'Зажигаем Беларусь!', text: board.text, board,
+      postId: city ? 'board_local' : 'board_week',
+      link: id ? `https://gulyai.app/i/${id}${slug}` : 'https://gulyai.app'
+    });
+  },
+
   shareAmbassador(name: string) {
     const id = this.getUser()?.id;
     openShare({

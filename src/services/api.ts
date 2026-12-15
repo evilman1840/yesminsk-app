@@ -151,6 +151,10 @@ class ApiService {
     return Array.isArray(r?.items) ? r.items : [];
   }
 
+  getCityRanking() {
+    return this.request<import('../utils/ranking').Ranking>('/cities/ranking', {}, true);
+  }
+
   async getBelarusOverview(): Promise<{ cities: import('../types').BelarusCityCluster[]; totalUsers: number }> {
     const r = await this.request<{ cities?: import('../types').BelarusCityCluster[]; totalUsers?: number }>('/cities/overview', {}, true);
     return { cities: Array.isArray(r?.cities) ? r.cities : [], totalUsers: Number(r?.totalUsers) || 0 };

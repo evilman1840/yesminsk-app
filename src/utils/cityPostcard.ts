@@ -5,6 +5,7 @@ export interface CityPostcardOptions {
   cityId?: string;
   cityName: string;
   theme?: CardTheme;
+  board?: import('./ranking').BoardCard;
   ambassadorName?: string;
   count?: number;
   goal?: number;
@@ -238,6 +239,31 @@ export function renderCityPostcardCanvas(opts: CityPostcardOptions): HTMLCanvasE
   ctx.font = '700 24px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
   ctx.fillText('18+ · Беларусь', W - 344 + 126, 96 + 28);
 
+  if (opts.board) {
+    const card = opts.board;
+    ctx.fillStyle = '#2B231E';
+    ctx.font = '700 72px Lora, Georgia, serif';
+    ctx.fillText(card.title, 540, 275, 900);
+    ctx.font = '600 31px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(card.subtitle, 540, 356, 886);
+    const gap = 580 / card.lines.length;
+    card.lines.forEach((line, i) => {
+      const y = 425 + i * gap;
+      drawRoundedRect(ctx, 94, y, 892, gap - 20, 26);
+      ctx.fillStyle = i ? '#F3ECE1' : '#E2A03F';
+      ctx.fill();
+      ctx.fillStyle = '#2B231E';
+      ctx.font = '700 52px Lora, Georgia, serif';
+      ctx.fillText(line, 540, y + gap / 2 - 10, 810);
+    });
+    ctx.fillStyle = '#D95C3C';
+    ctx.font = '700 68px Caveat, cursive';
+    ctx.fillText(card.question, 540, 1080, 888);
+    ctx.fillStyle = '#6E5F53';
+    ctx.font = '600 32px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('ГУЛЯЙ! в Telegram · @gulyai.app в Threads', 540, 1220);
+    return canvas;
+  }
   if (opts.ambassadorName !== undefined) {
     drawAmbassador(ctx, opts.ambassadorName);
     return canvas;

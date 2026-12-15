@@ -1,3 +1,4 @@
+import { CityRanking } from '../components/common/CityRanking';
 import { MapFiltersBar, MapNotificationsButton, MapStatusButton } from '../components/map/MapControls';
 import { NavDrawerSlot } from '../components/common/AppNavOverlays';
 import { SerialTvSlot } from '../serial/SerialBits';
@@ -149,6 +150,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
   onOpenCityPicker,
 }) => {
   // Сходки на карте: только предстоящие (как в ленте «Сходки» — начавшиеся больше получаса назад не показываем) и фильтр по времени
+  const [rankingOpen, showRanking] = useState(false);
   const [eventWhen, setEventWhen] = useState<EventWhen>('all');
   const [onlyThreadsOnMap, setOnlyThreadsOnMap] = useState(false);
   // Списки — через useMemo: карта перерисовывает метки, только когда массив новый
@@ -625,6 +627,13 @@ export const MapScreen: React.FC<MapScreenProps> = ({
       )}
 
       {/* Кнопка переключения масштаба «🇧🇾 Вся Беларусь» / «📍 Мой город» в одном ряду между Донатом и GPS */}
+      {rankingOpen && <CityRanking ownName={cityStatus?.cityName} ownId={cityStatus?.cityId} onClose={() => showRanking(false)} />}
+      {belarusView && !isPicking && !isEventsList && (
+        <button type="button" className="absolute right-[64px] bottom-20 z-20 min-h-11 rounded-full px-3 bg-zine-mustard text-zine-ink dark:text-zine-paper shadow-zine font-bold text-sm2 active:scale-[0.98]"
+          onClick={() => { telegramService.haptic('selection'); showRanking(true); }}>
+          🔥 Зажигаем Беларусь!
+        </button>
+      )}
       {onToggleBelarusView && !isPicking && !isEventsList && (
         <div className="absolute right-[64px] bottom-7 z-20">
           <button
