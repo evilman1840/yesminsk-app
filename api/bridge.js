@@ -9,7 +9,8 @@ import { randomUUID } from "crypto";
 
 const BOT_USERNAME = "yesminsk_app_bot";
 const APP_SHORT_NAME = "start";
-const BOT_UA_RE = /bot|crawler|spider|facebookexternalhit|Facebot|TelegramBot|Twitterbot|WhatsApp|Slackbot|Discordbot|vkShare|Applebot|bingbot|Googlebot|YandexBot|HeadlessChrome/i;
+const BOT_UA_RE = /bot|crawler|spider|slurp|facebookexternalhit|facebookcatalog|Facebot|Meta-External|meta-externalfetcher|TelegramBot|Twitterbot|WhatsApp|Slackbot|Discordbot|vkShare|Viber|Snapchat|Pinterest|LinkedInBot|Applebot|bingbot|Googlebot|YandexBot|DuckDuckBot|Baiduspider|Bytespider|PetalBot|Semrush|Ahrefs|MJ12bot|ClaudeBot|GPTBot|OAI-SearchBot|ChatGPT|HeadlessChrome|Headless|Playwright|Puppeteer|Selenium|PhantomJS|Lighthouse|curl|wget|python|Go-http-client|axios|node-fetch|undici|okhttp|libwww|Scrapy|Vercel|Uptime|Pingdom|StatusCake|Checkly|Zabbix|Postman|Insomnia|LinkPreview|Embedly|SkypeUriPreview|redditbot|ia_archiver/i;
+const TECH_PATH_RE = /(^|\/)(favicon\.ico|robots\.txt|sitemap\.xml|manifest\.json|ads\.txt|security\.txt|humans\.txt|apple-touch-icon[^/]*|browserconfig\.xml|\.well-known(\/|$)|wp-admin(\/|$)|wp-login|wp-content(\/|$)|wp-includes(\/|$)|xmlrpc\.php|\.env|\.git)|\.[a-z0-9]{2,5}$/i;
 
 const CITIES = [{"s":"minsk","n":"Минск","i":"в Минске","a":["мінск","minsk"]},{"s":"gomel","n":"Гомель","i":"в Гомеле","a":["гомель","homel","gomel"]},{"s":"grodno","n":"Гродно","i":"в Гродно","a":["гародня","гродна","hrodna","grodno"]},{"s":"brest","n":"Брест","i":"в Бресте","a":["брэст","берасце","brest"]},{"s":"vitebsk","n":"Витебск","i":"в Витебске","a":["віцебск","vitebsk"]},{"s":"mogilev","n":"Могилёв","i":"в Могилёве","a":["магілёў","могилев","mogilev"]},{"s":"bobruisk","n":"Бобруйск","i":"в Бобруйске","a":["бабруйск"]},{"s":"baranovichi","n":"Барановичи","i":"в Барановичах","a":["баранавічы"]},{"s":"borisov","n":"Борисов","i":"в Борисове","a":["барысаў"]},{"s":"pinsk","n":"Пинск","i":"в Пинске","a":["пінск"]},{"s":"orsha","n":"Орша","i":"в Орше","a":["ворша"]},{"s":"mozyr","n":"Мозырь","i":"в Мозыре","a":["мазыр"]},{"s":"soligorsk","n":"Солигорск","i":"в Солигорске","a":["салігорск"]},{"s":"lida","n":"Лида","i":"в Лиде","a":["ліда"]},{"s":"novopolotsk","n":"Новополоцк","i":"в Новополоцке","a":["наваполацк"]},{"s":"molodechno","n":"Молодечно","i":"в Молодечно","a":["маладзечна"]},{"s":"polotsk","n":"Полоцк","i":"в Полоцке","a":["полацк"]},{"s":"zhlobin","n":"Жлобин","i":"в Жлобине","a":["жлобін"]},{"s":"svetlogorsk","n":"Светлогорск","i":"в Светлогорске","a":["светлагорск"]},{"s":"rechitsa","n":"Речица","i":"в Речице","a":["рэчыца"]},{"s":"zhodino","n":"Жодино","i":"в Жодино","a":["жодзіна"]},{"s":"slutsk","n":"Слуцк","i":"в Слуцке","a":["слуцк"]},{"s":"kobrin","n":"Кобрин","i":"в Кобрине","a":["кобрын"]},{"s":"dzerzhinsk","n":"Дзержинск","a":["дзяржынск","койданава"]},{"s":"vileika","n":"Вилейка","a":["вілейка"]},{"s":"smolevichi","n":"Смолевичи","a":["смалявічы"]},{"s":"marina_gorka","n":"Марьина Горка","a":["мар’іна горка"]},{"s":"stolbtsy","n":"Столбцы","a":["стаўбцы"]},{"s":"nesvizh","n":"Несвиж","i":"в Несвиже","a":["нясвіж"]},{"s":"zaslavl","n":"Заславль","a":["заслаўе"]},{"s":"fanipol","n":"Фаниполь","a":["фаніпаль"]},{"s":"logoisk","n":"Логойск","a":["лагойск"]},{"s":"berezino","n":"Березино","a":["беразано","беразіно"]},{"s":"kleck","n":"Клецк","a":["клецк"]},{"s":"kopyl","n":"Копыль","a":["капыль"]},{"s":"krupki","n":"Крупки","a":["крупкі"]},{"s":"lyuban","n":"Любань","a":["любань"]},{"s":"myadel","n":"Мядель","a":["мядзел"]},{"s":"naroch","n":"Нарочь","i":"на Нарочи","a":["нарач"]},{"s":"starye_dorogi","n":"Старые Дороги","a":["старыя дарогі"]},{"s":"uzda","n":"Узда","a":["узда"]},{"s":"cherven","n":"Червень","a":["чэрвень"]},{"s":"volozhin","n":"Воложин","a":["валожын"]},{"s":"borovlyany","n":"Боровляны","a":["бараўляны"]},{"s":"kolodishchi","n":"Колодищи","a":["калодзішчы"]},{"s":"machulishchi","n":"Мачулищи","a":["мачулішчы"]},{"s":"rudensk","n":"Руденск","a":["рудзенск"]},{"s":"ivenets","n":"Ивенец","a":["івянец"]},{"s":"bereza","n":"Берёза","a":["бяроза","береза"]},{"s":"luninets","n":"Лунинец","a":["лунінец"]},{"s":"ivatsevichi","n":"Ивацевичи","a":["івацэвічы"]},{"s":"pruzhany","n":"Пружаны","a":["пружаны"]},{"s":"ivanovo","n":"Иваново","a":["іванава","янов"]},{"s":"drogichin","n":"Дрогичин","a":["драгічын"]},{"s":"gantsevichi","n":"Ганцевичи","a":["ганцавічы"]},{"s":"zhabinka","n":"Жабинка","a":["жабінка"]},{"s":"stolin","n":"Столин","a":["столін"]},{"s":"mikachevichi","n":"Микашевичи","a":["мікашэвічы"]},{"s":"beloozersk","n":"Белоозёрск","a":["белаазёрск","белоозерск"]},{"s":"malorita","n":"Малорита","a":["маларыта"]},{"s":"lyakhovichi","n":"Ляховичи","a":["ляхавічы"]},{"s":"kamenets","n":"Каменец","a":["камянец"]},{"s":"david_gorodok","n":"Давид-Городок","a":["давыд-гарадок"]},{"s":"vysokoe","n":"Высокое","a":["высокае"]},{"s":"telekhany","n":"Телеханы","a":["целяханы"]},{"s":"ruzhany","n":"Ружаны","a":["ружаны"]},{"s":"slonim","n":"Слоним","a":["слонім"]},{"s":"volkovysk","n":"Волковыск","a":["ваўкавыск"]},{"s":"smorgon","n":"Сморгонь","a":["смаргонь"]},{"s":"novogrudok","n":"Новогрудок","a":["навагрудак"]},{"s":"oshmyany","n":"Ошмяны","a":["ашмяны"]},{"s":"shchuchin","n":"Щучин","a":["шчучын"]},{"s":"mosty","n":"Мосты","a":["масты"]},{"s":"ostrovets","n":"Островец","a":["астравец"]},{"s":"skidel","n":"Скидель","a":["скідзель"]},{"s":"berezovka","n":"Берёзовка","a":["бярозаўка","березовка"]},{"s":"ivye","n":"Ивье","a":["іўе"]},{"s":"dyatlovo","n":"Дятлово","a":["дзятлава"]},{"s":"svisloch","n":"Свислочь","a":["свіслач"]},{"s":"korelichi","n":"Кореличи","a":["карэлічы"]},{"s":"voronovo","n":"Вороново","a":["воранава"]},{"s":"zelva","n":"Зельва","a":["зэльва"]},{"s":"mir","n":"Мир","a":["мір"]},{"s":"kalinkovichi","n":"Калинковичи","a":["калінкавічы"]},{"s":"rogachev","n":"Рогачёв","a":["рагачоў","рогачев"]},{"s":"dobrush","n":"Добруш","a":["добруш"]},{"s":"zhitkovichi","n":"Житковичи","a":["жыткавічы"]},{"s":"khoiniki","n":"Хойники","a":["хойнікі"]},{"s":"petrikov","n":"Петриков","a":["петрыкаў"]},{"s":"elsk","n":"Ельск","a":["ельск"]},{"s":"buda_koshelevo","n":"Буда-Кошелёво","a":["буда-кашалёва","буда-кошелево"]},{"s":"narovlya","n":"Наровля","a":["нароўля"]},{"s":"vetka","n":"Ветка","a":["ветка"]},{"s":"chechersk","n":"Чечерск","a":["чачэрск"]},{"s":"vasilevichi","n":"Василевичи","a":["васілевічы"]},{"s":"turov","n":"Туров","a":["тураў"]},{"s":"lelchitsy","n":"Лельчицы","a":["лельчыцы"]},{"s":"oktyabrskiy","n":"Октябрьский","a":["акцябрскі"]},{"s":"korma","n":"Корма","a":["карма"]},{"s":"loev","n":"Лоев","a":["лоеў"]},{"s":"bragin","n":"Брагин","a":["брагін"]},{"s":"postavy","n":"Поставы","a":["паставы"]},{"s":"glubokoe","n":"Глубокое","i":"в Глубоком","a":["глыбокае"]},{"s":"lepel","n":"Лепель","a":["лепель"]},{"s":"novolukoml","n":"Новолукомль","a":["навалукомль"]},{"s":"gorodok","n":"Городок","a":["гарадок"]},{"s":"baran","n":"Барань","a":["барань"]},{"s":"tolochin","n":"Толочин","a":["талачын"]},{"s":"braslav","n":"Браслав","a":["браслаў"]},{"s":"chashniki","n":"Чашники","a":["чашнікі"]},{"s":"miory","n":"Миоры","a":["міёры"]},{"s":"dubrovno","n":"Дубровно","a":["дуброўна"]},{"s":"senno","n":"Сенно","a":["сянно"]},{"s":"verkhnedvinsk","n":"Верхнедвинск","a":["верхнядзвінск"]},{"s":"dokshitsy","n":"Докшицы","a":["докшыцы"]},{"s":"ushachi","n":"Ушачи","a":["ушачы"]},{"s":"sharkovshchina","n":"Шарковщина","a":["шаркаўшчына"]},{"s":"shumilino","n":"Шумилино","a":["шуміліна"]},{"s":"beshenkovichi","n":"Бешенковичи","a":["бешанковічы"]},{"s":"liozno","n":"Лиозно","a":["лёзна"]},{"s":"rossony","n":"Россоны","a":["расоны"]},{"s":"osipovichi","n":"Осиповичи","a":["асіповічы"]},{"s":"gorki","n":"Горки","a":["горкі"]},{"s":"krichev","n":"Кричев","a":["крычаў"]},{"s":"bykhov","n":"Быхов","a":["быхаў"]},{"s":"kostyukovichi","n":"Костюковичи","a":["касцюковічы"]},{"s":"klimovichi","n":"Климовичи","a":["клімавічы"]},{"s":"shklov","n":"Шклов","a":["шклоў"]},{"s":"mstislavl","n":"Мстиславль","a":["мсціслаў"]},{"s":"chausy","n":"Чаусы","a":["чавусы"]},{"s":"cherikov","n":"Чериков","a":["чэрыкаў"]},{"s":"slavgorod","n":"Славгород","a":["слаўгарад"]},{"s":"kirovsk","n":"Кировск","a":["кіраўск"]},{"s":"klichev","n":"Кличев","a":["клічаў"]},{"s":"belynichi","n":"Белыничи","a":["бялынічы"]},{"s":"krugloe","n":"Круглое","a":["круглае"]},{"s":"krasnopolye","n":"Краснополье","a":["краснаполле"]},{"s":"dribin","n":"Дрибин","a":["дрыбін"]},{"s":"khotimsk","n":"Хотимск","a":["хацімск"]},{"s":"glusk","n":"Глуск","a":["глуск"]}];
 
@@ -735,7 +736,11 @@ function cleanTag(value, maxLen = 64) {
 }
 
 export function detectBridgeSource(req, query = {}) {
-  const utmSource = cleanTag(query.utm_source || query.ref || query.src, 48);
+  const utmSource = cleanTag(query.utm_source || query.ref || query.src || query.from, 48);
+  const utmMedium = cleanTag(query.utm_medium, 48);
+  const utmCampaign = cleanTag(query.utm_campaign, 64);
+  const utmContent = cleanTag(query.utm_content, 64);
+  const postId = cleanTag(query.post || query.utm_content || query.utm_campaign, 64);
   const referer = String(req?.headers?.referer || req?.headers?.referrer || "").trim();
   const ua = String(req?.headers?.["user-agent"] || "");
 
@@ -768,22 +773,44 @@ export function detectBridgeSource(req, query = {}) {
   return {
     source_channel: sourceChannel,
     source_host: sourceHost,
+    post_id: postId,
     utm_source: utmSource,
-    utm_medium: cleanTag(query.utm_medium, 48),
-    utm_campaign: cleanTag(query.utm_campaign, 64),
-    utm_content: cleanTag(query.utm_content, 64),
+    utm_medium: utmMedium,
+    utm_campaign: utmCampaign,
+    utm_content: utmContent,
     device_type: deviceType
   };
 }
 
-async function trackBridgeVisit(req, target, query) {
+export function shouldTrackBridgeRequest(req, cleanSegment, src) {
+  const method = String(req?.method || "GET").toUpperCase();
+  if (method !== "GET") return false;
+  if (cleanSegment && TECH_PATH_RE.test(cleanSegment)) return false;
+
+  const headers = req?.headers || {};
+  const ua = String(headers["user-agent"] || "");
+  if (!ua || BOT_UA_RE.test(ua)) return false;
+
+  const purpose = String(headers["sec-purpose"] || headers.purpose || headers["x-moz"] || "");
+  if (/prefetch|prerender|preview/i.test(purpose)) return false;
+
+  const fetchDest = String(headers["sec-fetch-dest"] || "").toLowerCase();
+  if (fetchDest && fetchDest !== "document" && fetchDest !== "iframe") return false;
+
+  const accept = String(headers.accept || "").toLowerCase();
+  if (accept && !accept.includes("text/html") && !accept.includes("*/*")) return false;
+
+  if (src?.source_host === "gulyai.app" && !src?.post_id && !src?.utm_source) return false;
+  return true;
+}
+
+async function trackBridgeVisit(req, target, query, cleanSegment) {
   const token = (process.env.POSTHOG_PROJECT_TOKEN || "").trim();
   const host = (process.env.POSTHOG_HOST || "https://eu.i.posthog.com").trim().replace(/\/+$/, "");
   if (!token || !/^phc_[a-zA-Z0-9_-]+$/.test(token)) return;
-  const ua = String(req?.headers?.["user-agent"] || "");
-  if (!ua || BOT_UA_RE.test(ua)) return;
 
   const src = detectBridgeSource(req, query);
+  if (!shouldTrackBridgeRequest(req, cleanSegment, src)) return;
   const startAppType = !target.startApp
     ? "root"
     : target.startApp.startsWith("city_")
@@ -834,6 +861,28 @@ export default async function handler(req, res) {
   const query = Object.fromEntries(urlObj.searchParams.entries());
   const cleanSegment = String(rawPath).split("?")[0].replace(/^\/+|\/+$/g, "").toLowerCase();
 
+  if (cleanSegment === "robots.txt") {
+    res.statusCode = 200;
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    res.end("User-agent: *\nAllow: /\n");
+    return;
+  }
+
+  if (cleanSegment === "favicon.ico") {
+    res.statusCode = 204;
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    res.end();
+    return;
+  }
+
+  if (cleanSegment && TECH_PATH_RE.test(cleanSegment)) {
+    res.statusCode = 404;
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.end("Not found");
+    return;
+  }
+
   if (cleanSegment === "privacy" || cleanSegment === "cookies") {
     res.statusCode = 200;
     res.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -849,7 +898,7 @@ export default async function handler(req, res) {
   const origin = `${proto}://${host}`;
 
   const target = resolveBridgeTarget(rawPath, query);
-  await trackBridgeVisit(req, target, query);
+  await trackBridgeVisit(req, target, query, cleanSegment);
 
   const html = renderBridgeHtml(target, origin, disableAutoJump);
 
