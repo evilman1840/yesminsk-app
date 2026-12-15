@@ -5,6 +5,7 @@ export interface CityPostcardOptions {
   cityId?: string;
   cityName: string;
   theme?: CardTheme;
+  ambassadorName?: string;
   count?: number;
   goal?: number;
   ignited?: boolean;
@@ -114,6 +115,58 @@ function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number
   return lines.slice(0, maxLines);
 }
 
+// Личная открытка без карты, возраста, никнейма и точного счётчика.
+function drawAmbassador(ctx: CanvasRenderingContext2D, name: string) {
+  const line = (text: string, y: number, font: string, color: string) => {
+    ctx.fillStyle = color;
+    ctx.font = font;
+    ctx.fillText(text, 540, y, 888);
+  };
+  line('Зажигаю дружбу', 260, '700 86px Caveat, cursive', '#D95C3C');
+  ctx.save();
+  ctx.translate(540, 532);
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(side, 1);
+    ctx.fillStyle = '#D95C3C';
+    ctx.beginPath();
+    ctx.moveTo(0, 112);
+    ctx.lineTo(126, 90);
+    ctx.lineTo(204, 302);
+    ctx.lineTo(122, 274);
+    ctx.lineTo(76, 344);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.fillStyle = '#E2A03F';
+  for (let i = 0; i < 24; i++) {
+    ctx.rotate(Math.PI / 12);
+    ctx.beginPath();
+    ctx.arc(0, -163, 42, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.arc(0, 0, 175, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#FAF7F2';
+  ctx.lineWidth = 6;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(0, 105);
+  ctx.bezierCurveTo(-234, -60, -65, -156, 0, -58);
+  ctx.bezierCurveTo(65, -156, 234, -60, 0, 105);
+  ctx.fillStyle = '#FAF7F2';
+  ctx.fill();
+  ctx.restore();
+  const letters = Array.from(name.replace(/\s+/g, ' ').trim());
+  const display = letters.length > 28 ? letters.slice(0, 27).join('') + '…' : letters.join('');
+  line(display, 948, '700 68px Lora, Georgia, serif', '#2B231E');
+  line('Амбассадор дружбы', display ? 1048 : 990, '700 76px Lora, Georgia, serif', '#D95C3C');
+  line('ГУЛЯЙ! в Telegram · @gulyai.app в Threads', 1204, '600 29px "Plus Jakarta Sans", sans-serif', '#6E5F53');
+  line('gulyai.app', 1254, '800 30px "Plus Jakarta Sans", sans-serif', '#D95C3C');
+}
+
 /**
  * Рисует тёплую открытку города 1080x1350 (формат 4:5 для Threads, сторис и Telegram)
  * в фирменном стиле «Тёплый зин».
@@ -184,6 +237,11 @@ export function renderCityPostcardCanvas(opts: CityPostcardOptions): HTMLCanvasE
   ctx.fillStyle = '#6D5E52';
   ctx.font = '700 24px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
   ctx.fillText('18+ · Беларусь', W - 344 + 126, 96 + 28);
+
+  if (opts.ambassadorName !== undefined) {
+    drawAmbassador(ctx, opts.ambassadorName);
+    return canvas;
+  }
 
   // Главный заголовок города
   ctx.textAlign = 'left';

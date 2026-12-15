@@ -117,6 +117,8 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
   const cityName = data.cityName || cityStatus?.cityName || saved.cityName;
   const inCity = inCityPhrase(cityId, cityName);
   const campaign = data.postId === 'city_share';
+  const medal = data.postId === 'ambassador';
+  const [withName, setWithName] = useState(true);
   const own = cityId === (cityStatus?.cityId || saved.cityId);
   const [picking, setPicking] = useState(false);
   const [theme, setTheme] = useState<CardTheme>('city');
@@ -136,11 +138,11 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
   const ignited = data.ignited ?? (own ? cityStatus?.ignited : undefined) ?? cityId === 'minsk';
   const opened = useRef(false);
   React.useEffect(() => {
-    if (campaign && !opened.current) {
+    if ((campaign || medal) && !opened.current) {
       opened.current = true;
       track('gulyai_invite_opened');
     }
-  }, [campaign]);
+  }, [campaign, medal]);
   const goals = useMemo(() => (userGoals || []).filter(Boolean), [userGoals]);
 
   const isMeetup = Boolean(data.meetup);
@@ -178,9 +180,10 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
       goal: cityGoal,
       ignited,
       goals,
+      ambassadorName: medal ? (withName ? data.ambassadorName || '' : '') : undefined,
       meetup: data.meetup,
     }),
-    [theme, cityId, cityName, cityCount, cityGoal, ignited, goals, data.meetup]
+    [medal, withName, data.ambassadorName, theme, cityId, cityName, cityCount, cityGoal, ignited, goals, data.meetup]
   );
 
   const postcardPreviewUrl = useMemo(() => renderCityPostcardDataUrl(postcardOptions), [postcardOptions]);
@@ -236,15 +239,15 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
     const clean = postText.trim() || data.text;
     const trackedLink = withBridgeUtm(data.link, { src: 'threads', post: basePostId });
     const payload = keepLinkForComment ? clean : `${clean}\n\n${trackedLink}`;
-    if (campaign) track('gulyai_invite_threads_clicked');
+    if (campaign || medal) track('gulyai_invite_threads_clicked');
     telegramService.openLink(`https://www.threads.net/intent/post?text=${encodeURIComponent(payload)}`);
   };
 
   const handleCopyFirstComment = async () => {
     const trackedLink = withBridgeUtm(data.link, { src: 'threads', post: `${basePostId}_comment` });
     const value = `${firstComment.trim()}\n${trackedLink}`;
-    if (!await copy(campaign ? trackedLink : value)) return;
-    if (campaign) track('gulyai_invite_link_copied');
+    if (!await copy(campaign || medal ? trackedLink : value)) return;
+    if (campaign || medal) track('gulyai_invite_link_copied');
     telegramService.haptic('success');
     setCopiedComment(true);
     setTimeout(() => setCopiedComment(false), 3000);
@@ -255,7 +258,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
     const trackedLink = withBridgeUtm(data.link, { src: 'copy', post: basePostId });
     if (!await copy(`${clean}\n\n${trackedLink}`)) return;
     telegramService.haptic('success');
-    if (campaign) track('gulyai_invite_link_copied');
+    if (campaign || medal) track('gulyai_invite_link_copied');
     setCopiedAll(true);
     setTimeout(() => setCopiedAll(false), 2500);
   };
@@ -273,11 +276,11 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
     try {
       await api.sendPostcardToBot({
         imageDataUrl,
-        cityName,
+        cityName: medal ? 'Амбассадор дружбы' : cityName,
         meetupTitle: data.meetup?.title,
       });
       telegramService.haptic('success');
-      if (campaign) track('gulyai_invite_postcard_sent');
+      if (campaign || medal) track('gulyai_invite_postcard_sent');
       setPostcardState('saved');
     } catch (err: any) {
       telegramService.haptic('error');
@@ -285,6 +288,68 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
       setPostcardError(err?.message || 'Не получилось прислать открытку в бота, попробуй ещё раз');
     }
   };
+
+  const postcard = postcardPreviewUrl && (
+          <div className="p-3.5 rounded-zine-sm bg-zine-card border border-zine-border space-y-3">
+            <div className={medal ? 'space-y-3' : 'flex items-center gap-3.5'}>
+              <img
+                src={postcardPreviewUrl}
+                alt={medal ? 'Зажигаю дружбу · Амбассадор дружбы' : `Открытка ${cityName}`}
+                className={`${medal ? 'w-full max-w-[260px] mx-auto' : 'w-28'} aspect-[4/5] rounded-lg border border-zine-border object-cover shrink-0 shadow-sm`}
+              />
+              <div className="min-w-0 flex-1 space-y-2">
+                <div>
+                  <p className="text-sm2 font-bold text-zine-ink leading-tight">
+                    {medal ? 'Зажигаю дружбу' : isMeetup ? 'Открытка сходки' : `Открытка «${cityName}»`}
+                  </p>
+                  <p className="text-xs text-zine-inkMuted leading-snug mt-0.5">
+                    Сохрани из чата с ботом и прикрепи к посту вручную.
+                  </p>
+                </div>
+                {medal && data.ambassadorName && <label className="min-h-11 flex items-center gap-2 text-sm2 text-zine-ink">
+                  <input className="w-5 h-5 accent-zine-terracotta" type="checkbox" checked={withName} disabled={postcardState === 'saving'} onChange={e => {
+                    telegramService.haptic('selection');
+                    setWithName(e.target.checked);
+                    setPostcardError(null);
+                    setPostcardState('idle');
+                  }} />
+                  Показать моё имя на открытке
+                </label>}
+                <button
+                  type="button"
+                  onClick={handleSavePostcard}
+                  disabled={postcardState === 'saving'}
+                  className={`min-h-[44px] w-full px-3 rounded-zine-sm text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-all disabled:opacity-60 ${
+                    postcardState === 'saved'
+                      ? 'bg-zine-sage text-white'
+                      : 'bg-zine-paper border border-zine-border text-zine-ink'
+                  }`}
+                >
+                  {postcardState === 'saved' ? <Check size={16} strokeWidth={3} /> : <ImageDown size={16} />}
+                  <span>
+                    {postcardState === 'saving'
+                      ? 'Отправляю в бота...'
+                      : postcardState === 'saved'
+                        ? 'Отправлено в бота!'
+                        : 'Прислать открытку в бота'}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {postcardState === 'saved' && (
+              <div className="p-3 rounded-xl bg-zine-sage/12 border border-zine-sage/30 text-xs text-zine-ink leading-snug">
+                📩 <strong className="font-bold">Открытка уже в чате с ботом!</strong> Сверни приложение: там ждёт готовая картинка, которую можно сохранить в галерею.
+              </div>
+            )}
+
+            {postcardError && (
+              <div className="p-3 rounded-xl bg-zine-danger/10 border border-zine-danger/25 text-xs text-zine-ink leading-snug">
+                {postcardError}
+              </div>
+            )}
+          </div>
+        );
 
   if (picking) return (
     <CityPickerSheet inviteOnly askAreaPinForRegional={false} currentCityId={cityId} currentCityName={cityName}
@@ -324,7 +389,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
             {!own && <p className="text-xs text-zine-inkMuted">Меняется только приглашение. Твой город в профиле прежний. {cityId.startsWith('geo:') && 'По ссылке откроется ГУЛЯЙ! Посёлок нужно выбрать вручную.'}</p>}
           </div>
         )}
-        {showThreadsTools && (!campaign || own) && (
+        {showThreadsTools && !medal && (!campaign || own) && (
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-sm2 font-bold text-zine-ink">
@@ -363,6 +428,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
           </div>
         )}
 
+        {medal && (postcard || <p role="alert" className="text-sm2 text-zine-danger">Не получилось нарисовать открытку. Открой её ещё раз из профиля.</p>)}
         {/* Текст поста (редактируемый, со скелетоном во время генерации) */}
         <div className="p-4 rounded-zine-sm bg-zine-card border border-zine-border space-y-2">
           {generating ? (
@@ -386,59 +452,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
           </div>
         </div>
 
-        {/* Открытка города или сходки (картинка 4:5 для Threads или сторис) */}
-        {postcardPreviewUrl && (
-          <div className="p-3.5 rounded-zine-sm bg-zine-card border border-zine-border space-y-3">
-            <div className="flex items-center gap-3.5">
-              <img
-                src={postcardPreviewUrl}
-                alt={`Открытка ${cityName}`}
-                className="w-28 aspect-[4/5] rounded-lg border border-zine-border object-cover shrink-0 shadow-sm"
-              />
-              <div className="min-w-0 flex-1 space-y-2">
-                <div>
-                  <p className="text-sm2 font-bold text-zine-ink leading-tight">
-                    {isMeetup ? 'Открытка сходки' : `Открытка «${cityName}»`}
-                  </p>
-                  <p className="text-xs text-zine-inkMuted leading-snug mt-0.5">
-                    Сохрани из чата с ботом и прикрепи к посту вручную.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleSavePostcard}
-                  disabled={postcardState === 'saving'}
-                  className={`min-h-[44px] w-full px-3 rounded-zine-sm text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-all disabled:opacity-60 ${
-                    postcardState === 'saved'
-                      ? 'bg-zine-sage text-white'
-                      : 'bg-zine-paper border border-zine-border text-zine-ink'
-                  }`}
-                >
-                  {postcardState === 'saved' ? <Check size={16} strokeWidth={3} /> : <ImageDown size={16} />}
-                  <span>
-                    {postcardState === 'saving'
-                      ? 'Отправляю в бота...'
-                      : postcardState === 'saved'
-                        ? 'Отправлено в бота!'
-                        : 'Прислать открытку в бота'}
-                  </span>
-                </button>
-              </div>
-            </div>
-
-            {postcardState === 'saved' && (
-              <div className="p-3 rounded-xl bg-zine-sage/12 border border-zine-sage/30 text-xs text-zine-ink leading-snug">
-                📩 <strong className="font-bold">Открытка уже в чате с ботом!</strong> Сверни приложение: там ждёт готовая картинка, которую можно сохранить в галерею.
-              </div>
-            )}
-
-            {postcardError && (
-              <div className="p-3 rounded-xl bg-zine-danger/10 border border-zine-danger/25 text-xs text-zine-ink leading-snug">
-                {postcardError}
-              </div>
-            )}
-          </div>
-        )}
+        {!medal && postcard}
 
         {/* Ссылка по запросу */}
         {showThreadsTools && (
@@ -497,7 +511,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
             disabled={generating || !postText.trim()}
             onClick={() => {
               telegramService.haptic('selection');
-              if (campaign) track('gulyai_invite_telegram_clicked');
+              if (campaign || medal) track('gulyai_invite_telegram_clicked');
               telegramService.shareToTelegram(
                 withBridgeUtm(data.link, { src: 'telegram', post: basePostId }),
                 postText.trim() || data.text
@@ -530,9 +544,9 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
           }} />
           Напоминать о приглашениях раз в неделю на этом устройстве
         </label>}
-        <p className="text-cap text-zine-inkMuted text-center pb-1">
-          Позови 1 друга и открой значок {BT.badgeFriend}, а за 3 друзей значок {BT.badgeSoul}
-        </p>
+        {!medal && <p className="text-cap text-zine-inkMuted text-center pb-1">
+          За регистрации по твоей ссылке · 1 {BT.badgeFriend} · 3 {BT.badgeSoul} · 10 {BT.badgeAmbassador}
+        </p>}
       </div>
     </BottomSheet>
   );

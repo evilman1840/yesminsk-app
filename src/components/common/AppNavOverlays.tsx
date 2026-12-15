@@ -1,3 +1,4 @@
+import { AMBASSADOR_GOAL, invitationBadge } from '../../texts/belarus';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ChevronRight, EyeOff, Menu, Pencil, Play, Sparkles, X } from 'lucide-react';
@@ -433,6 +434,7 @@ export const ProfileAccountSheet: React.FC<{
     preferredAgeRange?: { min: number; max: number };
     liveStatus?: LiveStatus | null;
     isSupporter?: boolean;
+    invitedCount?: number;
     hostedCount?: number;
     hostActive?: boolean;
     attendedCount?: number;
@@ -474,6 +476,9 @@ export const ProfileAccountSheet: React.FC<{
   const [donateOpen, setDonateOpen] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
+  const invited = user.invitedCount || 0;
+  const award = invitationBadge(invited);
+  const ambassador = invited >= AMBASSADOR_GOAL;
   const totalHosted = user.hostedCount || hostedCount || 0;
   const totalAttended = user.attendedCount || 0;
   const hasAnyBadge = totalHosted > 0 || totalAttended > 0 || Boolean(user.isSupporter);
@@ -586,6 +591,7 @@ export const ProfileAccountSheet: React.FC<{
                   alt=""
                   className="w-[58px] h-[58px] rounded-full object-cover bg-zine-cardElevated"
                 />
+                {ambassador && <span aria-hidden className="absolute -top-1 -right-1 w-7 h-7 rounded-full bg-zine-cardElevated grid place-items-center shadow-zine-sm">🏅</span>}
                 {completeness.percent < 100 ? (
                   <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-zine-terracotta text-white text-[10px] font-extrabold leading-none tabular-nums shadow-zine-sm ring-2 ring-zine-card">
                     {completeness.percent}%
@@ -641,6 +647,21 @@ export const ProfileAccountSheet: React.FC<{
               </button>
             )}
 
+            {award && (
+              <button type="button" className="w-full p-4 flex items-center justify-between gap-2 rounded-zine-sm bg-zine-mustard/15 text-left text-zine-ink active:scale-[0.98] transition-transform"
+                onClick={() => {
+                  telegramService.haptic('selection');
+                  onClose();
+                  if (ambassador) telegramService.shareAmbassador(user.name || '');
+                  else telegramService.shareApp();
+                }}>
+                <span>
+                  <span className="block font-serif font-bold text-body">{award.label}</span>
+                  <span className="block mt-1 text-sm2">{ambassador ? 'Зажигаю дружбу · Моя открытка' : `🏅 ${invited} из ${AMBASSADOR_GOAL} регистраций по ссылке`}</span>
+                </span>
+                <ChevronRight size={18} className="shrink-0" aria-hidden />
+              </button>
+            )}
             {hasAnyBadge && (
               <button
                 type="button"

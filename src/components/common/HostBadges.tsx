@@ -4,7 +4,7 @@ import { AppEvent, HostInfo, MonthHost } from '../../types';
 import { thumb, NO_PHOTO } from '../../utils/thumb';
 import { telegramService } from '../../services/telegram';
 import { MEETUP_TEXTS as M } from '../../texts/meetups';
-import { BELARUS_TEXTS as BT } from '../../texts/belarus';
+import { BELARUS_TEXTS as BT, invitationBadge, AMBASSADOR_GOAL } from '../../texts/belarus';
 import { BottomSheet } from '../ui/BottomSheet';
 import { DonateSheet } from './DonateSheet';
 import { api } from '../../services/api';
@@ -33,14 +33,13 @@ export const HostBadges: React.FC<{ host?: Partial<HostInfo> | null; className?:
   }, [isOpen, hostsLink]);
   const starter = Boolean(host?.held) && !host?.active;
   const invited = host?.invited || 0;
-  const isSoul = invited >= 3;
-  const isFriend = invited >= 1 && !isSoul;
+  const award = invitationBadge(invited);
   if (!host || (!starter && !host.active && !host.supporter && !host.buddy && !invited)) return null;
   const label = [
     starter ? M.badgeStarter : '',
     host.active ? M.badgeActive : '',
     host.buddy ? BT.badgeBuddy : '',
-    isSoul ? BT.badgeSoul : isFriend ? BT.badgeFriend : '',
+    award?.label || '',
     host.supporter ? M.badgeSupporter : ''
   ].filter(Boolean).join(', ');
   return (
@@ -62,8 +61,7 @@ export const HostBadges: React.FC<{ host?: Partial<HostInfo> | null; className?:
         {starter && <span aria-hidden>🌱</span>}
         {host.active && <span aria-hidden>🔥</span>}
         {host.buddy && <span aria-hidden>{BT.badgeBuddyEmoji}</span>}
-        {isSoul && <span aria-hidden>{BT.badgeSoulEmoji}</span>}
-        {isFriend && <span aria-hidden>{BT.badgeFriendEmoji}</span>}
+        {award && <span aria-hidden>{award.emoji}</span>}
         {host.supporter && <span aria-hidden>🍩</span>}
       </button>
       {(isOpen || isDonateOpen || isHostsOpen) && (
@@ -93,9 +91,13 @@ export const HostBadges: React.FC<{ host?: Partial<HostInfo> | null; className?:
                   <p className="text-body font-bold text-zine-ink">{BT.badgeFriend}</p>
                   <p className="mt-1 text-sm2 text-zine-ink">{BT.badgeFriendText}</p>
                 </div>
-                <div className={`p-4 rounded-zine-sm bg-zine-card ${isSoul ? '' : 'opacity-70'}`}>
+                <div className={`p-4 rounded-zine-sm bg-zine-card ${invited >= 3 ? '' : 'opacity-70'}`}>
                   <p className="text-body font-bold text-zine-ink">{BT.badgeSoul}</p>
                   <p className="mt-1 text-sm2 text-zine-ink">{BT.badgeSoulText}</p>
+                </div>
+                <div className={`p-4 rounded-zine-sm ${invited >= AMBASSADOR_GOAL ? 'bg-zine-mustard/15' : 'bg-zine-card opacity-70'}`}>
+                  <p className="text-body font-bold text-zine-ink">{BT.badgeAmbassador}</p>
+                  <p className="mt-1 text-sm2 text-zine-ink">{BT.badgeAmbassadorText}</p>
                 </div>
               </div>
               <button

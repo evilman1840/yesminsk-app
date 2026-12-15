@@ -23,6 +23,7 @@ export interface ShareData {
   link: string;
   postId?: string;
   threadsVariants?: string[];
+  ambassadorName?: string;
   cityId?: string;
   cityName?: string;
   cityCount?: number;
@@ -437,6 +438,17 @@ export const telegramService = {
    * «Позвать друзей»: прямая ссылка запуска мини-аппа с выбранным городом и ID пригласившего.
    * Друг из Threads или Telegram попадает сразу внутрь ГУЛЯЙ! на карту своего города, а пригласившему засчитывается +1 к значку.
    */
+  shareAmbassador(name: string) {
+    const id = this.getUser()?.id;
+    openShare({
+      title: BELARUS_TEXTS.badgeAmbassador,
+      ambassadorName: name.trim(),
+      postId: 'ambassador',
+      text: 'Я теперь амбассадор дружбы в ГУЛЯЙ! 🏅 А всё началось с приглашения)) Кто ещё хочет найти друзей и компанию для прогулок?',
+      link: id ? `https://gulyai.app/i/${id}` : 'https://gulyai.app'
+    });
+  },
+
   shareApp(opts?: { cityId?: string; cityName?: string; cityCount?: number; cityGoal?: number; ignited?: boolean }) {
     const me = this.getUser();
     const savedCityId = opts?.cityId || (typeof localStorage !== 'undefined' ? localStorage.getItem('yesminsk_city_id') || 'minsk' : 'minsk');

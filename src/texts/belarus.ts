@@ -9,12 +9,14 @@ export const BELARUS_TEXTS = {
   badgeFriendEmoji: '🤗',
   badgeFriend: '🤗 Сябр ГУЛЯЙ!',
   badgeFriendShort: 'Сябр ГУЛЯЙ!',
-  badgeFriendText: 'Позвал(а) друга в ГУЛЯЙ! по своей ссылке, и он присоединился.',
+  badgeFriendText: 'По личной ссылке в ГУЛЯЙ! пришёл первый человек.',
 
+  badgeAmbassador: '🏅 Амбассадор дружбы',
+  badgeAmbassadorText: 'Помогает людям находить друзей. По личной ссылке в ГУЛЯЙ! пришли 10 человек или больше.',
   badgeSoulEmoji: '👑',
   badgeSoul: '👑 Зорка ГУЛЯЙ!',
   badgeSoulShort: 'Зорка ГУЛЯЙ!',
-  badgeSoulText: 'Привёл(а) троих и больше друзей в ГУЛЯЙ! Помогает зажигать живую компанию рядом с собой.',
+  badgeSoulText: 'По личной ссылке в ГУЛЯЙ! пришли трое или больше.',
 
   badgeBuddyEmoji: '🌟',
   badgeBuddy: '🌟 Бадди ГУЛЯЙ!',
@@ -80,3 +82,14 @@ export const BELARUS_TEXTS = {
     return `Пошли со мной в «ГУЛЯЙ!»: там легко найти компанию для прогулок, кофе и встреч ${where} 👋`;
   }
 };
+
+
+export const AMBASSADOR_GOAL = 10;
+
+export function invitationBadge(count = 0) {
+  const t = BELARUS_TEXTS;
+  if (count >= AMBASSADOR_GOAL) return { emoji: '🏅', label: t.badgeAmbassador, text: t.badgeAmbassadorText };
+  if (count >= 3) return { emoji: t.badgeSoulEmoji, label: t.badgeSoul, text: t.badgeSoulText };
+  if (count >= 1) return { emoji: t.badgeFriendEmoji, label: t.badgeFriend, text: t.badgeFriendText };
+  return null;
+}
