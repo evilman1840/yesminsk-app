@@ -21,6 +21,7 @@ export interface ShareData {
   title: string;
   text: string;
   link: string;
+  postId?: string;
   threadsVariants?: string[];
   cityId?: string;
   cityName?: string;
@@ -32,6 +33,23 @@ export interface ShareData {
     when: string;
     location?: string;
   };
+}
+
+/** Добавляет короткие UTM-метки (?src=...&post=...) к ссылкам gulyai.app для PostHog */
+export function withBridgeUtm(link: string, params: { src?: string; post?: string }): string {
+  if (!link || !/^https?:\/\/gulyai\.app(\/|$|\?)/i.test(link)) return link;
+  try {
+    const u = new URL(link);
+    if (params.src && !u.searchParams.has('src') && !u.searchParams.has('utm_source')) {
+      u.searchParams.set('src', params.src);
+    }
+    if (params.post && !u.searchParams.has('post') && !u.searchParams.has('utm_content')) {
+      u.searchParams.set('post', params.post);
+    }
+    return u.toString();
+  } catch {
+    return link;
+  }
 }
 export const SHARE_EVENT = 'yesminsk:share';
 const openShare = (data: ShareData) => window.dispatchEvent(new CustomEvent<ShareData>(SHARE_EVENT, { detail: data }));
@@ -406,6 +424,7 @@ export const telegramService = {
       title: 'Позвать на сходку',
       text: `Пойдём вместе? «${event.title}», ${when} 👋`,
       link: `https://gulyai.app/e/${event.id}`,
+      postId: 'event_share',
       meetup: {
         title: event.title,
         when,
@@ -432,6 +451,7 @@ export const telegramService = {
       title: savedCityId && savedCityId !== 'minsk' ? `Позвать земляков (${savedCityName})` : 'Позвать друзей',
       text: BELARUS_TEXTS.shareTextForCity(savedCityId, savedCityName),
       link,
+      postId: 'city_share',
       threadsVariants: BELARUS_TEXTS.threadsVariants(savedCityId, savedCityName),
       cityId: savedCityId,
       cityName: savedCityName,
@@ -446,7 +466,8 @@ export const telegramService = {
     openShare({
       title: 'Позвать сыграть',
       text: 'Сыграем в «Крестики-Нолики»? Большое поле, собираем пять в ряд 🎲',
-      link: `https://gulyai.app/s/game_${code}`
+      link: `https://gulyai.app/s/game_${code}`,
+      postId: 'game_ttt'
     });
   },
 
@@ -455,7 +476,8 @@ export const telegramService = {
     openShare({
       title: 'Позвать сыграть',
       text: 'Сыграем в «Морской бой»? Один на один, расставляй корабли 🚢',
-      link: `https://gulyai.app/s/sea_${code}`
+      link: `https://gulyai.app/s/sea_${code}`,
+      postId: 'game_sea'
     });
   },
 
@@ -464,12 +486,14 @@ export const telegramService = {
   },
 
   async sharePartner(partner: Partner) {
+    const postId = `partner_${partner.id}`;
     const data: ShareData = {
       title: 'Поделиться местом',
       text: `${partner.sharePrompt} Ищу компанию хороших людей! И у ГУЛЯК здесь скидка ${partner.discount.value.replace(/^[−-]/, '')} ${partner.discount.what}`,
-      link: this.partnerLink(partner.id)
+      link: this.partnerLink(partner.id),
+      postId
     };
-    const message = { title: partner.name, text: data.text, url: data.link };
+    const message = { title: partner.name, text: data.text, url: withBridgeUtm(data.link, { src: 'share', post: postId }) };
     try {
       if (typeof navigator.share === 'function' && (!navigator.canShare || navigator.canShare(message))) {
         await navigator.share(message);

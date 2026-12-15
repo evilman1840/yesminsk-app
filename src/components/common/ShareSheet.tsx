@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Send, Copy, Check, AtSign, Sparkles, RefreshCw, ImageDown, MessageSquarePlus } from 'lucide-react';
 import { BottomSheet } from '../ui/BottomSheet';
-import { telegramService, ShareData } from '../../services/telegram';
+import { telegramService, ShareData, withBridgeUtm } from '../../services/telegram';
 import { api, ThreadsPostMood } from '../../services/api';
 import { CityStatus } from '../../types';
 import { BELARUS_TEXTS as BT } from '../../texts/belarus';
@@ -196,15 +196,19 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
     }
   };
 
+  const basePostId = data.postId === 'city_share' ? `city_${mood}` : (data.postId || 'app_share');
+
   const handleOpenThreads = () => {
     telegramService.haptic('medium');
     const clean = postText.trim() || data.text;
-    const payload = keepLinkForComment ? clean : `${clean}\n\n${data.link}`;
+    const trackedLink = withBridgeUtm(data.link, { src: 'threads', post: basePostId });
+    const payload = keepLinkForComment ? clean : `${clean}\n\n${trackedLink}`;
     telegramService.openLink(`https://www.threads.net/intent/post?text=${encodeURIComponent(payload)}`);
   };
 
   const handleCopyFirstComment = async () => {
-    const value = `${firstComment.trim()}\n${data.link}`;
+    const trackedLink = withBridgeUtm(data.link, { src: 'threads', post: `${basePostId}_comment` });
+    const value = `${firstComment.trim()}\n${trackedLink}`;
     await copyToClipboard(value);
     telegramService.haptic('success');
     setCopiedComment(true);
@@ -213,7 +217,8 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
 
   const handleCopyAll = async () => {
     const clean = postText.trim() || data.text;
-    await copyToClipboard(`${clean}\n\n${data.link}`);
+    const trackedLink = withBridgeUtm(data.link, { src: 'copy', post: basePostId });
+    await copyToClipboard(`${clean}\n\n${trackedLink}`);
     telegramService.haptic('success');
     setCopiedAll(true);
     setTimeout(() => setCopiedAll(false), 2500);
@@ -415,7 +420,10 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
             type="button"
             onClick={() => {
               telegramService.haptic('selection');
-              telegramService.shareToTelegram(data.link, postText.trim() || data.text);
+              telegramService.shareToTelegram(
+                withBridgeUtm(data.link, { src: 'telegram', post: basePostId }),
+                postText.trim() || data.text
+              );
             }}
             className="w-full min-h-[48px] rounded-zine-sm bg-zine-terracotta text-white text-body font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-transform"
           >
