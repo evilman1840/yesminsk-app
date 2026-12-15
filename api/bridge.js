@@ -86,6 +86,14 @@ export function resolveBridgeTarget(rawPath, query = {}) {
       startApp = sanitizeStartApp(`event_${second}`);
     } else if ((low === "c" || low === "claim") && second) {
       startApp = sanitizeStartApp(`claim_${second}`);
+    } else if (low === "create" || low === "new") {
+      const matchedCity = second ? findCity(second) : null;
+      if (matchedCity) {
+        city = matchedCity;
+        startApp = sanitizeStartApp(`create_city_${matchedCity.s}`);
+      } else {
+        startApp = "create";
+      }
     } else if (low === "s" && second) {
       startApp = sanitizeStartApp(second);
     } else if (low.startsWith("inv_")) {
@@ -97,19 +105,26 @@ export function resolveBridgeTarget(rawPath, query = {}) {
         const slugPart = found ? `_${found.s}` : m[2] ? `_${norm(m[2])}` : "";
         startApp = sanitizeStartApp(`inv_${m[1]}${slugPart}`);
       }
-    } else if (low.startsWith("event_") || low.startsWith("partner_") || low.startsWith("serial") || low.startsWith("draw") || low.startsWith("game_") || low.startsWith("sea_") || low.startsWith("sg_")) {
+    } else if (low.startsWith("event_") || low.startsWith("partner_") || low.startsWith("serial") || low.startsWith("draw") || low.startsWith("game_") || low.startsWith("sea_") || low.startsWith("sg_") || low.startsWith("create_")) {
       startApp = sanitizeStartApp(first);
     } else {
       const matchedCity = findCity(first);
       if (matchedCity) {
         city = matchedCity;
-        if (!startApp) startApp = sanitizeStartApp(`city_${matchedCity.s}`);
+        const secLow = second.toLowerCase();
+        if (secLow === "create" || secLow === "new") {
+          startApp = sanitizeStartApp(`create_city_${matchedCity.s}`);
+        } else if (!startApp) {
+          startApp = sanitizeStartApp(`city_${matchedCity.s}`);
+        }
       }
     }
   }
 
   if (!city && startApp.startsWith("city_")) {
     city = findCity(startApp.slice(5));
+  } else if (!city && startApp.startsWith("create_city_")) {
+    city = findCity(startApp.slice(12));
   } else if (!city && startApp.startsWith("inv_")) {
     const m = startApp.slice(4).match(/^(\d+)_([a-z0-9_]+)$/i);
     if (m && m[2]) city = findCity(m[2]);
@@ -127,45 +142,60 @@ export function resolveBridgeTarget(rawPath, query = {}) {
     ? `tg://resolve?domain=${BOT_USERNAME}&appname=${APP_SHORT_NAME}&startapp=${encodeURIComponent(startApp)}`
     : `tg://resolve?domain=${BOT_USERNAME}&appname=${APP_SHORT_NAME}`;
 
+  const isCreate = startApp === "create" || startApp.startsWith("create_");
   const isEvent = startApp.startsWith("event_") || startApp.startsWith("claim_");
   const isGame = startApp.startsWith("game_") || startApp.startsWith("sea_") || startApp.startsWith("draw");
 
-  const badge = city ? `ДА! ${city.n.toUpperCase()}` : isEvent ? "СХОДКА В ГУЛЯЙ!" : isGame ? "ИГРА В ГУЛЯЙ!" : "ДА! БЕЛАРУСЬ";
-  const heading = city
-    ? city.i
-      ? `ГУЛЯЙ! ${city.i}`
-      : `ГУЛЯЙ! · ${city.n}`
+  const badge = city ? `ДА! ${city.n.toUpperCase()}` : isCreate || isEvent ? "СХОДКА В ГУЛЯЙ!" : isGame ? "ИГРА В ГУЛЯЙ!" : "ДА! БЕЛАРУСЬ";
+  const heading = isCreate
+    ? city
+      ? city.i
+        ? `Создать сходку ${city.i}`
+        : `Создать сходку · ${city.n}`
+      : "Создать сходку в ГУЛЯЙ!"
+    : city
+      ? city.i
+        ? `ГУЛЯЙ! ${city.i}`
+        : `ГУЛЯЙ! · ${city.n}`
+      : isEvent
+        ? "Тебя зовут на сходку!"
+        : isGame
+          ? "Тебя зовут сыграть!"
+          : "ГУЛЯЙ! Беларусь";
+
+  const ogTitle = isCreate
+    ? `${heading} · ГУЛЯЙ! 🇧🇾`
+    : city
+      ? `${heading} · Друзья и живые сходки 🇧🇾`
+      : isEvent
+        ? "Тебя зовут на сходку · ГУЛЯЙ! 🇧🇾"
+        : isGame
+          ? "Тебя зовут сыграть · ГУЛЯЙ! 🇧🇾"
+          : "ГУЛЯЙ! Беларусь · Друзья и живые сходки 🇧🇾";
+
+  const subtitle = isCreate
+    ? "Опубликуй встречу, практику или прогулку на карте города. Люди рядом увидят карточку и смогут записаться в один клик!"
     : isEvent
-      ? "Тебя зовут на сходку!"
+      ? "Открой карточку встречи в Telegram, посмотри подробности и присоединяйся. Новичкам тут рады!"
       : isGame
-        ? "Тебя зовут сыграть!"
-        : "ГУЛЯЙ! Беларусь";
+        ? "Заходи в партию прямо в Telegram без установки и лишних регистраций."
+        : city
+          ? "Найти друзей, живые сходки и компанию на кофе, прогулку или игры рядом. Новичкам тут рады!"
+          : "Живые сходки, кнопка «Хочу сходить», анкеты людей рядом по вайбу и игры в каждом городе Беларуси.";
 
-  const ogTitle = city
-    ? `${heading} · Друзья и живые сходки 🇧🇾`
-    : isEvent
-      ? "Тебя зовут на сходку · ГУЛЯЙ! 🇧🇾"
-      : isGame
-        ? "Тебя зовут сыграть · ГУЛЯЙ! 🇧🇾"
-        : "ГУЛЯЙ! Беларусь · Друзья и живые сходки 🇧🇾";
-
-  const subtitle = isEvent
-    ? "Открой карточку встречи в Telegram, посмотри подробности и присоединяйся. Новичкам тут рады!"
-    : isGame
-      ? "Заходи в партию прямо в Telegram без установки и лишних регистраций."
-      : city
-        ? "Найти друзей, живые сходки и компанию на кофе, прогулку или игры рядом. Новичкам тут рады!"
-        : "Живые сходки, кнопка «Хочу сходить», анкеты людей рядом по вайбу и игры в каждом городе Беларуси.";
-
-  const shortDisplayPath = city
-    ? `gulyai.app/${city.s}`
-    : startApp.startsWith("event_")
-      ? `gulyai.app/e/${startApp.slice(6)}`
-      : startApp.startsWith("claim_")
-        ? `gulyai.app/c/${startApp.slice(6)}`
-        : startApp
-          ? `gulyai.app/s/${startApp}`
-          : "gulyai.app";
+  const shortDisplayPath = isCreate
+    ? city
+      ? `gulyai.app/${city.s}/create`
+      : "gulyai.app/create"
+    : city
+      ? `gulyai.app/${city.s}`
+      : startApp.startsWith("event_")
+        ? `gulyai.app/e/${startApp.slice(6)}`
+        : startApp.startsWith("claim_")
+          ? `gulyai.app/c/${startApp.slice(6)}`
+          : startApp
+            ? `gulyai.app/s/${startApp}`
+            : "gulyai.app";
   const canonicalUrl = `https://${shortDisplayPath}`;
 
   return {
@@ -813,13 +843,15 @@ async function trackBridgeVisit(req, target, query, cleanSegment) {
   if (!shouldTrackBridgeRequest(req, cleanSegment, src)) return;
   const startAppType = !target.startApp
     ? "root"
-    : target.startApp.startsWith("city_")
-      ? "city"
-      : target.startApp.startsWith("inv_")
-        ? "invite"
-        : target.startApp.startsWith("event_")
-          ? "event"
-          : "other";
+    : target.startApp === "create" || target.startApp.startsWith("create_")
+      ? "create"
+      : target.startApp.startsWith("city_")
+        ? "city"
+        : target.startApp.startsWith("inv_")
+          ? "invite"
+          : target.startApp.startsWith("event_")
+            ? "event"
+            : "other";
 
   const properties = {
     $process_person_profile: false,

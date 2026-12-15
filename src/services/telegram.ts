@@ -547,6 +547,8 @@ export const telegramService = {
     let inviterId = Number(params.get('inv')) || undefined;
     if (startParam.startsWith('city_')) {
       citySlug = startParam.slice(5).trim().toLowerCase() || citySlug;
+    } else if (startParam.startsWith('create_city_')) {
+      citySlug = startParam.slice('create_city_'.length).trim().toLowerCase() || citySlug;
     } else if (startParam.startsWith('inv_')) {
       const rest = startParam.slice(4);
       const m = rest.match(/^(\d+)(?:_([a-z0-9_]+))?$/i);
@@ -570,7 +572,9 @@ export const telegramService = {
           wishGroupId: params.get('wish') || undefined,
           opt: params.get('opt') || undefined
         }
-      : startParam.startsWith('create') ? parseCreateParam(startParam) : undefined;
+      : startParam.startsWith('create_city_')
+        ? {}
+        : startParam.startsWith('create') ? parseCreateParam(startParam) : undefined;
     // «Хочу сходить» из сообщения бота: ?want=1&place=<id>
     const want = params.get('want') === '1' ? { placeId: params.get('place') || undefined } : undefined;
     // Кнопки «Точно приду» / «Отменить» в напоминаниях: ?event=<id>&rsvp=yes|no
