@@ -1,3 +1,4 @@
+import { invitationSettings } from '../../utils/cityCampaign';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshCw, X } from 'lucide-react';
 import { api, type IskraAction, type IskraPose, type IskraTipResponse } from '../../services/api';
@@ -328,7 +329,9 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
 
       setLoadingTip(true);
       try {
-        const res = await api.getIskraTip(refresh);
+        const result = await api.getIskraTip(refresh);
+        const hints = invitationSettings(telegramService.getUser()?.id || 0);
+        const res = result.action === 'open_share' && !hints.due ? LOCAL_FALLBACK_TIPS[0] : result;
         const key = tipKeyOf(res);
         const alreadyActed = readStoredKey(ACTED_TIP_KEY) === key;
         const alreadySeen = readStoredKey(SEEN_TIP_KEY) === key;
@@ -341,6 +344,7 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
           return;
         }
         if (openAfter) {
+          if (res.action === 'open_share') hints.seen();
           writeStoredKey(SEEN_TIP_KEY, key);
           if (stage === 'out' && bubbleOpen) {
             speak(res.text, TALK_FRAMES_BY_POSE[res.pose], res.pose);

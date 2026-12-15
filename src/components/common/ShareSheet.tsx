@@ -1,3 +1,6 @@
+import { CityPickerSheet } from './CityPickerSheet';
+import { invitationSettings, invitationText, cardThemes, type CardTheme } from '../../utils/cityCampaign';
+import { track } from '../../analytics/runtime';
 import React, { useMemo, useRef, useState } from 'react';
 import { Send, Copy, Check, AtSign, Sparkles, RefreshCw, ImageDown, MessageSquarePlus } from 'lucide-react';
 import { BottomSheet } from '../ui/BottomSheet';
@@ -9,7 +12,7 @@ import { getSavedUserCity, inCityPhrase } from '../../config/belarusCities';
 import { renderCityPostcardDataUrl } from '../../utils/cityPostcard';
 
 const MOODS: Array<{ id: ThreadsPostMood; label: string }> = [
-  { id: 'ignite', label: '🔥 Зажигаем' },
+  { id: 'ignite', label: '💛 Позвать город' },
   { id: 'interests', label: '☕ Интересы' },
   { id: 'humor', label: '😂 С юмором' },
   { id: 'question', label: '💬 Вопрос' },
@@ -91,8 +94,9 @@ async function copyToClipboard(value: string): Promise<void> {
     area.value = value;
     document.body.appendChild(area);
     area.select();
-    document.execCommand('copy');
-    area.remove();
+    try {
+      if (!document.execCommand('copy')) throw new Error('copy');
+    } finally { area.remove(); }
   }
 }
 
@@ -104,7 +108,7 @@ interface ShareSheetProps {
 }
 
 /**
- * Окно «Поделиться»: ИИ-посты от Ани для Threads (без повторов + лайфхак 1-го комментария),
+ * Окно «Поделиться»: ИИ-посты от Ани для Threads (ссылка по запросу),
  * открытка города, отправка в Telegram и копирование ссылки.
  */
 export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGoals, onClose }) => {
@@ -112,9 +116,31 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
   const cityId = data.cityId || cityStatus?.cityId || saved.cityId;
   const cityName = data.cityName || cityStatus?.cityName || saved.cityName;
   const inCity = inCityPhrase(cityId, cityName);
-  const cityCount = data.cityCount ?? cityStatus?.cityCount ?? 1;
-  const cityGoal = data.cityGoal ?? cityStatus?.cityGoal ?? 10;
-  const ignited = data.ignited ?? cityStatus?.ignited ?? cityId === 'minsk';
+  const campaign = data.postId === 'city_share';
+  const own = cityId === (cityStatus?.cityId || saved.cityId);
+  const [picking, setPicking] = useState(false);
+  const [theme, setTheme] = useState<CardTheme>('city');
+  const settings = invitationSettings(telegramService.getUser()?.id || 0);
+  const [disabled, setDisabled] = useState(settings.disabled);
+  const [cluster, setCluster] = useState<{ count: number; goal: number }>();
+  React.useEffect(() => {
+    if (!campaign || own || cityId.startsWith('geo:')) return;
+    let active = true;
+    api.getBelarusOverview().then(({ cities }) => {
+      if (active) setCluster(cities.find(city => city.cityId === cityId));
+    }).catch(() => { /* Приглашение доступно и без статистики. */ });
+    return () => { active = false; };
+  }, [campaign, own, cityId]);
+  const cityCount = data.cityCount ?? (own ? cityStatus?.cityCount : cluster?.count) ?? 0;
+  const cityGoal = data.cityGoal ?? (own ? cityStatus?.cityGoal : cluster?.goal) ?? 15;
+  const ignited = data.ignited ?? (own ? cityStatus?.ignited : undefined) ?? cityId === 'minsk';
+  const opened = useRef(false);
+  React.useEffect(() => {
+    if (campaign && !opened.current) {
+      opened.current = true;
+      track('gulyai_invite_opened');
+    }
+  }, [campaign]);
   const goals = useMemo(() => (userGoals || []).filter(Boolean), [userGoals]);
 
   const isMeetup = Boolean(data.meetup);
@@ -123,12 +149,18 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
   const defaultMood: ThreadsPostMood = !ignited && cityId !== 'minsk' ? 'ignite' : 'interests';
   const [mood, setMood] = useState<ThreadsPostMood>(defaultMood);
   const [postText, setPostText] = useState<string>(() =>
-    stripLongDash((data.threadsVariants && data.threadsVariants[0]) || data.text)
+    campaign ? invitationText(theme, cityName, cityCount, cityGoal) : stripLongDash((data.threadsVariants && data.threadsVariants[0]) || data.text)
   );
   const [firstComment, setFirstComment] = useState<string>('Кому интересно, вот ссылка на ГУЛЯЙ! в Telegram:');
   const [keepLinkForComment, setKeepLinkForComment] = useState<boolean>(true);
   const [generating, setGenerating] = useState<boolean>(false);
   const [generatedOnce, setGeneratedOnce] = useState<boolean>(false);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const copy = async (text: string) => {
+    setCopyFailed(false);
+    try { await copyToClipboard(text); return true; }
+    catch { setCopyFailed(true); telegramService.haptic('error'); return false; }
+  };
   const [copiedAll, setCopiedAll] = useState<boolean>(false);
   const [copiedComment, setCopiedComment] = useState<boolean>(false);
   const [postcardState, setPostcardState] = useState<'idle' | 'saving' | 'saved'>('idle');
@@ -141,13 +173,14 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
     () => ({
       cityId,
       cityName,
+      theme,
       count: cityCount,
       goal: cityGoal,
       ignited,
       goals,
       meetup: data.meetup,
     }),
-    [cityId, cityName, cityCount, cityGoal, ignited, goals, data.meetup]
+    [theme, cityId, cityName, cityCount, cityGoal, ignited, goals, data.meetup]
   );
 
   const postcardPreviewUrl = useMemo(() => renderCityPostcardDataUrl(postcardOptions), [postcardOptions]);
@@ -196,20 +229,22 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
     }
   };
 
-  const basePostId = data.postId === 'city_share' ? `city_${mood}` : (data.postId || 'app_share');
+  const basePostId = data.postId === 'city_share' ? `city_${generatedOnce ? mood : theme}` : (data.postId || 'app_share');
 
   const handleOpenThreads = () => {
     telegramService.haptic('medium');
     const clean = postText.trim() || data.text;
     const trackedLink = withBridgeUtm(data.link, { src: 'threads', post: basePostId });
     const payload = keepLinkForComment ? clean : `${clean}\n\n${trackedLink}`;
+    if (campaign) track('gulyai_invite_threads_clicked');
     telegramService.openLink(`https://www.threads.net/intent/post?text=${encodeURIComponent(payload)}`);
   };
 
   const handleCopyFirstComment = async () => {
     const trackedLink = withBridgeUtm(data.link, { src: 'threads', post: `${basePostId}_comment` });
     const value = `${firstComment.trim()}\n${trackedLink}`;
-    await copyToClipboard(value);
+    if (!await copy(campaign ? trackedLink : value)) return;
+    if (campaign) track('gulyai_invite_link_copied');
     telegramService.haptic('success');
     setCopiedComment(true);
     setTimeout(() => setCopiedComment(false), 3000);
@@ -218,8 +253,9 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
   const handleCopyAll = async () => {
     const clean = postText.trim() || data.text;
     const trackedLink = withBridgeUtm(data.link, { src: 'copy', post: basePostId });
-    await copyToClipboard(`${clean}\n\n${trackedLink}`);
+    if (!await copy(`${clean}\n\n${trackedLink}`)) return;
     telegramService.haptic('success');
+    if (campaign) track('gulyai_invite_link_copied');
     setCopiedAll(true);
     setTimeout(() => setCopiedAll(false), 2500);
   };
@@ -241,6 +277,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
         meetupTitle: data.meetup?.title,
       });
       telegramService.haptic('success');
+      if (campaign) track('gulyai_invite_postcard_sent');
       setPostcardState('saved');
     } catch (err: any) {
       telegramService.haptic('error');
@@ -249,12 +286,47 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
     }
   };
 
+  if (picking) return (
+    <CityPickerSheet inviteOnly askAreaPinForRegional={false} currentCityId={cityId} currentCityName={cityName}
+      onClose={() => setPicking(false)}
+      onSelect={({ cityId: id, cityName: name }) => {
+        setPicking(false);
+        if (id !== cityId) telegramService.shareApp({ cityId: id, cityName: name });
+      }} />
+  );
+
   return (
     <BottomSheet title={data.title} onClose={onClose}>
       <div className="space-y-4">
-        {showThreadsTools && (
+        {campaign && (
+          <div className="space-y-2">
+            <button type="button" disabled={postcardState === 'saving' || generating}
+              className="min-h-11 w-full rounded-zine-sm bg-zine-card text-zine-terracotta font-bold active:scale-[0.98]"
+              onClick={() => { telegramService.haptic('selection'); setPicking(true); }}>
+              Выбрать родной город · {cityName}
+            </button>
+            <label className="block text-sm2 text-zine-ink">Открытка и текст
+              <select value={theme} disabled={generating || postcardState === 'saving'}
+                className="mt-1 min-h-11 w-full rounded-zine-sm px-3 bg-zine-card border border-zine-border font-bold"
+                onChange={e => {
+                  const choice = e.target.value as CardTheme;
+                  telegramService.haptic('selection');
+                  setTheme(choice);
+                  setGeneratedOnce(false);
+                  setPostText(invitationText(choice, cityName, cityCount, cityGoal));
+                  setPostcardState('idle');
+                  setPostcardError(null);
+                }}>
+                {(Object.keys(cardThemes) as CardTheme[]).filter(t => t !== 'progress' || cityCount > 0)
+                  .map(t => <option value={t} key={t}>{cardThemes[t]}</option>)}
+              </select>
+            </label>
+            {!own && <p className="text-xs text-zine-inkMuted">Меняется только приглашение. Твой город в профиле прежний. {cityId.startsWith('geo:') && 'По ссылке откроется ГУЛЯЙ! Посёлок нужно выбрать вручную.'}</p>}
+          </div>
+        )}
+        {showThreadsTools && (!campaign || own) && (
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-sm2 font-bold text-zine-ink">
                 {isMeetup ? 'Пост про встречу для Threads' : 'Пост от Ани для Threads'}
               </span>
@@ -262,7 +334,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
                 type="button"
                 disabled={generating}
                 onClick={() => handleGeneratePost(mood)}
-                className="min-h-[36px] px-3 rounded-full bg-zine-terracotta/12 text-zine-terracotta text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer active:scale-[0.98] transition-transform disabled:opacity-60"
+                className="min-h-11 px-3 rounded-full bg-zine-terracotta/12 text-zine-terracotta text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer active:scale-[0.98] transition-transform disabled:opacity-60"
               >
                 {generatedOnce ? <RefreshCw size={14} className={generating ? 'animate-spin' : ''} /> : <Sparkles size={14} />}
                 <span>{generating ? 'Пишу...' : generatedOnce ? 'Переписать иначе' : 'Придумать пост'}</span>
@@ -277,7 +349,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
                     type="button"
                     disabled={generating}
                     onClick={() => handleGeneratePost(m.id)}
-                    className={`min-h-[40px] px-3 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer active:scale-[0.98] transition-all ${
+                    className={`min-h-11 px-3 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer active:scale-[0.98] transition-all ${
                       mood === m.id
                         ? 'bg-zine-terracotta text-white shadow-sm'
                         : 'bg-zine-card border border-zine-border text-zine-inkMuted'
@@ -310,55 +382,9 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
           )}
           <div className="pt-1 border-t border-zine-border/60 flex items-center justify-between gap-2">
             <span className="text-xs text-zine-inkMuted">Можно подправить текст под себя</span>
-            <span className="text-xs font-semibold text-zine-terracotta truncate max-w-[160px]">{data.link.replace(/^https?:\/\//, '')}</span>
+            {(!showThreadsTools || !keepLinkForComment) && <span className="text-xs font-semibold text-zine-terracotta truncate max-w-[160px]">{data.link.replace(/^https?:\/\//, '')}</span>}
           </div>
         </div>
-
-        {/* Лайфхак Threads: пост без ссылки + 1-й коммент со ссылкой */}
-        {showThreadsTools && (
-          <div className="p-3.5 rounded-zine-sm bg-zine-paper border border-zine-border space-y-3">
-            <label className="flex items-start gap-2.5 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={keepLinkForComment}
-                onChange={(e) => {
-                  telegramService.haptic('selection');
-                  setKeepLinkForComment(e.target.checked);
-                }}
-                className="mt-0.5 h-5 w-5 accent-[#D95C3C] rounded cursor-pointer shrink-0"
-              />
-              <span className="text-xs text-zine-ink leading-snug">
-                <strong className="font-bold">Секрет охватов в Threads:</strong> в пост без ссылки, а ссылку кинуть 1-м комментарием. Так пост увидят больше земляков.
-              </span>
-            </label>
-
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={handleOpenThreads}
-                className="w-full min-h-[48px] rounded-zine-sm bg-zine-ink text-zine-paper text-body font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-transform"
-              >
-                <AtSign size={20} />
-                <span>{keepLinkForComment ? '1. Открыть Threads с постом' : BT.threadsBtn}</span>
-              </button>
-
-              {keepLinkForComment && (
-                <button
-                  type="button"
-                  onClick={handleCopyFirstComment}
-                  className={`w-full min-h-[46px] rounded-zine-sm text-sm2 font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-all ${
-                    copiedComment
-                      ? 'bg-zine-sage text-white'
-                      : 'bg-zine-card text-zine-ink border border-zine-border'
-                  }`}
-                >
-                  {copiedComment ? <Check size={18} strokeWidth={3} /> : <MessageSquarePlus size={18} />}
-                  <span>{copiedComment ? 'Скопировано! Вставь в 1-й коммент' : '2. Скопировать 1-й коммент со ссылкой'}</span>
-                </button>
-              )}
-            </div>
-          </div>
-        )}
 
         {/* Открытка города или сходки (картинка 4:5 для Threads или сторис) */}
         {postcardPreviewUrl && (
@@ -367,7 +393,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
               <img
                 src={postcardPreviewUrl}
                 alt={`Открытка ${cityName}`}
-                className="w-16 aspect-[4/5] rounded-lg border border-zine-border object-cover shrink-0 shadow-sm"
+                className="w-28 aspect-[4/5] rounded-lg border border-zine-border object-cover shrink-0 shadow-sm"
               />
               <div className="min-w-0 flex-1 space-y-2">
                 <div>
@@ -375,7 +401,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
                     {isMeetup ? 'Открытка сходки' : `Открытка «${cityName}»`}
                   </p>
                   <p className="text-xs text-zine-inkMuted leading-snug mt-0.5">
-                    Тёплая картинка для Threads или сторис. Пришлём её прямо в чат с ботом!
+                    Сохрани из чата с ботом и прикрепи к посту вручную.
                   </p>
                 </div>
                 <button
@@ -414,12 +440,64 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
           </div>
         )}
 
+        {/* Ссылка по запросу */}
+        {showThreadsTools && (
+          <div className="p-3.5 rounded-zine-sm bg-zine-paper border border-zine-border space-y-3">
+            <label className="flex items-start gap-2.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={keepLinkForComment}
+                onChange={(e) => {
+                  telegramService.haptic('selection');
+                  setKeepLinkForComment(e.target.checked);
+                }}
+                className="mt-0.5 h-5 w-5 accent-[#D95C3C] rounded cursor-pointer shrink-0"
+              />
+              <span className="text-xs text-zine-ink leading-snug">
+                Открыть Threads без ссылки. Если спросят, скопируй её отдельно.
+              </span>
+            </label>
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                disabled={generating || !postText.trim()}
+                onClick={handleOpenThreads}
+                className="w-full min-h-[48px] rounded-zine-sm bg-zine-ink text-zine-paper text-body font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-transform"
+              >
+                <AtSign size={20} />
+                <span>{keepLinkForComment ? 'Открыть Threads' : BT.threadsBtn}</span>
+              </button>
+
+              {keepLinkForComment && (
+                <button
+                  type="button"
+                  onClick={handleCopyFirstComment}
+                  className={`w-full min-h-[46px] rounded-zine-sm text-sm2 font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-all ${
+                    copiedComment
+                      ? 'bg-zine-sage text-white'
+                      : 'bg-zine-card text-zine-ink border border-zine-border'
+                  }`}
+                >
+                  {copiedComment ? <Check size={18} strokeWidth={3} /> : <MessageSquarePlus size={18} />}
+                  <span>{copiedComment ? 'Скопировано!' : 'Скопировать ссылку, если спросят'}</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {copyFailed && <p role="alert" className="text-sm2 text-zine-danger break-all">
+          Не получилось скопировать. Попробуй ещё раз или выдели ссылку вручную <span className="select-all">{data.link}</span>
+        </p>}
         {/* Привычные способы поделиться */}
         <div className="space-y-2.5">
           <button
             type="button"
+            disabled={generating || !postText.trim()}
             onClick={() => {
               telegramService.haptic('selection');
+              if (campaign) track('gulyai_invite_telegram_clicked');
               telegramService.shareToTelegram(
                 withBridgeUtm(data.link, { src: 'telegram', post: basePostId }),
                 postText.trim() || data.text
@@ -433,6 +511,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
 
           <button
             type="button"
+            disabled={generating || !postText.trim()}
             onClick={handleCopyAll}
             className={`w-full min-h-[48px] rounded-zine-sm text-body font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-all ${
               copiedAll ? 'bg-zine-sage text-white' : 'bg-zine-card text-zine-ink border border-zine-border'
@@ -443,6 +522,14 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
           </button>
         </div>
 
+        {campaign && <label className="flex items-center min-h-11 gap-2 text-sm2 text-zine-ink">
+          <input type="checkbox" checked={!disabled} onChange={() => {
+            telegramService.haptic('selection');
+            settings.toggle(!disabled);
+            setDisabled(!disabled);
+          }} />
+          Напоминать о приглашениях раз в неделю на этом устройстве
+        </label>}
         <p className="text-cap text-zine-inkMuted text-center pb-1">
           Позови 1 друга и открой значок {BT.badgeFriend}, а за 3 друзей значок {BT.badgeSoul}
         </p>

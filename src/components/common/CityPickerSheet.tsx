@@ -23,6 +23,7 @@ export interface SelectedCityResult {
 interface CityPickerSheetProps {
   currentCityId?: string;
   currentCityName?: string;
+  inviteOnly?: boolean;
   askAreaPinForRegional?: boolean;
   onSelect: (result: SelectedCityResult) => void;
   onClose: () => void;
@@ -31,6 +32,7 @@ interface CityPickerSheetProps {
 export const CityPickerSheet: React.FC<CityPickerSheetProps> = ({
   currentCityId = 'minsk',
   currentCityName = 'Минск',
+  inviteOnly = false,
   askAreaPinForRegional = true,
   onSelect,
   onClose
@@ -124,7 +126,7 @@ export const CityPickerSheet: React.FC<CityPickerSheetProps> = ({
   }
 
   return (
-    <BottomSheet title={pendingRegional ? BT.pinStepTitle(pendingRegional.name) : BT.pickerTitle} onClose={onClose}>
+    <BottomSheet title={pendingRegional ? BT.pinStepTitle(pendingRegional.name) : inviteOnly ? 'Куда позовём друзей?' : BT.pickerTitle} onClose={onClose}>
       {pendingRegional ? (
         <div className="space-y-4 pb-2">
           <p className="text-body text-zine-inkMuted">{BT.pinStepHint}</p>
@@ -170,7 +172,7 @@ export const CityPickerSheet: React.FC<CityPickerSheetProps> = ({
         </div>
       ) : (
         <div className="space-y-4">
-          <p className="text-sm2 text-zine-inkMuted">{BT.pickerSubtitle}</p>
+          <p className="text-sm2 text-zine-inkMuted">{inviteOnly ? 'Город в профиле и на твоей карте останется прежним.' : BT.pickerSubtitle}</p>
 
           {/* Поле поиска */}
           <div className="relative">

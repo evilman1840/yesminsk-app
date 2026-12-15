@@ -1,3 +1,5 @@
+import { CityIgniteCard, type InvitationContext } from '../components/common/CityIgniteCard';
+import { invitationSettings } from '../utils/cityCampaign';
 import { LiveStatusText, useLiveStatusExpiry } from '../components/common/LiveStatus';
 import { MeetupExperience } from '../components/common/MeetupExperience';
 import { NavDrawerSlot } from '../components/common/AppNavOverlays';
@@ -64,6 +66,7 @@ export interface FeedScreenProps {
   hasMorePeople?: boolean;
   onLoadMorePeople?: () => void; // долистали — следующие 300
   myGoals?: ActivityGoal[]; // подсветить общие интересы
+  invitation?: InvitationContext;
   topSlot?: React.ReactNode; // например, «Первые шаги» для новичков
   myUsername?: string; // нет — подсказываем завести (иначе на связи не напишут)
   wantNowSlot?: React.ReactNode; // «⚡ Хочу сейчас» слева в шапке
@@ -108,6 +111,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   hasMorePeople,
   onLoadMorePeople,
   myGoals,
+  invitation,
   topSlot,
   myUsername,
   onOpenWishKind,
@@ -232,7 +236,14 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   }, [scrollToUser, filteredUsers.length]);
 
   const showGuidesBanner = isTourist && tab === 'all' && selectedGoal !== 'guides' && guidesCount > 0;
-  const hasIntro = tab === 'all' && (Boolean(topSlot) || showGuidesBanner);
+  const [hintUser, setHintUser] = useState<number | null>(null);
+  const hintId = invitation?.userId;
+  React.useEffect(() => {
+    if (tab !== 'all' || !hintId) { setHintUser(null); return; }
+    if (invitationSettings(hintId).due) setHintUser(hintId);
+  }, [tab, hintId]);
+  const inviteHint = tab === 'all' && invitation && hintUser === hintId ? invitation : null;
+  const hasIntro = tab === 'all' && (Boolean(inviteHint) || Boolean(topSlot) || showGuidesBanner);
   const isEmpty = filteredUsers.length === 0 && !hasIntro;
   const loadingNearby = tab === 'all' && peopleLoading;
   useEffect(() => {
@@ -419,6 +430,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
           {/* Вступление: «Первые шаги» и подсказка туристам */}
           {hasIntro && (
             <section className="relative h-full w-full snap-start snap-always overflow-y-auto no-scrollbar bg-zine-paper px-4 pt-4 pb-6 flex flex-col gap-4">
+              {inviteHint && <CityIgniteCard {...inviteHint} onDismiss={() => setHintUser(null)} />}
               {topSlot}
               {showGuidesBanner && (
                 <section className="p-4 rounded-zine bg-zine-cardElevated border border-zine-sky/25">

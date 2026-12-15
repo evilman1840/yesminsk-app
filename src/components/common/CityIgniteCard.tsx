@@ -1,22 +1,40 @@
+import { cityProgress, invitationSettings } from '../../utils/cityCampaign';
+import { track } from '../../analytics/runtime';
 import React from 'react';
 import { Sparkles } from 'lucide-react';
 import type { CityStatus } from '../../types';
 import { BELARUS_TEXTS as BT } from '../../texts/belarus';
 import { telegramService } from '../../services/telegram';
 
-/**
- * Тёплая карточка «Зажги свой город (N из 15)» для малых городов и сёл, где пока собирается первая компания.
- */
-export const CityIgniteCard: React.FC<{
-  status?: CityStatus | null;
+export interface InvitationContext {
+  status: CityStatus;
+  userId: number;
+  invited: number;
+  coffee: boolean;
+  matched: boolean;
+  empty: boolean;
+  complete: boolean;
+  onChangeCity: () => void;
+}
+
+export const CityIgniteCard: React.FC<Partial<InvitationContext> & {
   compact?: boolean;
-  onChangeCity?: () => void;
-}> = ({ status, compact = false, onChangeCity }) => {
-  if (!status || status.ignited || status.cityId === 'minsk') return null;
+  onDismiss?: () => void;
+}> = ({ status, compact = false, onChangeCity, userId = 0, invited, coffee, matched, empty, complete, onDismiss }) => {
+  const settings = invitationSettings(userId);
+  const [previous] = React.useState(() => status && settings.lastCount(status.cityId));
+  React.useEffect(() => {
+    if (compact || !status || !userId || !settings.due) return;
+    settings.seen();
+    settings.remember(status.cityId, status.cityCount);
+    track('gulyai_invite_hint_seen');
+  }, [compact, status, userId]);
+  if (!status || (compact && (status.ignited || status.cityId === 'minsk'))) return null;
   const pct = Math.min(100, Math.max(8, Math.round((status.cityCount / Math.max(1, status.cityGoal)) * 100)));
 
   const handleShare = () => {
     telegramService.haptic('medium');
+    onDismiss?.();
     telegramService.shareApp({
       cityId: status.cityId,
       cityName: status.cityName,
@@ -44,7 +62,7 @@ export const CityIgniteCard: React.FC<{
           <button
             type="button"
             onClick={handleShare}
-            className="shrink-0 min-h-[38px] px-3.5 rounded-full bg-zine-terracotta text-white text-xs font-bold whitespace-nowrap cursor-pointer active:scale-[0.97] transition-transform"
+            className="shrink-0 min-h-11 px-3.5 rounded-full bg-zine-terracotta text-white text-xs font-bold whitespace-nowrap cursor-pointer active:scale-[0.97] transition-transform"
           >
             {BT.igniteBtn}
           </button>
@@ -53,42 +71,37 @@ export const CityIgniteCard: React.FC<{
     );
   }
 
+  const { cityName, cityCount, cityGoal, cityId } = status;
+  const { next, reached } = cityProgress(cityCount, cityGoal);
+  const minsk = cityId === 'minsk';
+  const gained = previous === undefined ? 0 : cityCount - previous;
+  const title = minsk ? 'А вдруг твой будущий друг ещё про нас не знает?'
+    : cityName + ', ' + (cityCount > 1 ? 'вас уже ' + cityCount + '!' : 'соберём первую компанию?');
+  const message = coffee ? 'Хочется на кофе? Позови тех, кто тоже ищет компанию.'
+    : empty ? 'Пока рядом тихо. Твоя открытка может привести сюда соседей.'
+    : matched ? 'У тебя уже есть взаимность! Помоги ещё кому-нибудь найти своих.'
+    : complete ? 'Анкета готова. Помоги своим людям тебя найти!'
+    : 'Один пост может познакомить людей из соседних домов.';
+  const secondary = 'min-h-11 px-2 text-sm2 text-zine-inkMuted active:scale-[0.98]';
   return (
-    <section className="p-4 rounded-zine bg-zine-cardElevated border border-zine-border shadow-zine-sm space-y-3">
-      <div className="flex items-start justify-between gap-2">
-        <p className="font-serif font-bold text-lead text-zine-ink">
-          {BT.igniteTitle(status.cityName, status.cityCount, status.cityGoal)}
-        </p>
-        {onChangeCity && (
-          <button
-            type="button"
-            onClick={() => {
-              telegramService.haptic('light');
-              onChangeCity();
-            }}
-            className="shrink-0 min-h-[36px] px-2.5 rounded-full bg-zine-card text-cap font-bold text-zine-terracotta cursor-pointer"
-          >
-            {BT.changeCityBtn}
-          </button>
-        )}
-      </div>
-
-      <div className="h-2.5 w-full rounded-full bg-zine-card overflow-hidden">
-        <div className="h-full rounded-full bg-zine-terracotta transition-all" style={{ width: `${pct}%` }} />
-      </div>
-
-      <p className="text-sm2 text-zine-inkMuted leading-relaxed">
-        {BT.igniteText(status.radiusKm)}
-      </p>
-
-      <button
-        type="button"
-        onClick={handleShare}
-        className="w-full min-h-[48px] px-4 rounded-zine-sm bg-zine-terracotta text-white text-body font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-transform"
-      >
-        <Sparkles size={18} />
-        <span>{BT.igniteBtn} (Threads и Telegram)</span>
+    <section className="p-4 rounded-zine bg-zine-cardElevated border border-zine-border space-y-3">
+      <p className="text-xs text-zine-terracotta font-bold">Дружба в Беларуси начинается с тебя 💛</p>
+      <h2 className="font-serif font-bold text-lead text-zine-ink">{title}</h2>
+      {!minsk && next && <div className="space-y-2">
+        <p className="text-sm2 text-zine-ink">{reached && (previous === undefined || previous < reached) ? 'Рубеж ' + reached + ' пройден! ' : ''}Давайте соберём {next}?</p>
+        <progress aria-label="Участники города" className="w-full h-2 accent-zine-terracotta" value={cityCount} max={next} />
+      </div>}
+      {gained > 0 && <p className="text-sm2 text-zine-ink">С прошлой подсказки в городе ещё +{gained} 💛</p>}
+      {!!invited && <p className="text-sm2 text-zine-ink">Регистраций по твоей ссылке {invited}. Спасибо 💛</p>}
+      <p className="text-sm2 text-zine-inkMuted">{message} {minsk ? 'Можно позвать и в родной город.' : !status.ignited ? BT.igniteText(status.radiusKm) : ''}</p>
+      <button type="button" onClick={handleShare} className="w-full min-h-12 rounded-zine-sm bg-zine-terracotta text-white font-bold flex items-center justify-center gap-2 active:scale-[0.98]">
+        <Sparkles size={18} />Выбрать открытку
       </button>
+      <div className="flex flex-wrap justify-between">
+        {!status.ignited && onChangeCity && <button className={secondary} onClick={onChangeCity}>{BT.changeCityBtn}</button>}
+        <button className={secondary} onClick={() => { telegramService.haptic('selection'); onDismiss?.(); }}>Позже</button>
+        <button className={secondary} onClick={() => { telegramService.haptic('selection'); settings.toggle(true); onDismiss?.(); }}>Не напоминать</button>
+      </div>
     </section>
   );
 };

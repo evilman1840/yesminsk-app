@@ -1,8 +1,10 @@
+import { cityProgress, type CardTheme } from './cityCampaign';
 import { BELARUS_BOUNDS, BELARUS_CENTER, cityTaglineOf, findCityBySlug } from '../config/belarusCities';
 
 export interface CityPostcardOptions {
   cityId?: string;
   cityName: string;
+  theme?: CardTheme;
   count?: number;
   goal?: number;
   ignited?: boolean;
@@ -193,14 +195,14 @@ export function renderCityPostcardCanvas(opts: CityPostcardOptions): HTMLCanvasE
     titleSize -= 4;
     ctx.font = `700 ${titleSize}px "Lora", Georgia, serif`;
   }
-  ctx.fillText(tagline, 92, 248);
+  ctx.fillText(tagline, 92, 248, W - 184);
 
   // Подзаголовок
   ctx.fillStyle = '#6E5F53';
   ctx.font = '600 30px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
   const subtitle = opts.meetup
     ? 'Собираю компанию на встречу'
-    : 'Ищу своих для прогулок, кофе и настолок';
+    : 'Дружба в Беларуси начинается с тебя';
   ctx.fillText(subtitle, 92, 300);
 
   // 3. Карточка со стилизованной картой Беларуси и пином города
@@ -323,83 +325,31 @@ export function renderCityPostcardCanvas(opts: CityPostcardOptions): HTMLCanvasE
       ctx.fillText(metaLines[0] || '', cardX + 40, cardY + 226);
     }
   } else {
-    const count = Math.max(1, opts.count ?? 1);
-    const goal = Math.max(1, opts.goal ?? 10);
-    const isIgnited = Boolean(opts.ignited || opts.cityId === 'minsk' || count >= goal);
-    const left = Math.max(0, goal - count);
-
-    if (!isIgnited) {
-      ctx.fillStyle = '#D95C3C';
-      ctx.font = '800 24px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
-      ctx.fillText(`ЗАЖИГАЕМ ${cityName.toUpperCase()}`, cardX + 40, cardY + 56);
-
-      ctx.fillStyle = '#2B231E';
-      ctx.font = '700 42px "Lora", Georgia, serif';
-      ctx.fillText(`Уже ${count} из ${goal} земляков`, cardX + 40, cardY + 114);
-
-      // Прогресс-бар
-      const barX = cardX + 40;
-      const barY = cardY + 140;
-      const barW = cardW - 80;
-      const barH = 24;
-      drawRoundedRect(ctx, barX, barY, barW, barH, 12);
-      ctx.fillStyle = '#E4D6C4';
-      ctx.fill();
-      const fillW = Math.max(28, Math.round((Math.min(count, goal) / goal) * barW));
-      drawRoundedRect(ctx, barX, barY, fillW, barH, 12);
-      ctx.fillStyle = '#D95C3C';
-      ctx.fill();
-
-      ctx.fillStyle = '#6E5F53';
-      ctx.font = '600 26px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
-      ctx.fillText(
-        `Нужно ещё ${left} чел., чтобы город ожил!`,
-        cardX + 40,
-        cardY + 216
-      );
-    } else {
-      ctx.fillStyle = '#4F775A';
-      ctx.font = '800 24px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
-      ctx.fillText(`${cityName.toUpperCase()} УЖЕ ГОРИТ`, cardX + 40, cardY + 56);
-
-      ctx.fillStyle = '#2B231E';
-      ctx.font = '700 40px "Lora", Georgia, serif';
-      ctx.fillText('Живые встречи и компании рядом', cardX + 40, cardY + 114);
-
-      const goals = (opts.goals || []).filter(Boolean).slice(0, 3);
-      if (goals.length > 0) {
-        let pillX = cardX + 40;
-        const pillY = cardY + 158;
-        ctx.font = '700 24px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
-        for (const g of goals) {
-          const text = g.slice(0, 20);
-          const pw = ctx.measureText(text).width + 38;
-          if (pillX + pw > cardX + cardW - 36) break;
-          drawRoundedRect(ctx, pillX, pillY, pw, 52, 26);
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fill();
-          ctx.strokeStyle = '#DFD2C0';
-          ctx.lineWidth = 2;
-          ctx.stroke();
-          ctx.fillStyle = '#2B231E';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(text, pillX + 19, pillY + 27);
-          ctx.textBaseline = 'alphabetic';
-          pillX += pw + 14;
-        }
-      } else {
-        ctx.fillStyle = '#6E5F53';
-        ctx.font = '600 26px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
-        ctx.fillText('Кофе, прогулки, настолки и новые друзья', cardX + 40, cardY + 196);
-      }
-    }
+    const count = opts.count || 0;
+    const { next } = cityProgress(count, opts.goal || 15);
+    const variants = {
+      city: ['ДАВАЙ ДРУЖИТЬ', 'Кто у нас за прогулку, кофе или настолки?', 'Соберём компанию в ГУЛЯЙ!'],
+      neighbors: ['ПРИВЕТ, СОСЕДИ!', 'А вдруг мы живём рядом и ещё не знакомы?', 'Кто за прогулку после работы?'],
+      company: ['НУЖНА КОМПАНИЯ', 'Хочется куда-то сходить, а позвать некого?', 'Давайте вместе в выходные!'],
+      progress: ['СОБИРАЕМСЯ ВМЕСТЕ', 'В ГУЛЯЙ! нас уже ' + count + '!', next ? 'Давайте соберём ' + next + '?' : 'Кто ещё с нами на кофе?']
+    };
+    const [label, title, note] = variants[opts.theme === 'progress' && !count ? 'city' : opts.theme || 'city'];
+    ctx.fillStyle = '#D95C3C';
+    ctx.font = '800 26px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(label, cardX + 40, cardY + 52);
+    ctx.fillStyle = '#2B231E';
+    ctx.font = '700 42px "Lora", Georgia, serif';
+    wrapLines(ctx, title, cardW - 80, 2).forEach((line, i) =>
+      ctx.fillText(line, cardX + 40, cardY + 108 + i * 50, cardW - 80));
+    ctx.font = '600 32px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(note, cardX + 40, cardY + 222, cardW - 80);
   }
 
   // 5. Подвал
   ctx.textAlign = 'center';
   ctx.fillStyle = '#6E5F53';
   ctx.font = '600 25px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
-  ctx.fillText('Живые знакомства, компании и встречи в Telegram', W / 2, 1204);
+  ctx.fillText('ГУЛЯЙ! в Telegram · @gulyai.app в Threads', W / 2, 1204);
 
   ctx.fillStyle = '#D95C3C';
   ctx.font = '800 30px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';

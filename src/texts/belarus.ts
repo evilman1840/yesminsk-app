@@ -61,7 +61,7 @@ export const BELARUS_TEXTS = {
 
   // Готовые живые тексты для Threads (нейтрально по роду, без рекламы и без длинных тире)
   threadsTitle: 'Готовый пост для Threads',
-  threadsHint: 'Выбери вариант по душе: кнопка сразу откроет Threads с текстом и ссылкой на твой город.',
+  threadsHint: 'Выбери вариант по душе: кнопка сразу откроет Threads с текстом, который можно изменить.',
   threadsBtn: 'Открыть Threads с текстом',
   threadsVariants: (cityId?: string, cityName?: string) => {
     const city = (cityName || 'Минск').trim();

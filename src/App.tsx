@@ -83,7 +83,7 @@ import type { GameLaunch } from './components/people/GameReel';
 import { FirstStepsCard } from './components/people/FirstSteps';
 import { ShareSheet } from './components/common/ShareSheet';
 import { CityPickerSheet, SelectedCityResult } from './components/common/CityPickerSheet';
-import { CityIgniteCard } from './components/common/CityIgniteCard';
+
 import { findCityBySlug, inCityPhrase } from './config/belarusCities';
 import type { CityStatus } from './types';
 import type { MapMode } from './screens/MapScreen';
@@ -2384,19 +2384,16 @@ export const App: React.FC = () => {
                 hasMorePeople={hasMorePeople}
                 onLoadMorePeople={loadMorePeople}
                 myUsername={currentUser.username}
-                topSlot={
-                  (cityStatus && !cityStatus.ignited && cityStatus.cityId !== 'minsk') ||
-                  (!isFirstStepsHidden && firstSteps.some((s) => !s.done)) ? (
-                    <div className="space-y-3">
-                      {cityStatus && !cityStatus.ignited && cityStatus.cityId !== 'minsk' && (
-                        <CityIgniteCard status={cityStatus} onChangeCity={() => setIsGlobalCityPickerOpen(true)} />
-                      )}
-                      {!isFirstStepsHidden && firstSteps.some((s) => !s.done) && (
-                        <FirstStepsCard steps={firstSteps} onDismiss={hideFirstSteps} />
-                      )}
-                    </div>
-                  ) : undefined
-                }
+                invitation={cityStatus ? {
+                  status: cityStatus, userId: currentUser.telegramId, invited: currentUser.invitedCount || 0,
+                  coffee: wishSummary.some(w => w.includesMe && w.kind === 'coffee'),
+                  matched: matches.length > 0, empty: peopleTotal === 0,
+                  complete: questionnaireComplete(currentUser.questionnaire),
+                  onChangeCity: () => setIsGlobalCityPickerOpen(true)
+                } : undefined}
+                topSlot={!isFirstStepsHidden && firstSteps.some(s => !s.done)
+                  ? <FirstStepsCard steps={firstSteps} onDismiss={hideFirstSteps} />
+                  : undefined}
                 selectedGoal={selectedGoal}
                 onSelectGoal={handleSelectGoal}
                 onSelectUser={(u) => setSelectedUser(u)}
@@ -3129,7 +3126,7 @@ export const App: React.FC = () => {
           )}
 
           {shareData && (
-            <ShareSheet
+            <ShareSheet key={shareData.cityId || shareData.postId}
               data={shareData}
               cityStatus={cityStatus}
               userGoals={currentUser.goals}

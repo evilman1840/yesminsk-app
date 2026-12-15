@@ -1,3 +1,4 @@
+import { friendshipTitle } from '../texts/friendshipNews';
 import React, { useState } from 'react';
 import { useFund } from '../components/common/FundBar';
 import { Pechka, moodFor } from '../components/ui/Pechka';
@@ -102,6 +103,12 @@ export const NewsScreen: React.FC<{ news: NewsItem[]; isLoading: boolean; onOpen
               <div className="p-4">
                 <p className="text-cap font-semibold text-zine-inkMuted">{formatNewsDate(item.createdAt)}</p>
                 {item.text && <p className="mt-2 text-body text-zine-ink whitespace-pre-line break-words">{linkify(item.text)}</p>}
+                {item.text?.trimStart().startsWith(friendshipTitle) && (
+                  <button type="button" className="mt-3 min-h-12 px-3 w-full rounded-zine-sm bg-zine-terracotta text-white font-bold active:scale-[0.98]"
+                    onClick={() => { telegramService.haptic('medium'); telegramService.shareApp(); }}>
+                    Помочь Мише и своему городу
+                  </button>
+                )}
               </div>
             </article>
           ))
