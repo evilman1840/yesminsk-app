@@ -16,7 +16,7 @@ import { isOwnPhoto, thumb, NO_PHOTO } from '../../utils/thumb';
 import { useBackButton } from '../../hooks/useTelegram';
 import { useOpenUser } from '../../context/openUser';
 import type { NavigationElement } from '../../analytics/contract';
-import type { AppEvent, LiveStatus, PreferredGender } from '../../types';
+import type { AppEvent, CityStatus, LiveStatus, PreferredGender } from '../../types';
 import { cityTaglineOf } from '../../config/belarusCities';
 import { profileCompleteness, type MissingProfileSection, type Questionnaire } from '../../profile/questionnaire';
 
@@ -443,6 +443,7 @@ export const ProfileAccountSheet: React.FC<{
   };
   hostedCount: number;
   questionnaireDone?: boolean;
+  cityStatus?: CityStatus | null;
   onClose: () => void;
   onOpenCityPicker?: () => void;
   onOpenStatusEditor: () => void;
@@ -453,12 +454,13 @@ export const ProfileAccountSheet: React.FC<{
   onOpenQuestionnaireVideo?: () => void;
   onToggleVisibility: (nextVisible: boolean) => Promise<void>;
   onAddToHome: () => void;
-  onOpenTips: () => void;
+  onOpenHelp: () => void;
   onDeleteAccount: () => Promise<void>;
 }> = ({
   user,
   hostedCount,
   questionnaireDone = true,
+  cityStatus,
   onClose,
   onOpenCityPicker,
   onOpenStatusEditor,
@@ -469,7 +471,7 @@ export const ProfileAccountSheet: React.FC<{
   onOpenQuestionnaireVideo,
   onToggleVisibility,
   onAddToHome,
-  onOpenTips,
+  onOpenHelp,
   onDeleteAccount
 }) => {
   const activeStatus = useLiveStatus(user.liveStatus);
@@ -739,6 +741,40 @@ export const ProfileAccountSheet: React.FC<{
             )}
           </div>
 
+          {/* «Как это работает» — сразу наверху правого меню (с особым акцентом для незажжённых городов) */}
+          {(() => {
+            const isUnignitedCity = Boolean(cityStatus && !cityStatus.ignited && cityStatus.cityId !== 'minsk');
+            return (
+              <button
+                type="button"
+                data-analytics="profile_help"
+                onClick={() => {
+                  telegramService.haptic('selection');
+                  onClose();
+                  onOpenHelp();
+                }}
+                className="w-full min-h-[56px] p-3.5 rounded-zine bg-zine-terracotta/10 border border-zine-terracotta/30 flex items-center justify-between gap-3 text-left transition-transform active:scale-[0.98] cursor-pointer"
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="text-[22px] leading-none shrink-0" aria-hidden>{isUnignitedCity ? '🔥' : '❓'}</span>
+                  <span className="min-w-0">
+                    <span className="block text-sm2 font-bold text-zine-ink leading-snug">
+                      {isUnignitedCity && cityStatus
+                        ? `Как это работает · ${cityStatus.cityName} (${cityStatus.cityCount}/${cityStatus.cityGoal})`
+                        : 'Как это работает'}
+                    </span>
+                    <span className="block mt-0.5 text-xs text-zine-inkMuted leading-snug">
+                      {isUnignitedCity
+                        ? 'Как искать соседей и собрать первую встречу уже сейчас'
+                        : 'Карта, Аня, «Хочу сходить», сходки и чаты за минуту'}
+                    </span>
+                  </span>
+                </span>
+                <ChevronRight size={17} className="shrink-0 text-zine-terracotta" aria-hidden />
+              </button>
+            );
+          })()}
+
           {/* Главный блок: Планы на сегодня (статус на карте) */}
           <div className="p-4 rounded-zine bg-zine-cardElevated border border-zine-border space-y-2.5">
             <div className="flex items-center justify-between gap-2">
@@ -799,7 +835,7 @@ export const ProfileAccountSheet: React.FC<{
               emoji="📝"
               element="account_edit"
               title="Моя анкета и фото"
-              subtitle="Имя, район и пара слов о себе"
+              subtitle={!user.cityId || user.cityId === 'minsk' ? 'Имя, район и пара слов о себе' : 'Имя, фото и пара слов о себе'}
               onClick={() => {
                 telegramService.haptic('selection');
                 onClose();
@@ -900,7 +936,7 @@ export const ProfileAccountSheet: React.FC<{
               </span>
             </button>
 
-            <div className="grid grid-cols-2 gap-2 pt-1">
+            <div className="pt-1">
               <button
                 type="button"
                 onClick={() => {
@@ -908,22 +944,10 @@ export const ProfileAccountSheet: React.FC<{
                   onClose();
                   onAddToHome();
                 }}
-                className="min-h-[48px] px-3 py-2 rounded-zine-sm bg-zine-card border border-zine-border text-xs font-bold text-zine-ink flex items-center justify-center gap-1.5 text-center transition-transform active:scale-[0.98] cursor-pointer"
+                className="w-full min-h-[48px] px-3.5 py-2 rounded-zine-sm bg-zine-card border border-zine-border text-sm2 font-bold text-zine-ink flex items-center justify-center gap-2 text-center transition-transform active:scale-[0.98] cursor-pointer"
               >
                 <span aria-hidden>📲</span>
-                <span>На экран телефона</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  telegramService.haptic('selection');
-                  onClose();
-                  onOpenTips();
-                }}
-                className="min-h-[48px] px-3 py-2 rounded-zine-sm bg-zine-card border border-zine-border text-xs font-bold text-zine-ink flex items-center justify-center gap-1.5 text-center transition-transform active:scale-[0.98] cursor-pointer"
-              >
-                <Sparkles size={15} className="text-zine-terracotta shrink-0" aria-hidden />
-                <span>Подсказки</span>
+                <span>Добавить на экран телефона</span>
               </button>
             </div>
 

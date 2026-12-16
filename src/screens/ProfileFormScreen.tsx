@@ -9,7 +9,7 @@ import { AREA_GROUPS, RENAMED_AREAS } from '../config/areas';
 import { LegalSheet, LegalKind } from '../components/common/Legal';
 import { UsernameBanner } from '../components/common/UsernameBanner';
 import { LEGAL_UI, PRIVACY } from '../texts/legal';
-import { GOALS_CONFIG, ActivityGoal, Gender, PreferredGender, CasualPace, CASUAL_PACE_INFO, GoesWith, GOES_WITH, DigestFrequency, DIGEST_OPTIONS, TOURIST_AREA, isTouristArea, EMPATH, formatTime } from '../types';
+import { GOALS_CONFIG, ActivityGoal, Gender, PreferredGender, CasualPace, CASUAL_PACE_INFO, GoesWith, GOES_WITH, DigestFrequency, DIGEST_OPTIONS, TOURIST_AREA, isTouristArea, EMPATH, formatTime, CityStatus } from '../types';
 import { HelpLine } from '../components/common/HelpLine';
 import { telegramService, ThemePreference } from '../services/telegram';
 import { compressImage, dataUrlBytes } from '../utils/compressImage';
@@ -103,7 +103,7 @@ interface ProfileFormScreenProps {
     coordinates?: [number, number];
   }) => Promise<void> | void;
   onBack?: () => void;
-  onOpenTips?: () => void;
+  cityStatus?: CityStatus | null;
   onSetVent?: (hours: number) => Promise<void>;
   onDeleteAccount?: () => Promise<void>; // «Удалить аккаунт» внизу анкеты
   onAddToHome?: () => void;              // совет «добавь на экран телефона» // «🫂 Хочется поныть» — включается сразу, без «Сохранить»
@@ -133,7 +133,7 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
   onSetVent,
   onDeleteAccount,
   onAddToHome,
-  onOpenTips
+  cityStatus
 }) => {
   const photoSectionRef = useRef<HTMLDivElement>(null);
   const bioSectionRef = useRef<HTMLDivElement>(null);
@@ -655,7 +655,7 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
           </Section>
 
 
-        {/* «Как это работает» — сразу наверху: раньше был «?» на карте */}
+        {/* «Как это работает» — сразу наверху */}
         {!isFirstTime && (
           <button
             type="button"
@@ -664,22 +664,20 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
               setIsHelpOpen(true);
             }}
             data-analytics="profile_help"
-            className="mt-4 w-full p-4 rounded-zine bg-zine-terracotta/10 border border-zine-terracotta/25 flex items-center gap-3 text-left cursor-pointer"
+            className="mt-4 w-full p-4 rounded-zine bg-zine-terracotta/10 border border-zine-terracotta/25 flex items-center gap-3 text-left active:scale-[0.98] transition-transform cursor-pointer"
           >
-            <span className="text-[28px] leading-none">❓</span>
+            <span className="text-[28px] leading-none">{cityStatus && !cityStatus.ignited && cityStatus.cityId !== 'minsk' ? '🔥' : '❓'}</span>
             <span>
               <span className="block text-body font-bold text-zine-ink">Как это работает</span>
-              <span className="block text-sm2 text-zine-inkMuted">Карта, «Пообщаться», сходки и места за минуту</span>
+              <span className="block text-sm2 text-zine-inkMuted">
+                {cityStatus && !cityStatus.ignited && cityStatus.cityId !== 'minsk'
+                  ? `Как зажигаем ${cityStatus.cityName} и собираем первые встречи`
+                  : 'Карта, Аня, «Хочу сходить», сходки и чаты за минуту'}
+              </span>
             </span>
           </button>
         )}
-        {isHelpOpen && <HelpSheet onClose={() => setIsHelpOpen(false)} />}
-        {!isFirstTime && onOpenTips && (
-          <button type="button" onClick={() => { telegramService.haptic('selection'); onOpenTips(); }}
-            className="mt-3 w-full min-h-11 px-4 py-3 rounded-zine bg-zine-card border border-zine-border text-left text-body font-semibold text-zine-ink">
-            💡 Подсказки
-          </button>
-        )}
+        {isHelpOpen && <HelpSheet cityStatus={cityStatus} onClose={() => setIsHelpOpen(false)} />}
 
         {/* Донат — сразу под «Как это работает»: сюда приходят те, кто уже решил поддержать */}
         {!isFirstTime && (

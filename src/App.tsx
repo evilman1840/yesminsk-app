@@ -24,6 +24,7 @@ import { GenderPrompt } from './components/common/GenderPrompt';
 import { ACCOUNT_TEXTS } from './texts/account';
 import { DeleteAccountSheet } from './components/common/DeleteAccountSheet';
 import { AddToHomeSheet } from './components/common/AddToHomeSheet';
+import { HelpSheet } from './components/common/HelpSheet';
 import { OpenUserContext } from './context/openUser';
 import { GoTogetherContext } from './context/connect';
 import { DuelSheet, markCoinSeen } from './components/common/ConnectSheets';
@@ -412,6 +413,7 @@ export const App: React.FC = () => {
   const [openMineAt, setOpenMineAt] = useState<number>(0);
   const [openLikedAt, setOpenLikedAt] = useState<number>(0);
   const [followingCount, setFollowingCount] = useState<number>(0);
+  const [isGlobalHelpOpen, setIsGlobalHelpOpen] = useState(false);
   const lastMainTabRef = useRef<TabId>('main');
 
   // Окно «Поделиться» (позвать друзей, позвать на сходку)
@@ -2297,7 +2299,7 @@ export const App: React.FC = () => {
                   onSetVent={handleSetVent}
                   onDeleteAccount={handleDeleteAccount}
                   onAddToHome={() => setIsHomeTipOpen(true)}
-                  onOpenTips={() => setNoticeSheet('all')}
+                  cityStatus={cityStatus}
                   onBack={() => {
                     setFocusQuestionnaire(false);
                     setFocusProfileSection(null);
@@ -2861,6 +2863,7 @@ export const App: React.FC = () => {
               user={currentUser}
               hostedCount={myHostedPastCount}
               questionnaireDone={questionnaireComplete(currentUser.questionnaire)}
+              cityStatus={cityStatus}
               onClose={() => setIsAccountOpen(false)}
               onOpenCityPicker={() => setIsGlobalCityPickerOpen(true)}
               onOpenStatusEditor={() => setIsGlobalStatusEditorOpen(true)}
@@ -2886,8 +2889,15 @@ export const App: React.FC = () => {
               onOpenQuestionnaireVideo={() => setProfileInviteOpen(true)}
               onToggleVisibility={handleToggleProfileVisibility}
               onAddToHome={() => setIsHomeTipOpen(true)}
-              onOpenTips={() => setNoticeSheet('all')}
+              onOpenHelp={() => setIsGlobalHelpOpen(true)}
               onDeleteAccount={handleDeleteAccount}
+            />
+          )}
+
+          {isGlobalHelpOpen && (
+            <HelpSheet
+              cityStatus={cityStatus}
+              onClose={() => setIsGlobalHelpOpen(false)}
             />
           )}
 
