@@ -237,6 +237,17 @@ export function getSavedUserCity(): { cityId: string; cityName: string; isMinsk:
   return { cityId, cityName, isMinsk, inCity: inCityPhrase(cityId, cityName) };
 }
 
+export function getSavedCityCenterCoords(): [number, number] {
+  const { cityId, cityName } = getSavedUserCity();
+  const known = findCityBySlug(cityId) || findCityByName(cityName);
+  if (known) return known.coords;
+  if (cityId.startsWith('geo:')) {
+    const [lat, lng] = cityId.slice(4).split('_').map(Number);
+    if (inBelarusBounds(lat, lng)) return [lat, lng];
+  }
+  return [53.9045, 27.5615];
+}
+
 export function formatUserAreaLabel(user: { isTourist?: boolean; areaName?: string; cityId?: string; cityName?: string }): string {
   if (user.isTourist) {
     return user.cityId && user.cityId !== 'minsk' ? `В гостях (${user.cityName || 'Беларусь'})` : 'В Минске проездом';

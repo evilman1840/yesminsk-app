@@ -8,6 +8,7 @@ import { BottomSheet } from '../ui/BottomSheet';
 import { WISH_TEXTS as T, wishLine, wishProgress } from '../../texts/wishes';
 import { SUGGEST_TEXTS as SG } from '../../texts/suggest';
 import { SuggestPlaceSheet } from './SuggestPlaceSheet';
+import { getSavedUserCity } from '../../config/belarusCities';
 import { askBotAccess } from '../../services/botAccess';
 import { MeetupSuggestionRows } from './MeetupSuggestionRows';
 
@@ -58,7 +59,8 @@ export const WishSheet: React.FC<{
   const [error, setError] = useState<string | null>(null);
   const [hintField, setHintField] = useState<'what' | 'sub' | 'custom' | 'when' | null>(null);
   const [isSuggestOpen, setIsSuggestOpen] = useState(false);
-  const [suggested, setSuggested] = useState<string | null>(null); // предложенное место (на проверке)
+  const [suggested, setSuggested] = useState<{ name: string; published?: boolean } | null>(null);
+  const userCity = getSavedUserCity();
   const [customText, setCustomText] = useState(''); // «Своё»: чего хочется, своими словами
 
   const whatRef = useRef<HTMLElement>(null);
@@ -414,21 +416,21 @@ export const WishSheet: React.FC<{
                   </button>
                 )
               )}
-              {/* Нужного места нет в базе — можно предложить своё */}
+              {/* Нужного места нет в базе — можно предложить или сразу добавить своё */}
               <button type="button" onClick={() => setIsSuggestOpen(true)} className={chip(false)}>
-                {SG.wishButton}
+                {userCity.isMinsk ? SG.wishButton : SG.wishButtonRegional}
               </button>
             </div>
-            {suggested && <p className="mt-2 text-sm2 text-zine-ink">{SG.doneText(suggested)}</p>}
+            {suggested && <p className="mt-2 text-sm2 text-zine-ink">{SG.doneText(suggested.name, suggested.published)}</p>}
           </section>
           {isSuggestOpen && (
             <SuggestPlaceSheet
               category={tpl?.placeTypes?.[0]}
               context={tpl ? `«Хочу сходить»: ${tpl.wishPhrase}` : undefined}
               onClose={() => setIsSuggestOpen(false)}
-              onDone={(name) => {
+              onDone={(name, published) => {
                 setIsSuggestOpen(false);
-                setSuggested(name);
+                setSuggested({ name, published });
               }}
             />
           )}

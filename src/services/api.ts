@@ -588,9 +588,27 @@ class ApiService {
     return this.request(`/events/${eventId}/message`, { method: 'POST', body: JSON.stringify({ text }) });
   }
 
-  // «Предложи место»: ссылка из Яндекс Карт или название с адресом
-  async suggestPlace(text: string, category?: string, context?: string): Promise<{ ok: boolean; name: string }> {
-    return this.request('/places/suggest', { method: 'POST', body: JSON.stringify({ text, category, context }) });
+  // «Предложи место»: ссылка из Яндекс Карт или название с адресом (в других городах сразу публикуется в «Места»)
+  async suggestPlace(
+    text: string,
+    category?: string,
+    context?: string,
+    extra?: { description?: string; coords?: [number, number] | null }
+  ): Promise<{ ok: boolean; name: string; published?: boolean; placeId?: string | null }> {
+    const res = await this.request<{ ok: boolean; name: string; published?: boolean; placeId?: string | null }>('/places/suggest', {
+      method: 'POST',
+      body: JSON.stringify({
+        text,
+        category,
+        context,
+        ...(extra?.description ? { description: extra.description } : {}),
+        ...(extra?.coords ? { coords: extra.coords } : {})
+      })
+    });
+    if (res.published && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('gulyai:places-changed'));
+    }
+    return res;
   }
 
   // Человек разрешил боту писать — бот пришлёт приветствие, чтобы появился диалог
@@ -632,9 +650,24 @@ class ApiService {
     return this.request(`/wishes/groups/${groupId}/members`);
   }
 
-  // Предложить место группе «Хочу сходить»: бот сразу разошлёт всем место и варианты времени
-  async suggestGroupPlace(groupId: string, text: string): Promise<{ ok: boolean; message: string }> {
-    return this.request(`/wishes/groups/${groupId}/place`, { method: 'POST', body: JSON.stringify({ text }) });
+  // Предложить место группе «Хочу сходить»: место подставится во встречу и попадёт в «Места»
+  async suggestGroupPlace(
+    groupId: string,
+    text: string,
+    extra?: { description?: string; coords?: [number, number] | null }
+  ): Promise<{ ok: boolean; published?: boolean; message: string }> {
+    const res = await this.request<{ ok: boolean; published?: boolean; message: string }>(`/wishes/groups/${groupId}/place`, {
+      method: 'POST',
+      body: JSON.stringify({
+        text,
+        ...(extra?.description ? { description: extra.description } : {}),
+        ...(extra?.coords ? { coords: extra.coords } : {})
+      })
+    });
+    if (res.published && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('gulyai:places-changed'));
+    }
+    return res;
   }
 
   // «Хочу сходить»

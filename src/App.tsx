@@ -573,6 +573,14 @@ export const App: React.FC = () => {
       return [];
     }
   }, []);
+
+  useEffect(() => {
+    const reloadPlaces = () => {
+      fetchPlaces();
+    };
+    window.addEventListener('gulyai:places-changed', reloadPlaces);
+    return () => window.removeEventListener('gulyai:places-changed', reloadPlaces);
+  }, [fetchPlaces]);
   const unreadNews = news.filter(n => new Date(n.createdAt).getTime() > newsSeenAt).length;
 
   const [wishSummary, setWishSummary] = useState<WishSummaryItem[]>([]);
@@ -1134,6 +1142,11 @@ export const App: React.FC = () => {
             setMeFailed(false);
             setIsMeLoaded(true);
             setCurrentScreen('profile_edit');
+          } else if (devScreen === 'places') {
+            setApiError(null);
+            setMeFailed(false);
+            setIsMeLoaded(true);
+            setCurrentScreen('places');
           }
         }
       }

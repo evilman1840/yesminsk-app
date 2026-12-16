@@ -12,6 +12,7 @@ import { SwipeReel } from '../components/ui/SwipeReel';
 import { UndoToast } from '../components/ui/UndoToast';
 import { SuggestPlaceSheet } from '../components/common/SuggestPlaceSheet';
 import { SUGGEST_TEXTS as SG } from '../texts/suggest';
+import { getSavedUserCity } from '../config/belarusCities';
 
 // Места, смахнутые влево («Неинтересно»). На сервере тоже сохраняются —
 // при следующем запуске сервер их уже не пришлёт
@@ -40,7 +41,8 @@ export const PlacesScreen: React.FC<{
 
   const savedCount = places.filter((p) => p.isSaved).length;
   const [isSuggestOpen, setIsSuggestOpen] = useState(false);
-  const [suggested, setSuggested] = useState<string | null>(null);
+  const [suggested, setSuggested] = useState<{ name: string; published?: boolean } | null>(null);
+  const userCity = getSavedUserCity();
   const shown = (
     mood === 'all'
       ? places
@@ -173,17 +175,31 @@ export const PlacesScreen: React.FC<{
       {shown.length === 0 ? (
         <div className="h-full flex flex-col items-center justify-center text-center px-8 text-zine-ink">
           <div className="text-[48px] mb-3">{mood === 'saved' ? '🔖' : '📍'}</div>
-          <p className="font-serif font-bold text-title">{mood === 'saved' ? 'Пока ничего не сохранено' : places.length ? 'Под это настроение мест пока нет' : 'Места скоро появятся'}</p>
+          <p className="font-serif font-bold text-title">
+            {mood === 'saved'
+              ? 'Пока ничего не сохранено'
+              : places.length
+                ? 'Под это настроение мест пока нет'
+                : userCity.isMinsk
+                  ? 'Места скоро появятся'
+                  : SG.emptyRegionalTitle}
+          </p>
           <p className="mt-2 text-body text-zine-inkMuted">
             {mood === 'saved'
               ? 'Нажимай 🔖 на местах, которые хочешь посетить, они соберутся здесь.'
-              : 'Скоро здесь будут самые классные и вайбовые места города.'}
+              : places.length || userCity.isMinsk
+                ? 'Скоро здесь будут самые классные и вайбовые места города.'
+                : SG.emptyRegionalText(userCity.inCity)}
           </p>
           {mood !== 'saved' && (
-            <button onClick={() => setIsSuggestOpen(true)} className="mt-5 h-12 px-6 rounded-full bg-zine-terracotta text-white text-body font-bold cursor-pointer">
-              {SG.placesButton}
+            <button
+              onClick={() => setIsSuggestOpen(true)}
+              className="mt-5 h-12 px-6 rounded-full bg-zine-terracotta text-white text-body font-bold active:scale-[0.98] transition-transform cursor-pointer"
+            >
+              {userCity.isMinsk ? SG.placesButton : SG.placesRegionalButton}
             </button>
           )}
+          {suggested && <p className="mt-4 text-sm2 text-zine-ink">{SG.doneText(suggested.name, suggested.published)}</p>}
         </div>
       ) : (
         <div ref={listRef} className="h-full overflow-y-auto snap-y snap-mandatory no-scrollbar">
@@ -208,11 +224,11 @@ export const PlacesScreen: React.FC<{
           <section className="relative h-full w-full snap-start snap-always flex flex-col items-center justify-center text-center px-8 text-zine-ink bg-zine-paper">
             <div className="text-[56px] mb-3">📍</div>
             <p className="font-serif font-bold text-title">{SG.placesCta}</p>
-            <p className="mt-2 text-body text-zine-inkMuted">{SG.placesCtaText}</p>
+            <p className="mt-2 text-body text-zine-inkMuted">{userCity.isMinsk ? SG.placesCtaText : SG.placesCtaTextRegional}</p>
             <button onClick={() => setIsSuggestOpen(true)} className="mt-5 h-12 px-6 rounded-full bg-zine-terracotta text-white text-body font-bold cursor-pointer active:scale-95 transition-transform">
-              {SG.placesButton}
+              {userCity.isMinsk ? SG.placesButton : SG.placesRegionalButton}
             </button>
-            {suggested && <p className="mt-4 text-sm2 text-zine-inkMuted">{SG.doneText(suggested)}</p>}
+            {suggested && <p className="mt-4 text-sm2 text-zine-ink">{SG.doneText(suggested.name, suggested.published)}</p>}
           </section>
         </div>
       )}
@@ -283,9 +299,9 @@ export const PlacesScreen: React.FC<{
       {isSuggestOpen && (
         <SuggestPlaceSheet
           onClose={() => setIsSuggestOpen(false)}
-          onDone={(name) => {
+          onDone={(name, published) => {
             setIsSuggestOpen(false);
-            setSuggested(name);
+            setSuggested({ name, published });
           }}
         />
       )}
@@ -370,8 +386,13 @@ const PlaceReel: React.FC<{
             />
           ))
         ) : (
-          <div onClick={onOpen} className="absolute inset-0 flex items-center justify-center text-[88px] leading-none cursor-pointer select-none">
-            {PLACE_MOODS[place.moods[0]]?.emoji || '📍'}
+          <div onClick={onOpen} className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center cursor-pointer select-none">
+            <span className="text-[84px] leading-none">{PLACE_MOODS[place.moods[0]]?.emoji || (place.category ? placeTypeEmoji(place.category) : '') || '📍'}</span>
+            {place.author && (
+              <span className="px-3 py-1 rounded-full bg-black/25 backdrop-blur-sm text-white/95 text-cap font-semibold">
+                {SG.authorBadge(place.author.name)}
+              </span>
+            )}
           </div>
         )}
         {/* Несколько фото: точки сверху, по бокам листать (как в сторис) */}
@@ -436,7 +457,11 @@ const PlaceReel: React.FC<{
             {shortWhen(placeEvents[0].dateTime).toLowerCase()}
           </p>
         )}
-        {place.description && <p className="mt-1.5 text-sm2 text-zine-inkMuted line-clamp-2">{place.description}</p>}
+        {place.description ? (
+          <p className="mt-1.5 text-sm2 text-zine-inkMuted line-clamp-2">{place.description}</p>
+        ) : place.address && place.address !== place.name ? (
+          <p className="mt-1.5 text-sm2 text-zine-inkMuted line-clamp-1">📍 {place.address}</p>
+        ) : null}
       </div>
 
       {/* Кнопки под большим пальцем */}
