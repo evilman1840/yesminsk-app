@@ -583,6 +583,30 @@ class ApiService {
     });
   }
 
+  async answerDirectChatAnyaNote(peerId: number, choice: 0 | 1): Promise<{ anyaNote: import('../types').AnyaChatNoteView }> {
+    return this.request(`/chats/${peerId}/anya-answer`, {
+      method: 'POST',
+      body: JSON.stringify({ choice })
+    });
+  }
+
+  async nextDirectChatAnyaNote(peerId: number): Promise<{ anyaNote: import('../types').AnyaChatNoteView }> {
+    return this.request(`/chats/${peerId}/anya-next`, {
+      method: 'POST',
+      body: JSON.stringify({})
+    });
+  }
+
+  async answerDirectChatAnyaVibe(
+    peerId: number,
+    answer: import('../types').AnyaVibeChoice
+  ): Promise<{ anyaNote: import('../types').AnyaChatNoteView }> {
+    return this.request(`/chats/${peerId}/anya-vibe`, {
+      method: 'POST',
+      body: JSON.stringify({ answer })
+    });
+  }
+
   // «Написать участникам»: бот перешлёт сообщение организатора всем, кто записан
   async messageEventParticipants(eventId: string, text: string): Promise<{ sent: number; total: number }> {
     return this.request(`/events/${eventId}/message`, { method: 'POST', body: JSON.stringify({ text }) });

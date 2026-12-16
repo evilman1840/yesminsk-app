@@ -778,11 +778,49 @@ export interface DirectChatComfort {
   peerCasualPace?: CasualPace;
 }
 
+export type AnyaVibeChoice = 'friends' | 'more' | 'unsure';
+
+export interface AnyaChatRoundView {
+  index: number;
+  total: number;
+  question: string;
+  options: [string, string];
+  isRomantic: boolean;
+  myChoice: 0 | 1 | null;
+  peerAnswered: boolean;
+  revealed: boolean;
+  peerChoice: 0 | 1 | null;
+  sameChoice: boolean | null;
+  hook: string | null;
+  meetupHint: string | null;
+}
+
+export interface AnyaChatVibeView {
+  show: boolean;
+  myAnswer: AnyaVibeChoice | null;
+  mutualMore: boolean;
+}
+
+export interface AnyaChatNoteView {
+  introNote: string;
+  pose: 'envelope' | 'leave';
+  activeRound: number;
+  totalRounds: number;
+  currentRound: AnyaChatRoundView;
+  completedCount: number;
+  history: AnyaChatRoundView[];
+  canNextRound: boolean;
+  allRoundsDone: boolean;
+  coinFirstMove: 'me' | 'them' | null;
+  vibePrompt: AnyaChatVibeView;
+}
+
 export interface DirectChatData {
   peer: DirectChatPeer;
   firstMove: 'me' | 'them' | null;
   firstMoveAt: string | null;
   phrases: string[];
+  anyaNote?: AnyaChatNoteView | null;
   messages: DirectChatMessage[];
   peerReadAt?: string | null;
   before: string | null;

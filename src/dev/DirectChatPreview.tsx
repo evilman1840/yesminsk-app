@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { api } from '../services/api';
-import type { DirectChatData, DirectChatMessage } from '../types';
+import type { AnyaChatNoteView, AnyaVibeChoice, DirectChatData, DirectChatMessage } from '../types';
 import { DirectChatSheet, DirectChatRulesSheet, DirectChatToast, DirectChatToastData, ChatComfortAnnouncementSheet } from '../components/common/DirectChatSheet';
 import { BottomSheet } from '../components/ui/BottomSheet';
 import { OpenUserContext } from '../context/openUser';
@@ -24,7 +24,7 @@ const avatar = (letter: string, bg: string) =>
 
 const meAvatar = avatar('А', '#B5462A');
 const peerAvatars: Record<number, { name: string; age: number; avatarUrl: string }> = {
-  [PEER_EMPTY]: { name: 'Аня', age: 27, avatarUrl: avatar('А', '#5E8C6A') },
+  [PEER_EMPTY]: { name: 'Лера', age: 28, avatarUrl: avatar('Л', '#5E8C6A') },
   [PEER_ACTIVE]: { name: 'Дима', age: 30, avatarUrl: avatar('Д', '#B8892B') },
   [PEER_LOADING]: { name: 'Катя', age: 26, avatarUrl: avatar('К', '#C77D86') },
   [PEER_ERROR]: { name: 'Оля', age: 28, avatarUrl: avatar('О', '#6B7E9A') }
@@ -77,11 +77,144 @@ const store: Record<number, DirectChatMessage[]> = {
   ]
 };
 
-const samplePhrases = [
-  'Привет! Мы оба из района «Немига». Где тут нормальный кофе?',
-  'Привет! Скажи честно: кофе, прогулка или настолки?',
-  'Привет! Может, сходим на какую-нибудь сходку вместе? Вдвоём заходить проще'
+interface PreviewRound {
+  question: string;
+  options: [string, string];
+  hookSame: string;
+  hookDiff: string;
+  meetupHint?: string;
+  isRomantic?: boolean;
+  myChoice: 0 | 1 | null;
+  peerChoice: 0 | 1 | null;
+}
+
+const previewRounds: PreviewRound[] = [
+  {
+    question: 'Встретились на Немиге выпить кофе. Возьмём стаканчики с собой и пройдёмся вдоль Свислочи или сядем в тихой кофейне?',
+    options: [
+      '🚶 Взять фильтр с собой и погулять вдоль Свислочи',
+      '☕ Занять уютный столик у окна и спокойно поболтать'
+    ],
+    hookSame: 'Оба за кофе и прогулку! А куда в Минске тебе приятнее всего ходить пешком?',
+    hookDiff: 'Легко совместить: начать за столиком и пройтись пешком! Какая кофейня на Немиге у тебя любимая?',
+    myChoice: null,
+    peerChoice: null
+  },
+  {
+    question: 'Гуляем по городу без спешки. Что тебе интереснее услышать по дороге?',
+    options: [
+      '💬 «О, у меня с этим местом такая смешная история связана…»',
+      '👀 «Свернём во дворик - покажу кое-что классное!»'
+    ],
+    hookSame: 'Ну всё, теперь точно с кого-то смешная история 🙂 Расскажешь случай из недавних прогулок?',
+    hookDiff: 'Лера ведёт в секретный дворик, а за тобой - история по дороге! Какой район Минска любишь больше всего?',
+    myChoice: null,
+    peerChoice: 1
+  },
+  {
+    question: 'Если выбираться из чата в реальную жизнь на этой неделе - какой формат самый комфортный?',
+    options: [
+      '☕ Короткий кофе на 40 минут без долгих сборов',
+      '🎉 Сходить вдвоём на готовую сходку, где будут и другие'
+    ],
+    hookSame: 'Когда темп совпадает, договориться проще простого! В какой день у тебя обычно свободный вечер?',
+    hookDiff: 'Можно встретиться на кофе за полчаса до сходки - так совсем спокойно! Как у тебя с планами на выходные?',
+    meetupHint: 'На карте ГУЛЯЙ! есть кофейни «Балкон» и Remarka со скидкой 10% для своих',
+    myChoice: null,
+    peerChoice: 0
+  }
 ];
+
+const romanticThirdRound: PreviewRound = {
+  question: 'Погуляли по Немиге, пора в метро, а человек тебе явно понравился. Как тебе проще дать это понять?',
+  options: [
+    '💬 Скажу сразу при встрече: «Мне с тобой хорошо. Давай ещё погуляем?»',
+    '📱 Напишу тёплое сообщение чуть позже, когда доберусь домой'
+  ],
+  hookSame: 'Оба чувствуете этот момент одинаково! А что на первой встрече быстрее всего помогает тебе расслабиться?',
+  hookDiff: 'Зато теперь вы знаете секрет друг друга 🙂 Какой вечер для первого свидания тебе ближе всего?',
+  meetupHint: 'На карте ГУЛЯЙ! есть уютные кофейни со скидкой 10% для своих - хороший повод не откладывать встречу',
+  isRomantic: true,
+  myChoice: null,
+  peerChoice: 0
+};
+
+let previewActiveRound = 0;
+let previewMyVibe: AnyaVibeChoice | null = null;
+
+function buildPreviewAnyaView(forActiveChat = false): AnyaChatNoteView {
+  if (forActiveChat) {
+    return {
+      introNote: 'Заглянула в ваши анкеты: оба за прогулки и кофе 🤗',
+      pose: 'leave',
+      activeRound: 0,
+      totalRounds: 3,
+      currentRound: {
+        index: 0,
+        total: 3,
+        question: previewRounds[0].question,
+        options: previewRounds[0].options,
+        isRomantic: false,
+        myChoice: 0,
+        peerAnswered: true,
+        revealed: true,
+        peerChoice: 0,
+        sameChoice: true,
+        hook: previewRounds[0].hookSame,
+        meetupHint: null
+      },
+      completedCount: 1,
+      history: [],
+      canNextRound: true,
+      allRoundsDone: false,
+      coinFirstMove: 'them',
+      vibePrompt: { show: false, myAnswer: null, mutualMore: false }
+    };
+  }
+
+  const formatted = previewRounds.slice(0, previewActiveRound + 1).map((r, idx) => {
+    const revealed = r.myChoice !== null && r.peerChoice !== null;
+    const sameChoice = revealed ? r.myChoice === r.peerChoice : null;
+    return {
+      index: idx,
+      total: 3,
+      question: r.question,
+      options: r.options,
+      isRomantic: Boolean(r.isRomantic),
+      myChoice: r.myChoice,
+      peerAnswered: r.peerChoice !== null,
+      revealed,
+      peerChoice: revealed ? r.peerChoice : null,
+      sameChoice,
+      hook: revealed ? (sameChoice ? r.hookSame : r.hookDiff) : null,
+      meetupHint: revealed && r.meetupHint ? r.meetupHint : null
+    };
+  });
+
+  const currentRound = formatted[previewActiveRound];
+  const twoDone =
+    previewRounds[0].myChoice !== null &&
+    previewRounds[1].myChoice !== null;
+  const mutualMore = previewMyVibe === 'more';
+
+  return {
+    introNote: 'Привет! Я Аня 🤗 Заглянула в ваши анкеты (кофе, смешные истории и прогулки по Минску). Ответьте в одно нажатие, и я открою оба варианта!',
+    pose: currentRound.revealed ? 'leave' : 'envelope',
+    activeRound: previewActiveRound,
+    totalRounds: 3,
+    currentRound,
+    completedCount: formatted.filter((x) => x.revealed).length,
+    history: formatted.slice(0, previewActiveRound).filter((x) => x.revealed),
+    canNextRound: currentRound.revealed && previewActiveRound < 2,
+    allRoundsDone: currentRound.revealed && previewActiveRound >= 2,
+    coinFirstMove: 'me',
+    vibePrompt: {
+      show: twoDone,
+      myAnswer: previewMyVibe,
+      mutualMore
+    }
+  };
+}
 
 let seq = 10;
 
@@ -106,7 +239,8 @@ Object.assign(api, {
       },
       firstMove: peerId === PEER_EMPTY ? 'me' : 'them',
       firstMoveAt: nowIso(10),
-      phrases: list.length === 0 ? samplePhrases : [],
+      phrases: [],
+      anyaNote: buildPreviewAnyaView(peerId === PEER_ACTIVE),
       messages: [...list],
       peerReadAt: peerId === PEER_ACTIVE ? nowIso(10) : null,
       before: null,
@@ -116,10 +250,31 @@ Object.assign(api, {
       comfort:
         peerId === PEER_ACTIVE
           ? { mutualSerious: false, mutualCasual: true, myCasualPace: 'coffee_first', peerCasualPace: 'chat_first' }
-          : peerId === PEER_EMPTY
-            ? { mutualSerious: true, mutualCasual: false }
-            : undefined
+          : undefined
     };
+  },
+  answerDirectChatAnyaNote: async (_peerId: number, choice: 0 | 1) => {
+    previewRounds[previewActiveRound].myChoice = choice;
+    if (previewRounds[previewActiveRound].peerChoice === null) {
+      previewRounds[previewActiveRound].peerChoice = 0;
+    }
+    return { anyaNote: buildPreviewAnyaView(false) };
+  },
+  nextDirectChatAnyaNote: async () => {
+    if (previewActiveRound < 2) {
+      previewActiveRound += 1;
+      if (previewActiveRound === 2 && previewMyVibe === 'more') {
+        previewRounds[2] = { ...romanticThirdRound };
+      }
+    }
+    return { anyaNote: buildPreviewAnyaView(false) };
+  },
+  answerDirectChatAnyaVibe: async (_peerId: number, answer: AnyaVibeChoice) => {
+    previewMyVibe = answer;
+    if (answer === 'more' && previewRounds[2].myChoice === null) {
+      previewRounds[2] = { ...romanticThirdRound };
+    }
+    return { anyaNote: buildPreviewAnyaView(false) };
   },
   sendDirectChatMessage: async (peerId: number, text: string, _clientId: string, replyToId?: string) => {
     if (!store[peerId]) store[peerId] = [];
@@ -164,7 +319,7 @@ Object.assign(api, {
 type Mode = 'empty' | 'active' | 'loading' | 'error';
 
 const MODES: { id: Mode; label: string; peerId: number }[] = [
-  { id: 'empty', label: 'Пустой + фразы', peerId: PEER_EMPTY },
+  { id: 'empty', label: 'Пустой + Аня', peerId: PEER_EMPTY },
   { id: 'active', label: 'Переписка', peerId: PEER_ACTIVE },
   { id: 'loading', label: 'Загрузка', peerId: PEER_LOADING },
   { id: 'error', label: 'Ошибка', peerId: PEER_ERROR }

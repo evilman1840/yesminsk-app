@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, CheckCheck, Clock, Flag, Loader2, Reply, Send, Shield, UserX, X } from 'lucide-react';
-import type { DirectChatData, DirectChatMessage, MeetupChatReaction } from '../../types';
+import type { AnyaVibeChoice, DirectChatData, DirectChatMessage, MeetupChatReaction } from '../../types';
 import { CASUAL_PACE_INFO } from '../../types';
 import { api } from '../../services/api';
 import { askBotAccess } from '../../services/botAccess';
@@ -12,9 +12,8 @@ import { BottomSheet } from '../ui/BottomSheet';
 import { ReportSheet } from './ReportSheet';
 import { ChatDonateEnvelope, ChatDonateSheet } from './ChatDonatePrompt';
 import { canShowChatDonate, getChatDonateVariant } from '../../utils/chatDonate';
-import { CoinFlip } from './CoinFlip';
-import { coinSeen, markCoinSeen } from './ConnectSheets';
-import { HELLO_TEXTS as H } from '../../texts/hello';
+import { markCoinSeen } from './ConnectSheets';
+import { AnyaChatCard } from './AnyaChatCard';
 
 export interface DirectChatSheetProps {
   peerId: number;
@@ -133,7 +132,6 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
   const [donateSheetOpen, setDonateSheetOpen] = useState(false);
   const [donateDismissed, setDonateDismissed] = useState(false);
   const [donateVariant] = useState(() => getChatDonateVariant(telegramService.getUser()?.id));
-  const [animateCoin] = useState(() => !coinSeen(peerId));
 
   const openUser = useOpenUser();
   const retrySend = useRef<{ text: string; replyToId?: string; clientId: string }>();
@@ -169,6 +167,13 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
       }
     }
   }, [peerId, onRead]);
+
+  useEffect(() => {
+    ['/iskra/envelope.png', '/iskra/leave.png'].forEach((src) => {
+      const img = new Image();
+      img.src = src;
+    });
+  }, []);
 
   useEffect(() => {
     mounted.current = true;
@@ -368,6 +373,49 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
     window.setTimeout(() => textareaRef.current?.focus(), 40);
   };
 
+  const handleAnyaChoice = async (choice: 0 | 1) => {
+    setSendError('');
+    try {
+      const res = await api.answerDirectChatAnyaNote(peerId, choice);
+      if (!mounted.current) return;
+      telegramService.haptic('success');
+      void askBotAccess();
+      setData((prev) => (prev ? { ...prev, anyaNote: res.anyaNote } : prev));
+    } catch (err: any) {
+      if (!mounted.current) return;
+      telegramService.haptic('error');
+      setSendError(err?.message || 'Не получилось сохранить ответ. Попробуй ещё раз');
+    }
+  };
+
+  const handleAnyaNextRound = async () => {
+    setSendError('');
+    try {
+      const res = await api.nextDirectChatAnyaNote(peerId);
+      if (!mounted.current) return;
+      telegramService.haptic('light');
+      setData((prev) => (prev ? { ...prev, anyaNote: res.anyaNote } : prev));
+    } catch (err: any) {
+      if (!mounted.current) return;
+      telegramService.haptic('error');
+      setSendError(err?.message || 'Не получилось открыть следующий вопрос');
+    }
+  };
+
+  const handleAnyaVibe = async (answer: AnyaVibeChoice) => {
+    setSendError('');
+    try {
+      const res = await api.answerDirectChatAnyaVibe(peerId, answer);
+      if (!mounted.current) return;
+      telegramService.haptic('success');
+      setData((prev) => (prev ? { ...prev, anyaNote: res.anyaNote } : prev));
+    } catch (err: any) {
+      if (!mounted.current) return;
+      telegramService.haptic('error');
+      setSendError(err?.message || 'Не получилось сохранить ответ');
+    }
+  };
+
   const displayName = data?.peer.firstName || peerName || 'Чат';
   const displayAvatar = data?.peer.avatarUrl ?? peerAvatarUrl;
   const recentIds = new Set(data?.messages.map((m) => m.id));
@@ -500,36 +548,6 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
               </button>
             </div>
 
-            {/* Компактные быстрые действия: На сходку и Сыграть */}
-            {(onGoTogether || (onDuel && data?.canPlay)) && (
-              <div className="mt-2.5 flex gap-2">
-                {onGoTogether && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      telegramService.haptic('light');
-                      onGoTogether(peerId);
-                    }}
-                    className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full border border-zine-terracotta/40 bg-zine-cardElevated px-3 text-sm2 font-bold text-zine-terracotta transition-transform active:scale-[0.98] cursor-pointer"
-                  >
-                    <span>👯 На сходку</span>
-                  </button>
-                )}
-                {onDuel && data?.canPlay && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      telegramService.haptic('light');
-                      onDuel(peerId, displayName);
-                    }}
-                    className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full bg-zine-mustard/20 px-3 text-sm2 font-bold text-zine-ink transition-transform active:scale-[0.98] cursor-pointer"
-                  >
-                    <span>🎲 Сыграть</span>
-                  </button>
-                )}
-              </div>
-            )}
-
             {/* Встроенная панель безопасности (блокировка в один шаг или жалоба) */}
             {safetyOpen && (
               <div className="mt-2.5 rounded-zine-sm border border-zine-border bg-zine-cardElevated p-3">
@@ -603,7 +621,7 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
                   </p>
                   {data.comfort.peerCasualPace && (
                     <p className="text-cap text-zine-inkMuted leading-snug">
-                      Темп {displayName}: {CASUAL_PACE_INFO[data.comfort.peerCasualPace].emoji}{' '}
+                      Выбранный темп ({displayName}): {CASUAL_PACE_INFO[data.comfort.peerCasualPace].emoji}{' '}
                       {CASUAL_PACE_INFO[data.comfort.peerCasualPace].label}
                     </p>
                   )}
@@ -658,55 +676,26 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
             </div>
           )}
 
-          {/* Пустой чат: монетка + 3 готовые стартовые фразы */}
-          {data && messages.length === 0 && (
-            <div className="rounded-zine border border-zine-border/70 bg-zine-card p-4">
-              {data.firstMove && (
-                <div className="mb-4">
-                  <CoinFlip
-                    result={data.firstMove}
-                    me={{ avatarUrl: myAvatarUrl, label: H.you }}
-                    them={{ avatarUrl: displayAvatar, label: displayName }}
-                    text={data.firstMove === 'me' ? H.coinMe : H.coinThem(displayName)}
-                    animate={animateCoin}
-                    size={animateCoin ? 96 : 72}
-                  />
-                </div>
-              )}
+          {/* Записка от Ани: в чистом чате в полный размер, в активной переписке - компактная закладка */}
+          {data?.anyaNote && (
+            <AnyaChatCard
+              note={data.anyaNote}
+              peerName={displayName}
+              hasMessages={messages.length > 0}
+              onSelectChoice={handleAnyaChoice}
+              onNextRound={handleAnyaNextRound}
+              onAnswerVibe={handleAnyaVibe}
+            />
+          )}
 
-              <p className="font-serif text-body font-bold text-zine-ink text-center">
-                С чего начать разговор?
+          {/* Запасное пустое состояние, если чат пуст, а записка Ани не загрузилась */}
+          {data && messages.length === 0 && !data.anyaNote && (
+            <div className="rounded-zine border border-zine-border/70 bg-zine-card p-5 text-center space-y-1.5">
+              <p className="font-serif text-body font-bold text-zine-ink">
+                Вы на связи - напиши первое сообщение
               </p>
-              <p className="mt-1 text-center text-sm2 text-zine-inkMuted">
-                Нажми на фразу, чтобы сразу отправить её, или напиши своё сообщение ниже.
-              </p>
-
-              {data.phrases.length > 0 && (
-                <div className="mt-3.5 space-y-2">
-                  {data.phrases.map((phrase) => {
-                    const isThisSending = sendingPhrase === phrase;
-                    return (
-                      <button
-                        key={phrase}
-                        type="button"
-                        disabled={sending}
-                        onClick={() => void sendText(phrase, true)}
-                        className="flex min-h-[52px] w-full items-center gap-3 rounded-zine-sm border border-zine-border bg-zine-cardElevated px-4 py-3 text-left text-body text-zine-ink transition-transform active:scale-[0.98] cursor-pointer disabled:opacity-60"
-                      >
-                        <span className="flex-1 leading-snug">{phrase}</span>
-                        {isThisSending ? (
-                          <Loader2 size={18} className="shrink-0 animate-spin text-zine-terracotta" />
-                        ) : (
-                          <Send size={17} className="shrink-0 text-zine-terracotta" />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              <p className="mt-3.5 text-center text-cap text-zine-inkMuted">
-                Личный Telegram скрыт - общайтесь спокойно прямо здесь
+              <p className="text-sm2 text-zine-inkMuted leading-snug">
+                Личный Telegram скрыт - можно спокойно познакомиться и договориться о встрече прямо здесь
               </p>
             </div>
           )}
