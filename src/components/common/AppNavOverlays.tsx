@@ -1,7 +1,7 @@
 import { AMBASSADOR_GOAL, invitationBadge } from '../../texts/belarus';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { ChevronRight, EyeOff, Heart, Menu, Pencil, Play, Sparkles, X } from 'lucide-react';
+import { ChevronRight, EyeOff, Heart, MapPin, Menu, Pencil, Play, Sparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { BottomSheet } from '../ui/BottomSheet';
 import { LiveStatusText, useLiveStatus } from './LiveStatus';
@@ -425,6 +425,8 @@ export const ProfileAccountSheet: React.FC<{
     name?: string;
     age?: string | number;
     area?: string;
+    cityId?: string;
+    cityName?: string;
     avatarUrl?: string;
     photos?: string[];
     bio?: string;
@@ -442,6 +444,7 @@ export const ProfileAccountSheet: React.FC<{
   hostedCount: number;
   questionnaireDone?: boolean;
   onClose: () => void;
+  onOpenCityPicker?: () => void;
   onOpenStatusEditor: () => void;
   onClearStatus: () => Promise<void>;
   onEditProfile: () => void;
@@ -457,6 +460,7 @@ export const ProfileAccountSheet: React.FC<{
   hostedCount,
   questionnaireDone = true,
   onClose,
+  onOpenCityPicker,
   onOpenStatusEditor,
   onClearStatus,
   onEditProfile,
@@ -608,7 +612,28 @@ export const ProfileAccountSheet: React.FC<{
                   {user.name || 'Моя анкета'}
                   {user.age ? `, ${user.age}` : ''}
                 </p>
-                <p className="mt-1 text-sm2 text-zine-inkMuted leading-snug truncate">{user.area || 'Минск'}</p>
+                {onOpenCityPicker ? (
+                  <button
+                    type="button"
+                    data-analytics="account_city"
+                    onClick={() => {
+                      telegramService.haptic('selection');
+                      onClose();
+                      onOpenCityPicker();
+                    }}
+                    aria-label={`Город: ${user.cityName || 'Минск'}. Нажми, чтобы сменить`}
+                    className="mt-1.5 inline-flex items-center gap-1 max-w-full min-h-[34px] px-2.5 py-1 rounded-full bg-zine-cardElevated border border-zine-border text-sm2 font-semibold text-zine-terracotta active:scale-[0.97] transition-transform cursor-pointer"
+                  >
+                    <MapPin size={14} className="shrink-0" aria-hidden />
+                    <span className="truncate">{user.cityName || 'Минск'}</span>
+                    <span className="shrink-0 text-xs leading-none" aria-hidden>▾</span>
+                  </button>
+                ) : (
+                  <p className="mt-1 text-sm2 text-zine-inkMuted leading-snug truncate">{user.cityName || user.area || 'Минск'}</p>
+                )}
+                {(!user.cityId || user.cityId === 'minsk') && user.area && user.area !== 'Минск' && (
+                  <p className="mt-1 text-xs text-zine-inkMuted leading-snug truncate">{user.area}</p>
+                )}
               </div>
 
               <button

@@ -2849,6 +2849,7 @@ export const App: React.FC = () => {
               hostedCount={myHostedPastCount}
               questionnaireDone={questionnaireComplete(currentUser.questionnaire)}
               onClose={() => setIsAccountOpen(false)}
+              onOpenCityPicker={() => setIsGlobalCityPickerOpen(true)}
               onOpenStatusEditor={() => setIsGlobalStatusEditorOpen(true)}
               onClearStatus={async () => { await handleSaveLiveStatusGlobal('', '', 0); }}
               onEditProfile={() => {
