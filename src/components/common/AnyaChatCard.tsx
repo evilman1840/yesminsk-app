@@ -459,7 +459,7 @@ export const AnyaChatCard: React.FC<AnyaChatCardProps> = ({
 
       {!hasMessages && (
         <p className="pt-0.5 text-center text-cap text-zine-inkMuted">
-          Личный Telegram скрыт - можно в любой момент просто написать своими словами ниже
+          Можно в любой момент просто написать своими словами ниже
         </p>
       )}
     </div>

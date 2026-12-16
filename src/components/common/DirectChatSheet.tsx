@@ -695,7 +695,7 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
                 Вы на связи - напиши первое сообщение
               </p>
               <p className="text-sm2 text-zine-inkMuted leading-snug">
-                Личный Telegram скрыт - можно спокойно познакомиться и договориться о встрече прямо здесь
+                Можно спокойно познакомиться и договориться о встрече прямо здесь
               </p>
             </div>
           )}
