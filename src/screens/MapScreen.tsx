@@ -579,7 +579,16 @@ export const MapScreen: React.FC<MapScreenProps> = ({
       )}
 
       {/* Сходки списком вместо кружочков */}
-      {isEventsList && <MapEventsList events={filteredEvents} topClass={overlayTop} onOpen={(ev) => setSelectedEvent(ev)} empty={noEventsCard} />}
+      {isEventsList && (
+        <MapEventsList
+          events={filteredEvents}
+          topClass={overlayTop}
+          onOpen={(ev) => setSelectedEvent(ev)}
+          empty={noEventsCard}
+          viewerCityId={currentUser?.cityId || cityStatus?.cityId}
+          alwaysShowCity={belarusView}
+        />
+      )}
 
       {selectedPlace && (
         <PlaceSheet

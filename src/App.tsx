@@ -84,6 +84,7 @@ import type { GameLaunch } from './components/people/GameReel';
 import { FirstStepsCard } from './components/people/FirstSteps';
 import { ShareSheet } from './components/common/ShareSheet';
 import { CityPickerSheet, SelectedCityResult } from './components/common/CityPickerSheet';
+import { AdminAllEventsSheet } from './components/common/AdminAllEventsSheet';
 
 import { findCityBySlug, inCityPhrase } from './config/belarusCities';
 import type { CityStatus } from './types';
@@ -408,6 +409,7 @@ export const App: React.FC = () => {
   const [isGlobalStatusEditorOpen, setIsGlobalStatusEditorOpen] = useState(false);
   const [isMyAuthorsOpen, setIsMyAuthorsOpen] = useState(false);
   const [isMonthHostsOpen, setIsMonthHostsOpen] = useState(false);
+  const [isAdminEventsOpen, setIsAdminEventsOpen] = useState(false);
   const [isDiscountsOpen, setIsDiscountsOpen] = useState(false);
   const [pollPartner, setPollPartner] = useState<Partner | null>(null);
   const [openMineAt, setOpenMineAt] = useState<number>(0);
@@ -428,6 +430,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     const onEdit = (e: Event) => {
       setSharedEvent(null);
+      setIsAdminEventsOpen(false);
       setPendingEdit((e as CustomEvent<AppEvent>).detail);
       setCurrentScreen('events');
     };
@@ -923,7 +926,9 @@ export const App: React.FC = () => {
         let me: any = null;
         const devPreviewActive =
           import.meta.env.DEV &&
-          (new URLSearchParams(window.location.search).has('devScreen') || new URLSearchParams(window.location.search).has('devCity'));
+          (new URLSearchParams(window.location.search).has('devScreen') ||
+            new URLSearchParams(window.location.search).has('devCity') ||
+            new URLSearchParams(window.location.search).has('devAdmin'));
         const retryDelays = devPreviewActive ? [0] : [0, 1500, 3000, 5000, 8000];
         for (const delay of retryDelays) {
           if (delay) await new Promise((res) => setTimeout(res, delay));
@@ -1131,6 +1136,14 @@ export const App: React.FC = () => {
             setMeFailed(false);
             setIsMeLoaded(true);
           }
+          if (devParams.has('devAdmin')) {
+            setIsAdmin(true);
+            isAdminRef.current = true;
+            setCurrentUser((prev) => ({ ...prev, ageConfirmed: true, legalVersion: LEGAL_VERSION }));
+            setApiError(null);
+            setMeFailed(false);
+            setIsMeLoaded(true);
+          }
           if (devScreen === 'onboarding') {
             setApiError(null);
             setCurrentScreen('onboarding');
@@ -1267,8 +1280,8 @@ export const App: React.FC = () => {
         else {
           api
             .getPastMine()
-            .then((past) => {
-              const hit = past.find((e) => String(e.id) === target.repeatEventId);
+            .then(async (past) => {
+              const hit = past.find((e) => String(e.id) === target.repeatEventId) || (await api.getEventById(target.repeatEventId!).catch(() => null));
               if (hit) openRepeat(hit);
             })
             .catch(() => {});
@@ -1277,7 +1290,9 @@ export const App: React.FC = () => {
       if (target.eventId && target.meetupQuestion) {
         setLinkedMeetupQuestion({ eventId: target.eventId, askerId: target.meetupQuestion.askerId });
       } else if (target.eventId && !target.smartInviteId) {
-        const found = loadedEvents.find(e => String(e.id) === target.eventId);
+        const found =
+          loadedEvents.find((e) => String(e.id) === target.eventId) ||
+          (await api.getEventById(target.eventId).catch(() => null));
         if (found) {
           if (target.legacySmartInvite) openSmartInviteEvent(found, true);
           else setSharedEvent(found);
@@ -2537,6 +2552,7 @@ export const App: React.FC = () => {
                     setIsNewspaperMode(true);
                   }}
                   forYouUnseenCount={forYouUnseenCount}
+                  belarusView={isBelarusMapView}
                   onOpenWishKind={(kind, iWant) => setWishKind({ kind, iWant })}
                   onOpenWishPeople={(w) =>
                     setWishKind({
@@ -2780,6 +2796,7 @@ export const App: React.FC = () => {
                 setWishKind(null);
                 const ev = events.find((e) => String(e.id) === id);
                 if (ev) setSharedEvent(ev);
+                else void api.getEventById(id).then((loaded) => loaded && setSharedEvent(loaded)).catch(() => {});
               }}
               onBuild={(kind, groupId, invite) => {
                 setWishKind(null);
@@ -2802,6 +2819,7 @@ export const App: React.FC = () => {
                 setWishMembersGroup(null);
                 const ev = events.find((e) => String(e.id) === id);
                 if (ev) setSharedEvent(ev);
+                else void api.getEventById(id).then((loaded) => loaded && setSharedEvent(loaded)).catch(() => {});
               }}
             />
           )}
@@ -2847,6 +2865,14 @@ export const App: React.FC = () => {
             onOpenDonate={() => openSupport("menu")}
             cityName={currentUser.cityName}
             onOpenCityPicker={() => setIsGlobalCityPickerOpen(true)}
+            onOpenAdminEvents={isAdmin ? () => setIsAdminEventsOpen(true) : undefined}
+          />
+
+          <AdminAllEventsSheet
+            open={isAdmin && isAdminEventsOpen}
+            suspended={Boolean(sharedEvent)}
+            onClose={() => setIsAdminEventsOpen(false)}
+            onOpenEvent={(ev) => setSharedEvent(ev)}
           />
 
           {isGlobalCityPickerOpen && (

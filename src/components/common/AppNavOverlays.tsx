@@ -15,6 +15,7 @@ import { api } from '../../services/api';
 import { isOwnPhoto, thumb, NO_PHOTO } from '../../utils/thumb';
 import { useBackButton } from '../../hooks/useTelegram';
 import { useOpenUser } from '../../context/openUser';
+import { useIsAdmin } from '../../context/admin';
 import type { NavigationElement } from '../../analytics/contract';
 import type { AppEvent, CityStatus, LiveStatus, PreferredGender } from '../../types';
 import { cityTaglineOf } from '../../config/belarusCities';
@@ -136,6 +137,7 @@ export const AppSideDrawer: React.FC<{
   onOpenDonate: () => void;
   cityName?: string;
   onOpenCityPicker?: () => void;
+  onOpenAdminEvents?: () => void;
 }> = ({
   open,
   onClose,
@@ -161,8 +163,10 @@ export const AppSideDrawer: React.FC<{
   onOpenPlaces,
   onOpenDonate,
   cityName,
-  onOpenCityPicker
+  onOpenCityPicker,
+  onOpenAdminEvents
 }) => {
+  const isAdmin = useIsAdmin();
   const reducedMotion = useReducedMotion();
   useBackButton(open ? onClose : undefined);
 
@@ -233,6 +237,24 @@ export const AppSideDrawer: React.FC<{
 
             {/* Прокручиваемый список разделов */}
             <div className="flex-1 overflow-y-auto overscroll-contain px-3 py-3 space-y-4 pb-[max(20px,env(safe-area-inset-bottom))]">
+              {isAdmin && onOpenAdminEvents && (
+                <section className="space-y-1.5">
+                  <h2 className="px-2 text-xs font-bold uppercase tracking-wider text-zine-inkMuted">Модератор</h2>
+                  <button
+                    type="button"
+                    onClick={() => pick(onOpenAdminEvents)}
+                    className="w-full min-h-[54px] px-3 py-2.5 rounded-zine-sm border border-zine-terracotta/35 bg-zine-terracotta/10 flex items-center gap-2.5 text-left transition-transform active:scale-[0.98] cursor-pointer"
+                  >
+                    <span className="text-[22px] leading-none shrink-0" aria-hidden>🛡</span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-sm2 font-bold text-zine-ink leading-snug">Все сходки по Беларуси</span>
+                      <span className="block mt-0.5 text-xs text-zine-inkMuted leading-snug">Все города и регионы в одном списке</span>
+                    </span>
+                    <ChevronRight size={16} className="shrink-0 text-zine-terracotta" aria-hidden />
+                  </button>
+                </section>
+              )}
+
               {/* Блок 1: Входящие и уведомления */}
               <section className="space-y-1.5">
                 <h2 className="px-2 text-xs font-bold uppercase tracking-wider text-zine-inkMuted">Для тебя</h2>

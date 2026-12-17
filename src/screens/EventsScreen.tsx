@@ -44,7 +44,7 @@ import { DemandMapBox } from '../components/common/SmartGatherBlock';
 import { DraftCardUser, isDraftNoteSnoozed, PersonalDraftNoteReel } from '../components/common/PersonalDraftNoteCard';
 import { EVENT_UPDATED } from '../context/eventUpdates';
 import { EVENT_DELETED } from '../context/admin';
-import { findCityBySlug, inBelarusBounds } from '../config/belarusCities';
+import { findCityBySlug, formatEventLocation, inBelarusBounds } from '../config/belarusCities';
 
 export const MINSK_SPOTS_PRESETS: Array<{ name: string; aliases: string[]; coords: [number, number] }> = [
   { name: 'ул. Ленина 5', aliases: ['ленина 5', 'ленина, 5', 'ул. ленина 5', 'ленина'], coords: [53.8998, 27.5585] },
@@ -216,6 +216,7 @@ export interface EventsScreenProps {
   openLikedAt?: number; // переход из «Подобрано для тебя» в «❤️ Лайки»
   onOpenNewspaper?: () => void; // возврат в полноэкранную «Тёплую газету · для тебя»
   forYouUnseenCount?: number;
+  belarusView?: boolean;
 }
 
 // 🏆 «Организаторы месяца»: открывал ли хоть раз (пока нет — кубок мигает)
@@ -268,7 +269,8 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   openMineAt,
   openLikedAt,
   onOpenNewspaper,
-  forYouUnseenCount = 0
+  forYouUnseenCount = 0,
+  belarusView = false
 }) => {
   // Телевизор сериала в шапке (пока только у админов); без него — шапка как была
   const tv = useSerialTv();
@@ -1492,6 +1494,8 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                 key={ev.id}
                 event={ev}
                 emoji={eventTemplateEmoji(ev, templates)}
+                viewerCityId={myCityId}
+                alwaysShowCity={belarusView}
                 isFirst={index === 0}
                 isCreator={isCreator}
                 isJoining={joiningId === String(ev.id)}
@@ -2773,9 +2777,11 @@ export const EventReel: React.FC<{
   onNotInterested: () => void;
   onSeen?: () => void;
   emoji?: string | null;
+  viewerCityId?: string;
+  alwaysShowCity?: boolean;
   // Сходка в ленте «Людей»: тёмная карточка с подписью, кто из знакомых идёт, и толчок вибрацией при остановке
   spotlight?: { label: string; friendIds: Set<number> };
-}> = ({ event: ev, isFirst, isCreator, isJoining, isDeleting, onJoin, onLeave, onEdit, onRepeat, onDelete, onOpenDetails, onNotInterested, onSeen, emoji, spotlight }) => {
+}> = ({ event: ev, isFirst, isCreator, isJoining, isDeleting, onJoin, onLeave, onEdit, onRepeat, onDelete, onOpenDetails, onNotInterested, onSeen, emoji, viewerCityId, alwaysShowCity, spotlight }) => {
   const [isConfirming, setIsConfirming] = useState(false);
   // Карточка видна больше секунды — считаем просмотренной
   const reelRef = useRef<HTMLDivElement>(null);
@@ -3034,7 +3040,7 @@ export const EventReel: React.FC<{
         {/* Только место: расстояние часто не сходится с жизнью */}
         <p className="mt-0.5 flex items-center gap-1.5 text-sm2 text-zine-inkMuted">
           <MapPin size={16} className="shrink-0" />
-          <span className="truncate">{ev.locationName}</span>
+          <span className="truncate">{formatEventLocation(ev, { viewerCityId, alwaysShowCity })}</span>
         </p>
         {/* Организатор — одной строкой: «Собирает Даша · 5 сходок · 😍 2 🔥». Кто ещё идёт — лицами на обложке */}
         <div className="mt-1 flex items-center gap-1.5 text-sm2 text-zine-inkMuted">

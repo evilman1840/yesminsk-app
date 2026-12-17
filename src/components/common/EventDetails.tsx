@@ -14,6 +14,7 @@ import { photoSrc } from './PhotoPicker';
 import { PhotoLightbox } from './PhotoLightbox';
 import { useOpenUser } from '../../context/openUser';
 import { useIsAdmin, EVENT_DELETED } from '../../context/admin';
+import { eventCityOf, formatEventLocation } from '../../config/belarusCities';
 import { confirmAttendance, EVENT_UPDATED, EVENT_EDIT, repeatEvent } from '../../context/eventUpdates';
 import { HostBadges } from './HostBadges';
 import { EVENT_MESSAGE_TEXTS as EM } from '../../texts/eventMessage';
@@ -277,6 +278,12 @@ export const EventDetails: React.FC<{
         />
       )}
 
+      {isAdmin && event.isHidden && (
+        <div className="mb-3 p-3 rounded-zine-sm border border-zine-danger/40 bg-zine-danger/10 text-sm2 font-semibold text-zine-danger">
+          🙈 Сходка сейчас скрыта из общей ленты (жалобы, стоп-слова или решение модератора)
+        </div>
+      )}
+
       {event.isOfficial && <p className="text-sm2 font-bold text-zine-terracotta">⭐ Тут рады новичкам</p>}
 
       {/* Категория и пометки */}
@@ -335,7 +342,9 @@ export const EventDetails: React.FC<{
         </div>
         <button onClick={() => lat && telegramService.openLink(routeUrl)} className="w-full px-4 py-3 flex items-center gap-3 text-left cursor-pointer">
           <MapPin size={19} className="shrink-0 text-zine-terracotta" />
-          <span className="min-w-0 text-body text-zine-ink underline decoration-zine-border underline-offset-4">{event.locationName}</span>
+          <span className="min-w-0 text-body text-zine-ink underline decoration-zine-border underline-offset-4">
+            {formatEventLocation(event, { alwaysShowCity: true })}
+          </span>
         </button>
       </div>
 
@@ -804,7 +813,7 @@ export const EventDetails: React.FC<{
             </p>
           ) : (
             <p className="mt-1 text-xs2 text-zine-inkMuted">
-              Запустить подбор активных минчан по теме и бюджету прямо сейчас.
+              Запустить подбор активных людей ({eventCityOf(event).cityName}) по теме и бюджету прямо сейчас.
             </p>
           )}
           <button

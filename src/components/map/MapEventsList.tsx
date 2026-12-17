@@ -6,6 +6,7 @@ import { thumb } from '../../utils/thumb';
 import { formatDistance } from '../common/UserBottomSheet';
 import { whenText } from './MeetupCallout';
 import { MAP_EVENTS_TEXTS as T, MEETUP_TEXTS as M } from '../../texts/meetups';
+import { formatEventLocation } from '../../config/belarusCities';
 
 /**
  * Сходки на карте списком — вместо кружочков. Порядок тот же, что в ленте «Сходки» (по тому, насколько подходит).
@@ -16,7 +17,9 @@ export const MapEventsList: React.FC<{
   topClass: string;
   onOpen: (event: AppEvent) => void;
   empty?: React.ReactNode;
-}> = ({ events, topClass, onOpen, empty }) => (
+  viewerCityId?: string;
+  alwaysShowCity?: boolean;
+}> = ({ events, topClass, onOpen, empty, viewerCityId, alwaysShowCity }) => (
   <div className={`absolute inset-x-0 bottom-0 ${topClass} z-[25] rounded-t-zine bg-zine-paper shadow-zine-float overflow-y-auto overscroll-contain`}>
     <div className="px-4 pt-3 pb-24 space-y-2.5">
       {events.length === 0
@@ -64,7 +67,7 @@ export const MapEventsList: React.FC<{
                   <span className="block font-serif font-bold text-body text-zine-ink leading-snug line-clamp-2">{ev.title}</span>
                   <span className="mt-0.5 flex items-center gap-1 text-sm2 text-zine-inkMuted">
                     <MapPin size={14} className="shrink-0" />
-                    <span className="truncate">{ev.locationName}</span>
+                    <span className="truncate">{formatEventLocation(ev, { viewerCityId, alwaysShowCity })}</span>
                     {distance && <span className="shrink-0">· {distance}</span>}
                   </span>
                   <span className="mt-2 flex items-center gap-2">

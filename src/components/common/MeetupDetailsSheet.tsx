@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { telegramService } from '../../services/telegram';
 import { isUnclaimedExternal, type AppEvent, type JoinOptions } from '../../types';
 import { BottomSheet } from '../ui/BottomSheet';
+import { useIsAdmin } from '../../context/admin';
 import { EventDetails } from './EventDetails';
 import { MeetupSurveySheet } from './MeetupSurveySheet';
 
@@ -34,6 +35,7 @@ type Props = Omit<ComponentProps<typeof EventDetails>, 'event' | 'onJoin' | 'onR
 };
 
 export function MeetupDetailsSheet({ event, onClose, onJoin, ...details }: Props) {
+  const isAdmin = useIsAdmin();
   const [surveyOpen, setSurveyOpen] = useState(false);
   const toastId = useId();
   const eventId = event?.id;
@@ -45,7 +47,7 @@ export function MeetupDetailsSheet({ event, onClose, onJoin, ...details }: Props
   function closeDetails() {
     onClose();
     const viewerId = telegramService.getUser()?.id;
-    if (!event || !viewerId || event.isJoined || event.myPending || event.notForMe ||
+    if (isAdmin || !event || !viewerId || event.isJoined || event.myPending || event.notForMe ||
         viewerId === event.creator.telegramId || isUnclaimedExternal(event) ||
         !(Date.parse(event.dateTime) > Date.now()) ||
         (event.maxParticipants > 0 && event.participantsCount >= event.maxParticipants)) return;

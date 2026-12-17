@@ -352,6 +352,9 @@ export interface AppEvent {
   customCategory?: string; // своя идея, когда category = 'other'
   tags?: EventTag[];
   locationName: string;
+  cityId?: string;
+  cityName?: string;
+  isHidden?: boolean; // только модератору: сходка сейчас скрыта из общей ленты
   coordinates: [number, number]; // [lat, lng]
   dateTime: string;
   createdAt?: string;

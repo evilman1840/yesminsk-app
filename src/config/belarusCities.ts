@@ -264,3 +264,113 @@ export function defaultZoomForCity(cityId?: string | null, expandedRadius = fals
   if (known.kind === 'town') return 13;
   return 11;
 }
+
+function distKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export function resolveEventCityFromLatLng(
+  lat?: number | null,
+  lng?: number | null,
+  locationName?: string | null,
+  savedCityId?: string | null,
+  savedCityName?: string | null
+): { cityId: string; cityName: string } {
+  const cleanSavedId = (savedCityId || '').trim().toLowerCase();
+  const cleanSavedName = (savedCityName || '').trim();
+  if (cleanSavedId && cleanSavedName) {
+    const known = findCityBySlug(cleanSavedId);
+    return { cityId: cleanSavedId, cityName: known?.name || cleanSavedName };
+  }
+  if (lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+    return { cityId: 'minsk', cityName: 'Минск' };
+  }
+
+  const minsk = BY_SLUG.get('minsk')!;
+  const dMinsk = distKm(lat, lng, minsk.coords[0], minsk.coords[1]);
+  if (dMinsk <= 11.2) {
+    const lowLoc = (locationName || '').toLowerCase().replace(/ё/g, 'е');
+    for (const subSlug of ['borovlyany', 'kolodishchi', 'machulishchi'] as const) {
+      const sub = BY_SLUG.get(subSlug);
+      if (sub && lowLoc.includes(norm(sub.name).slice(0, 6))) {
+        return { cityId: sub.slug, cityName: sub.name };
+      }
+    }
+    return { cityId: 'minsk', cityName: 'Минск' };
+  }
+
+  let best = minsk;
+  let bestDist = dMinsk;
+  for (const c of BELARUS_CITIES) {
+    const d = distKm(lat, lng, c.coords[0], c.coords[1]);
+    if (d < bestDist) {
+      bestDist = d;
+      best = c;
+    }
+  }
+  return { cityId: best.slug, cityName: best.name };
+}
+
+export function eventCityOf(ev: {
+  coordinates?: [number, number] | null;
+  locationName?: string | null;
+  cityId?: string | null;
+  cityName?: string | null;
+}): { cityId: string; cityName: string } {
+  return resolveEventCityFromLatLng(
+    ev.coordinates?.[0],
+    ev.coordinates?.[1],
+    ev.locationName,
+    ev.cityId,
+    ev.cityName
+  );
+}
+
+export function locationMentionsCity(locationName: string, cityName?: string | null, cityId?: string | null): boolean {
+  const loc = (locationName || '').trim().toLowerCase().replace(/ё/g, 'е');
+  if (!loc) return false;
+  const known = findCityBySlug(cityId) || findCityByName(cityName);
+  const rawCity = (known?.name || cityName || '').trim();
+  const bareCity = norm(rawCity);
+  if (!bareCity) return false;
+
+  const candidates = new Set<string>([bareCity]);
+  if (known?.inName) candidates.add(known.inName.toLowerCase().replace(/ё/g, 'е'));
+  for (const al of known?.aliases || []) {
+    const n = norm(al);
+    if (n) candidates.add(n);
+  }
+
+  for (const token of candidates) {
+    const re = new RegExp(`(?:^|[\\s,(«"·-])(?:г\\.\\s*|д\\.\\s*|аг\\.\\s*|г\\.п\\.\\s*|п\\.\\s*|город\\s*)?${escapeRe(token)}(?=$|[\\s,.)»"·-])`, 'i');
+    if (re.test(loc)) return true;
+  }
+  return false;
+}
+
+export function formatEventLocation(
+  ev: {
+    coordinates?: [number, number] | null;
+    locationName: string;
+    cityId?: string | null;
+    cityName?: string | null;
+  },
+  opts?: { viewerCityId?: string | null; alwaysShowCity?: boolean }
+): string {
+  const loc = (ev.locationName || '').trim();
+  const { cityId, cityName } = eventCityOf(ev);
+  if (!cityName) return loc;
+  const viewerId = (opts?.viewerCityId || getSavedUserCity().cityId || 'minsk').trim().toLowerCase() || 'minsk';
+  const shouldShow = Boolean(opts?.alwaysShowCity || (cityId && cityId !== viewerId));
+  if (!shouldShow) return loc;
+  if (locationMentionsCity(loc, cityName, cityId)) return loc;
+  return loc ? `${cityName} · ${loc}` : cityName;
+}

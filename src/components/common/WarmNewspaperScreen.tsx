@@ -10,7 +10,7 @@ import { photoSrc } from './PhotoPicker';
 import { isOwnPhoto, thumb } from '../../utils/thumb';
 import { priceShort } from '../../texts/meetups';
 import { formatEventDate } from '../../screens/MapScreen';
-import { getSavedUserCity } from '../../config/belarusCities';
+import { formatEventLocation, getSavedUserCity } from '../../config/belarusCities';
 import { EVENT_UPDATED } from '../../context/eventUpdates';
 import { forgetNotInterestedEvent, markNotInterestedEvent } from '../../screens/EventsScreen';
 import type { DraftCardUser } from './PersonalDraftNoteCard';
@@ -838,7 +838,7 @@ export const WarmNewspaperScreen: React.FC<{
                           </div>
 
                           <p className="relative text-[12px] text-white/90 line-clamp-2 leading-snug">
-                            📍 {ev.locationName}
+                            📍 {formatEventLocation(ev)}
                           </p>
                         </div>
 

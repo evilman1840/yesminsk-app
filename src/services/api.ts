@@ -713,6 +713,7 @@ class ApiService {
   async getEvents(params?: {
     category?: string;
     scope?: 'city' | 'all';
+    moderation?: boolean;
     lat?: number;
     lng?: number;
     radiusKm?: number;
@@ -720,12 +721,28 @@ class ApiService {
     const query = new URLSearchParams();
     if (params?.category && params.category !== 'all') query.set('category', params.category);
     if (params?.scope === 'all') query.set('scope', 'all');
+    if (params?.moderation) query.set('moderation', '1');
     if (params?.lat) query.set('lat', params.lat.toString());
     if (params?.lng) query.set('lng', params.lng.toString());
     if (params?.radiusKm) query.set('radiusKm', params.radiusKm.toString());
 
     const queryString = query.toString() ? `?${query.toString()}` : '';
     return this.request<AppEvent[]>(`/events${queryString}`);
+  }
+
+  // Одна сходка по прямой ссылке из бота или от друга (в любом городе Беларуси)
+  async getEventById(eventId: string): Promise<AppEvent | null> {
+    try {
+      return await this.request<AppEvent>(`/events/${encodeURIComponent(eventId)}`);
+    } catch (err: any) {
+      if (err?.status === 404 && !err?.data?.error) {
+        // Запасной путь, если сервер ещё не обновился до GET /api/events/:id
+        const all = await this.getEvents({ scope: 'all' }).catch(() => [] as AppEvent[]);
+        return all.find((e) => String(e.id) === String(eventId)) || null;
+      }
+      if (err?.status === 404) return null;
+      throw err;
+    }
   }
 
   // «Прошедшие» в «⭐ Мои»: последние свои сходки за три месяца, новые сверху
