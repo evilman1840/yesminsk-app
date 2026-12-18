@@ -815,8 +815,8 @@ export const PersonReel: React.FC<{
         </p>
         {tab === 'all' && <SharedPeopleAnswers answers={user.sharedAnswers} compact />}
         {!user.isMatch && user.questionnaire?.activities?.length > 0 && <p className="mt-1 text-sm2 line-clamp-1"><b>Позови на:</b> {user.questionnaire.activities.join(' · ')}</p>}
-        {/* В «На связи» человек уже знаком: интересы прячем (они в полной анкете), чтобы фото и кнопки «как начать разговор» влезли */}
-        {!user.isMatch && (
+        {/* Интересы: общие первыми с горчичной обводкой — отличная зацепка для разговора и в «Рядом», и в «На связи» */}
+        {(goals.length > 0 || (user.goesWith && GOES_WITH[user.goesWith])) && (
         <div data-no-swipe className="mt-2 -mx-4 px-4 flex gap-1.5 overflow-x-auto no-scrollbar fade-right">
           {/* Общие со мной интересы — первыми, с горчичной обводкой; затем «обычно хожу» и остальное */}
           {goals.filter((g) => common.has(g.id)).map((goal) => (
@@ -864,11 +864,23 @@ export const PersonReel: React.FC<{
             })}
           </div>
         )}
-        {user.bio && <p className={`mt-2 text-sm2 text-zine-inkMuted ${user.isMatch ? 'line-clamp-1' : 'line-clamp-2'}`}>{user.bio}</p>}
+        {user.bio && <p className="mt-2 text-sm2 text-zine-inkMuted line-clamp-2">{user.bio}</p>}
         {user.isMatch && chatThread?.lastMessagePreview && (
-          <p className="mt-1.5 flex items-center gap-1 text-cap font-semibold text-zine-ink">
-            <span className="min-w-0 truncate">
-              💬 {chatThread.lastMessageMine ? 'Ты: ' : ''}
+          <button
+            type="button"
+            onClick={() => {
+              telegramService.haptic('light');
+              if (onHello) onHello();
+              else if (user.username) telegramService.openChat(user.username);
+            }}
+            className={`mt-2.5 w-full rounded-zine-sm border px-3 py-2 text-left flex items-center justify-between gap-2 active:scale-[0.99] transition-transform cursor-pointer ${
+              chatThread.unreadCount
+                ? 'border-zine-terracotta/40 bg-zine-terracotta/10 text-zine-ink'
+                : 'border-zine-border/70 bg-zine-card text-zine-ink'
+            }`}
+          >
+            <span className="min-w-0 flex-1 truncate text-sm2 font-semibold">
+              <span className="text-zine-inkMuted font-normal">{chatThread.lastMessageMine ? 'Ты: ' : '💬 '}</span>
               {chatThread.lastMessagePreview}
             </span>
             {chatThread.lastMessageMine && (
@@ -877,13 +889,13 @@ export const PersonReel: React.FC<{
                 aria-label={chatThread.lastMessageRead ? 'Прочитано' : 'Отправлено'}
               >
                 {chatThread.lastMessageRead ? (
-                  <CheckCheck size={14} strokeWidth={2.25} className="text-zine-sage" aria-hidden />
+                  <CheckCheck size={15} strokeWidth={2.25} className="text-zine-sage" aria-hidden />
                 ) : (
-                  <Check size={14} strokeWidth={2.25} className="text-zine-inkMuted/75" aria-hidden />
+                  <Check size={15} strokeWidth={2.25} className="text-zine-inkMuted/75" aria-hidden />
                 )}
               </span>
             )}
-          </p>
+          </button>
         )}
       </div>
 
@@ -895,32 +907,6 @@ export const PersonReel: React.FC<{
           confirmBox('🙈 Скрыть навсегда? Вы больше не увидите друг друга.', busy ? <Loader2 size={20} className="animate-spin" /> : 'Да, скрыть', () => react('dislike'), 'Нет', () => setIsConfirmingHide(false))
         ) : user.isMatch ? (
           <div>
-            {(onGoTogether || onDuel) && (
-              <div className="mb-2 flex gap-2">
-                {onGoTogether && (
-                  <button
-                    onClick={() => {
-                      telegramService.haptic('selection');
-                      onGoTogether();
-                    }}
-                    className="flex-1 min-h-[44px] rounded-full border-2 border-zine-terracotta text-zine-terracotta text-sm2 font-bold flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-transform"
-                  >
-                    {BUDDY_TEXTS.goTogether}
-                  </button>
-                )}
-                {onDuel && (
-                  <button
-                    onClick={() => {
-                      telegramService.haptic('selection');
-                      onDuel();
-                    }}
-                    className="flex-1 min-h-[44px] rounded-full bg-zine-mustard/20 text-zine-ink text-sm2 font-bold flex items-center justify-center cursor-pointer active:scale-[0.98] transition-transform"
-                  >
-                    {DUEL_TEXTS.btn}
-                  </button>
-                )}
-              </div>
-            )}
             <div className="flex items-center gap-2">
               <button
                 data-analytics="chat_open"
@@ -938,6 +924,18 @@ export const PersonReel: React.FC<{
                   </span>
                 )}
               </button>
+              {onDuel && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    telegramService.haptic('selection');
+                    onDuel();
+                  }}
+                  className="min-h-[48px] px-4 shrink-0 rounded-full bg-zine-mustard/20 text-zine-ink text-sm2 font-bold flex items-center justify-center cursor-pointer active:scale-[0.98] transition-transform"
+                >
+                  {DUEL_TEXTS.btn}
+                </button>
+              )}
               <button
                 type="button"
                 aria-label="Как устроен чат и правила общения"

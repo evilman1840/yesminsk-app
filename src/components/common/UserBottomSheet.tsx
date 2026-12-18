@@ -88,27 +88,19 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({ user, myGoals,
   const goTogether = then(onGoTogether);
   const hello = then(onHello);
   const duel = then(onDuel);
-  // Как на карточке «На связи»: главная кнопка «Написать» в чат + сходка и игра
+  // Как на карточке «На связи»: главная кнопка «Написать» в чат (+ игра, если включена)
   const matchButtons = (
-    <div>
-      {(goTogether || duel) && (
-        <div className="mb-2 flex gap-2">
-          {goTogether && (
-            <button
-              onClick={goTogether}
-              className="flex-1 h-11 rounded-full border-2 border-zine-terracotta text-zine-terracotta text-sm2 font-bold flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-transform"
-            >
-              {BUDDY_TEXTS.goTogether}
-            </button>
-          )}
-          {duel && (
-            <button onClick={duel} className="flex-1 h-11 rounded-full bg-zine-mustard/20 text-zine-ink text-sm2 font-bold flex items-center justify-center cursor-pointer active:scale-[0.98] transition-transform">
-              {DUEL_TEXTS.btn}
-            </button>
-          )}
-        </div>
+    <div className="flex items-center gap-2">
+      <ChatButton user={user} onOpenChat={hello} className="flex-1" />
+      {duel && (
+        <button
+          type="button"
+          onClick={duel}
+          className="h-12 px-4 shrink-0 rounded-zine-sm bg-zine-mustard/20 text-zine-ink text-sm2 font-bold flex items-center justify-center cursor-pointer active:scale-[0.98] transition-transform"
+        >
+          {DUEL_TEXTS.btn}
+        </button>
       )}
-      <ChatButton user={user} onOpenChat={hello} className="w-full" />
     </div>
   );
 

@@ -116,17 +116,6 @@ export const DuelAfter: React.FC<{
         >
           {D.write}
       </button>
-      {goTogether && (
-        <button
-          onClick={() => {
-            telegramService.haptic('selection');
-            goTogether(opp.telegramId!);
-          }}
-          className="w-full h-12 rounded-full border-2 border-zine-terracotta text-zine-terracotta text-body font-bold cursor-pointer active:scale-[0.98] transition-transform"
-        >
-          {D.together}
-        </button>
-      )}
     </div>
   );
 };

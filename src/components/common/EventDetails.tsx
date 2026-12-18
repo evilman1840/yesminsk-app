@@ -194,13 +194,8 @@ export const EventDetails: React.FC<{
   const others = (event.participants || []).filter((p) => Number(p.telegramId) !== Number(event.creator?.telegramId));
   // «👯 идут вместе»: пришли по приглашению знакомого
   const buddyNames = (event.participants || []).filter((p) => p.buddy).map((p) => p.name);
-  // «👯 Позвать с собой»: сходка больше чем на двоих, до начала больше 3 часов, мне подходит и хватает мест на двоих
-  const canBringBuddy =
-    !isFull &&
-    !notForMe &&
-    new Date(event.dateTime).getTime() > Date.now() + 3 * 60 * 60 * 1000 &&
-    (!event.maxParticipants || event.maxParticipants > 2) &&
-    (left === null || left >= (event.isJoined || isCreator ? 1 : 2));
+  // «👯 Позвать с собой» отключено по решению Миши — главная кнопка «Пойду!» на всю ширину
+  const canBringBuddy = false;
   // «Нет, отмечу» из бота: прокрутить к списку «Кто пришёл»
   useEffect(() => {
     if (!openAttendance || !isCreator || !isStarted) return;
