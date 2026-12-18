@@ -125,6 +125,7 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
   const [activeMessageId, setActiveMessageId] = useState<string | null>(null);
   const [replyingTo, setReplyingTo] = useState<DirectChatMessage | null>(null);
   const [reactingKey, setReactingKey] = useState<string | null>(null);
+  const [swipeState, setSwipeState] = useState<{ id: string; offset: number } | null>(null);
   const [safetyOpen, setSafetyOpen] = useState(false);
   const [confirmBlock, setConfirmBlock] = useState(false);
   const [blocking, setBlocking] = useState(false);
@@ -138,8 +139,20 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
   const requestId = useRef(0);
   const mounted = useRef(false);
   const bottom = useRef<HTMLDivElement>(null);
+  const activeMenuRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const suppressEnterNewline = useRef(false);
+  const gestureRef = useRef<{
+    id: string;
+    startX: number;
+    startY: number;
+    locked: 'none' | 'horizontal' | 'vertical';
+    offset: number;
+    hapticFired: boolean;
+    longPressTimer: number | null;
+    longPressFired: boolean;
+  } | null>(null);
+  const suppressClickRef = useRef(false);
   const knownLast = useRef<string>();
   const scrollToNew = useRef(true);
 
@@ -371,6 +384,104 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
     setReplyingTo(m);
     setActiveMessageId(null);
     window.setTimeout(() => textareaRef.current?.focus(), 40);
+  };
+
+  useEffect(() => {
+    if (!activeMessageId) return;
+    const t = window.setTimeout(() => {
+      activeMenuRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 35);
+    return () => window.clearTimeout(t);
+  }, [activeMessageId]);
+
+  useEffect(() => {
+    return () => {
+      if (gestureRef.current?.longPressTimer) {
+        window.clearTimeout(gestureRef.current.longPressTimer);
+      }
+    };
+  }, []);
+
+  const clearGestureTimer = () => {
+    if (gestureRef.current?.longPressTimer) {
+      window.clearTimeout(gestureRef.current.longPressTimer);
+      gestureRef.current.longPressTimer = null;
+    }
+  };
+
+  const handleBubbleTouchStart = (m: DirectChatMessage, e: React.TouchEvent) => {
+    if (e.touches.length !== 1) return;
+    clearGestureTimer();
+    const touch = e.touches[0];
+    const timer = window.setTimeout(() => {
+      if (!gestureRef.current || gestureRef.current.id !== m.id) return;
+      gestureRef.current.longPressFired = true;
+      suppressClickRef.current = true;
+      telegramService.haptic('medium');
+      setActiveMessageId(m.id);
+    }, 380);
+    gestureRef.current = {
+      id: m.id,
+      startX: touch.clientX,
+      startY: touch.clientY,
+      locked: 'none',
+      offset: 0,
+      hapticFired: false,
+      longPressTimer: timer,
+      longPressFired: false
+    };
+  };
+
+  const handleBubbleTouchMove = (m: DirectChatMessage, e: React.TouchEvent) => {
+    const g = gestureRef.current;
+    if (!g || g.id !== m.id || e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    const dx = touch.clientX - g.startX;
+    const dy = touch.clientY - g.startY;
+    if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+      clearGestureTimer();
+    }
+    if (g.locked === 'none' && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
+      if (dx < 0 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+        g.locked = 'horizontal';
+      } else {
+        g.locked = 'vertical';
+      }
+    }
+    if (g.locked === 'horizontal') {
+      const nextOffset = Math.max(-64, Math.min(0, dx * 0.72));
+      g.offset = nextOffset;
+      if (nextOffset <= -40 && !g.hapticFired) {
+        g.hapticFired = true;
+        telegramService.haptic('light');
+      }
+      setSwipeState({ id: m.id, offset: nextOffset });
+    }
+  };
+
+  const handleBubbleTouchEnd = (m: DirectChatMessage) => {
+    const g = gestureRef.current;
+    clearGestureTimer();
+    if (!g || g.id !== m.id) return;
+    if (g.locked === 'horizontal') {
+      suppressClickRef.current = true;
+      const shouldReply = g.offset <= -40;
+      setSwipeState(null);
+      gestureRef.current = null;
+      if (shouldReply) startReply(m);
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 80);
+      return;
+    }
+    if (g.longPressFired) {
+      gestureRef.current = null;
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 120);
+      return;
+    }
+    gestureRef.current = null;
   };
 
   const handleAnyaChoice = async (choice: 0 | 1) => {
@@ -704,7 +815,7 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
           {data && messages.length > 0 && (
             <div className="space-y-1 pb-1">
               <p className="text-center text-[11px] text-zine-inkMuted">
-                Нажми на сообщение, чтобы ответить или поставить реакцию
+                Свайп влево: ответить · удерживай или нажми для реакции
               </p>
               {messages.map((m, idx) => {
                 const prev = idx > 0 ? messages[idx - 1] : null;
@@ -722,6 +833,8 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
                   new Date(next.createdAt).getTime() - new Date(m.createdAt).getTime() < GROUP_WINDOW_MS;
                 const isActive = activeMessageId === m.id;
                 const reactions = m.reactions || [];
+                const swipeOffset = swipeState?.id === m.id ? swipeState.offset : 0;
+                const swipeReady = swipeOffset <= -40;
 
                 return (
                   <React.Fragment key={m.id}>
@@ -732,7 +845,7 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
                         </span>
                       </div>
                     )}
-                    <div className={sameAsPrev ? 'mt-0.5' : 'mt-3'}>
+                    <div className={`${sameAsPrev ? 'mt-0.5' : 'mt-3'} relative overflow-x-clip`}>
                       <div className={`flex items-end gap-2 ${m.mine ? 'justify-end' : 'justify-start'}`}>
                         {!m.mine && (
                           sameAsNext ? (
@@ -751,54 +864,99 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
                           )
                         )}
                         <div className={`min-w-0 max-w-[82%] flex flex-col ${m.mine ? 'items-end' : 'items-start'}`}>
-                          <div
-                            role="button"
-                            tabIndex={0}
-                            aria-expanded={isActive}
-                            onClick={() => {
-                              telegramService.haptic('light');
-                              setActiveMessageId((curr) => (curr === m.id ? null : m.id));
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
+                          <div className={`relative flex items-end gap-1 max-w-full ${m.mine ? 'flex-row-reverse' : 'flex-row'}`}>
+                            <div
+                              role="button"
+                              tabIndex={0}
+                              aria-expanded={isActive}
+                              onTouchStart={(e) => handleBubbleTouchStart(m, e)}
+                              onTouchMove={(e) => handleBubbleTouchMove(m, e)}
+                              onTouchEnd={() => handleBubbleTouchEnd(m)}
+                              onTouchCancel={() => handleBubbleTouchEnd(m)}
+                              onContextMenu={(e) => {
                                 e.preventDefault();
+                                telegramService.haptic('medium');
+                                setActiveMessageId(m.id);
+                              }}
+                              onClick={() => {
+                                if (suppressClickRef.current) {
+                                  suppressClickRef.current = false;
+                                  return;
+                                }
+                                telegramService.haptic('light');
                                 setActiveMessageId((curr) => (curr === m.id ? null : m.id));
-                              }
-                            }}
-                            className={`w-full rounded-2xl px-3.5 py-2 text-left transition-transform active:scale-[0.99] cursor-pointer ${
-                              m.mine
-                                ? 'rounded-br-md border border-zine-sage/30 bg-zine-sage/20'
-                                : 'rounded-bl-md border border-zine-border/60 bg-zine-card'
-                            } ${isActive ? 'ring-2 ring-zine-terracotta/40' : ''}`}
-                          >
-                            {m.replyTo && (
-                              <div className="mb-1.5 rounded-r-lg border-l-2 border-zine-terracotta/70 bg-black/[0.04] dark:bg-white/[0.07] px-2.5 py-1">
-                                <p className="truncate text-[11px] font-bold text-zine-terracotta">{m.replyTo.senderName}</p>
-                                <p className="truncate text-cap text-zine-inkMuted">{m.replyTo.text}</p>
-                              </div>
-                            )}
-                            <p className="whitespace-pre-wrap break-words text-body leading-snug text-zine-ink">{m.text}</p>
-                            {(() => {
-                              const isRead = m.mine && (Boolean(m.read) || (peerReadAtMs > 0 && new Date(m.createdAt).getTime() <= peerReadAtMs));
-                              return (
-                                <div className="mt-1 flex items-center justify-end gap-1 text-[11px] leading-none text-zine-inkMuted">
-                                  <span>{hhmm(m.createdAt)}</span>
-                                  {m.mine && (
-                                    <span
-                                      className="inline-flex items-center"
-                                      title={isRead ? 'Прочитано' : 'Отправлено'}
-                                      aria-label={isRead ? 'Прочитано' : 'Отправлено'}
-                                    >
-                                      {isRead ? (
-                                        <CheckCheck size={14} strokeWidth={2.25} className="text-zine-sage" aria-hidden />
-                                      ) : (
-                                        <Check size={14} strokeWidth={2.25} className="text-zine-inkMuted/75" aria-hidden />
-                                      )}
-                                    </span>
-                                  )}
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  setActiveMessageId((curr) => (curr === m.id ? null : m.id));
+                                }
+                              }}
+                              style={{
+                                transform: swipeOffset ? `translateX(${swipeOffset}px)` : undefined,
+                                transition: swipeOffset ? 'none' : 'transform 160ms ease-out'
+                              }}
+                              className={`min-w-0 flex-1 select-none rounded-2xl px-3.5 py-2 text-left cursor-pointer ${
+                                m.mine
+                                  ? 'rounded-br-md border border-zine-sage/30 bg-zine-sage/20'
+                                  : 'rounded-bl-md border border-zine-border/60 bg-zine-card'
+                              } ${isActive ? 'ring-2 ring-zine-terracotta/40' : ''}`}
+                            >
+                              {m.replyTo && (
+                                <div className="mb-1.5 rounded-r-lg border-l-2 border-zine-terracotta/70 bg-black/[0.04] dark:bg-white/[0.07] px-2.5 py-1">
+                                  <p className="truncate text-[11px] font-bold text-zine-terracotta">{m.replyTo.senderName}</p>
+                                  <p className="truncate text-cap text-zine-inkMuted">{m.replyTo.text}</p>
                                 </div>
-                              );
-                            })()}
+                              )}
+                              <p className="whitespace-pre-wrap break-words text-body leading-snug text-zine-ink">{m.text}</p>
+                              {(() => {
+                                const isRead = m.mine && (Boolean(m.read) || (peerReadAtMs > 0 && new Date(m.createdAt).getTime() <= peerReadAtMs));
+                                return (
+                                  <div className="mt-1 flex items-center justify-end gap-1 text-[11px] leading-none text-zine-inkMuted">
+                                    <span>{hhmm(m.createdAt)}</span>
+                                    {m.mine && (
+                                      <span
+                                        className="inline-flex items-center"
+                                        title={isRead ? 'Прочитано' : 'Отправлено'}
+                                        aria-label={isRead ? 'Прочитано' : 'Отправлено'}
+                                      >
+                                        {isRead ? (
+                                          <CheckCheck size={14} strokeWidth={2.25} className="text-zine-sage" aria-hidden />
+                                        ) : (
+                                          <Check size={14} strokeWidth={2.25} className="text-zine-inkMuted/75" aria-hidden />
+                                        )}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })()}
+                            </div>
+                            {swipeOffset < -8 ? (
+                              <span
+                                aria-hidden="true"
+                                className={`grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors ${
+                                  swipeReady
+                                    ? 'bg-zine-terracotta text-white scale-105'
+                                    : 'bg-zine-card text-zine-inkMuted'
+                                }`}
+                              >
+                                <Reply size={16} />
+                              </span>
+                            ) : (
+                              !m.mine && (
+                                <button
+                                  type="button"
+                                  aria-label={`Ответить: ${m.name}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    startReply(m);
+                                  }}
+                                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-zine-inkMuted/80 hover:bg-zine-card active:scale-90 active:bg-zine-terracotta/15 active:text-zine-terracotta transition-transform cursor-pointer"
+                                >
+                                  <Reply size={16} />
+                                </button>
+                              )
+                            )}
                           </div>
 
                           {/* Реакции под сообщением */}
@@ -822,15 +980,13 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
                             </div>
                           )}
 
-                          {/* Панель быстрых действий по тапу на сообщение */}
+                          {/* Панель эмодзи по нажатию или удержанию (автоматически подкручивается в видимую область) */}
                           {isActive && (
                             <div
-                              ref={(el) => {
-                                if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-                              }}
-                              className="mt-1.5 rounded-zine-sm border border-zine-border bg-zine-cardElevated p-2 shadow-sm"
+                              ref={activeMenuRef}
+                              className="mt-1.5 scroll-mb-4 rounded-zine-sm border border-zine-border bg-zine-cardElevated p-1.5 shadow-sm"
                             >
-                              <div className="flex items-center gap-1">
+                              <div className="flex items-center gap-0.5">
                                 {CHAT_REACTIONS.map((emoji) => {
                                   const active = reactions.some((r) => r.emoji === emoji && r.mine);
                                   return (
@@ -847,27 +1003,17 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
                                     </button>
                                   );
                                 })}
-                              </div>
-                              <div className="mt-1.5 flex items-center gap-2 border-t border-zine-border/70 pt-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => startReply(m)}
-                                  className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-zine-card px-3 text-cap font-bold text-zine-ink transition-transform active:scale-[0.98] cursor-pointer"
-                                >
-                                  <Reply size={15} className="text-zine-terracotta" />
-                                  <span>Ответить</span>
-                                </button>
                                 {!m.mine && (
                                   <button
                                     type="button"
+                                    aria-label="Пожаловаться на сообщение"
                                     onClick={() => {
                                       setActiveMessageId(null);
                                       setReportOpen(true);
                                     }}
-                                    className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-zine-card px-3 text-cap font-bold text-zine-inkMuted active:text-zine-danger cursor-pointer"
+                                    className="ml-1 grid h-10 w-10 place-items-center rounded-full border-l border-zine-border/70 text-zine-inkMuted active:text-zine-danger cursor-pointer"
                                   >
-                                    <Flag size={14} />
-                                    <span>Пожаловаться</span>
+                                    <Flag size={16} />
                                   </button>
                                 )}
                               </div>
