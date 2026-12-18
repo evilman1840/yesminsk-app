@@ -763,6 +763,22 @@ export type MeetupChatData = { title: string; expiresAt: string; chatPaused?: bo
   { messages: MeetupChatMessage[]; canSend: boolean; peerName?: string; peerAvatarUrl?: string; peerId?: number; before: string | null }
 );
 
+export interface MeetupChatSummaryItem {
+  eventId: string;
+  eventTitle: string;
+  unreadCount: number;
+  lastMessageAt: string;
+  lastMessageSenderName: string;
+  lastMessagePreview: string;
+  lastMessageMine: boolean;
+  replyToMe: boolean;
+}
+
+export interface MeetupChatsSummary {
+  totalUnread: number;
+  threads: Record<string, MeetupChatSummaryItem>;
+}
+
 export interface DirectChatMessage extends MeetupChatMessage {
   read?: boolean;
 }

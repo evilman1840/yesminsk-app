@@ -337,7 +337,24 @@ export const App: React.FC = () => {
   };
   // Сходка, открытая по ссылке-приглашению или из уведомления бота
   const [sharedEvent, setSharedEvent] = useState<AppEvent | null>(null);
-  const [linkedMeetupQuestion, setLinkedMeetupQuestion] = useState<{ eventId: string; askerId?: number } | null>(null);
+  const [linkedMeetupChat, setLinkedMeetupChat] = useState<{ eventId: string; kind: 'group' | 'question'; askerId?: number } | null>(null);
+  const linkedMeetupChatRef = useRef<{ eventId: string; kind: 'group' | 'question'; askerId?: number } | null>(null);
+  linkedMeetupChatRef.current = linkedMeetupChat;
+  const [meetupChatsSummary, setMeetupChatsSummary] = useState<import('./types').MeetupChatsSummary>({ totalUnread: 0, threads: {} });
+  const [meetupChatToast, setMeetupChatToast] = useState<MeetupChatToastData | null>(null);
+  const knownMeetupChatTimesRef = useRef<Record<string, string> | null>(null);
+  const markMeetupChatReadLocal = useCallback((eventId: string) => {
+    setMeetupChatsSummary((prev) => {
+      const existing = prev.threads[eventId];
+      if (!existing || !existing.unreadCount) return prev;
+      const nextThreads = {
+        ...prev.threads,
+        [eventId]: { ...existing, unreadCount: 0, replyToMe: false }
+      };
+      const nextTotal = Object.values(nextThreads).reduce((sum, t) => sum + (t.unreadCount || 0), 0);
+      return { totalUnread: nextTotal, threads: nextThreads };
+    });
+  }, []);
   const [noticeEventId, setNoticeEventId] = useState<string | null>(null);
   useEffect(() => { if (!sharedEvent) setNoticeEventId(null); }, [sharedEvent?.id]);
   const [sharedEventAttendance, setSharedEventAttendance] = useState(false); // «Нет, отмечу» от бота: сразу к «Кто пришёл»
@@ -862,45 +879,89 @@ export const App: React.FC = () => {
     const poll = async () => {
       if (document.hidden) return;
       try {
-        const summary = await api.getDirectChatsSummary(true);
-        if (cancelled || !summary) return;
-        setDirectChatsSummary(summary);
-        const prev = knownChatTimesRef.current;
-        const next: Record<string, string> = {};
-        let fresh: DirectChatToastData | null = null;
-        let freshAt = 0;
-        for (const [key, thread] of Object.entries(summary.threads || {})) {
-          next[key] = thread.lastMessageAt;
-          const peerId = Number(key);
-          if (
-            prev &&
-            thread.unreadCount > 0 &&
-            !thread.lastMessageMine &&
-            prev[key] !== thread.lastMessageAt &&
-            directChatWithRef.current?.id !== peerId
-          ) {
-            const ts = new Date(thread.lastMessageAt).getTime() || 0;
-            if (ts >= freshAt) {
-              freshAt = ts;
-              const knownPeer = matchesRef.current.find((m) => m.telegramId === peerId);
-              fresh = {
-                peerId,
-                name: thread.peerName || knownPeer?.firstName || 'Собеседник',
-                avatarUrl: thread.peerAvatarUrl || knownPeer?.avatarUrl,
-                preview: thread.lastMessagePreview
-              };
+        const [summary, meetupSummary]: [
+          import('./types').DirectChatsSummary | null,
+          import('./types').MeetupChatsSummary | null
+        ] = await Promise.all([
+          api.getDirectChatsSummary(true).catch(() => null),
+          api.getMeetupChatsSummary(true).catch(() => null)
+        ]);
+        if (cancelled) return;
+        if (summary) {
+          setDirectChatsSummary(summary);
+          const prev = knownChatTimesRef.current;
+          const next: Record<string, string> = {};
+          let fresh: DirectChatToastData | null = null;
+          let freshAt = 0;
+          for (const [key, thread] of Object.entries(summary.threads || {})) {
+            next[key] = thread.lastMessageAt;
+            const peerId = Number(key);
+            if (
+              prev &&
+              thread.unreadCount > 0 &&
+              !thread.lastMessageMine &&
+              prev[key] !== thread.lastMessageAt &&
+              directChatWithRef.current?.id !== peerId
+            ) {
+              const ts = new Date(thread.lastMessageAt).getTime() || 0;
+              if (ts >= freshAt) {
+                freshAt = ts;
+                const knownPeer = matchesRef.current.find((m) => m.telegramId === peerId);
+                fresh = {
+                  peerId,
+                  name: thread.peerName || knownPeer?.firstName || 'Собеседник',
+                  avatarUrl: thread.peerAvatarUrl || knownPeer?.avatarUrl,
+                  preview: thread.lastMessagePreview
+                };
+              }
             }
           }
+          knownChatTimesRef.current = next;
+          if (fresh) {
+            telegramService.haptic('light');
+            setChatToast(fresh);
+          }
         }
-        knownChatTimesRef.current = next;
-        if (fresh) {
-          telegramService.haptic('light');
-          setChatToast(fresh);
+        if (meetupSummary) {
+          setMeetupChatsSummary(meetupSummary);
+          const prevMeetup = knownMeetupChatTimesRef.current;
+          const nextMeetup: Record<string, string> = {};
+          let freshMeetup: MeetupChatToastData | null = null;
+          let freshMeetupAt = 0;
+          for (const [eventKey, thread] of Object.entries(meetupSummary.threads || {})) {
+            nextMeetup[eventKey] = thread.lastMessageAt;
+            const isOpenHere = linkedMeetupChatRef.current?.kind === 'group' && linkedMeetupChatRef.current.eventId === eventKey;
+            if (
+              prevMeetup &&
+              thread.unreadCount > 0 &&
+              !thread.lastMessageMine &&
+              prevMeetup[eventKey] !== thread.lastMessageAt &&
+              !isOpenHere
+            ) {
+              const ts = new Date(thread.lastMessageAt).getTime() || 0;
+              if (ts >= freshMeetupAt) {
+                freshMeetupAt = ts;
+                freshMeetup = {
+                  eventId: eventKey,
+                  eventTitle: thread.eventTitle,
+                  senderName: thread.lastMessageSenderName,
+                  preview: thread.lastMessagePreview,
+                  replyToMe: thread.replyToMe
+                };
+              }
+            }
+          }
+          knownMeetupChatTimesRef.current = nextMeetup;
+          if (freshMeetup) {
+            telegramService.haptic('light');
+            setMeetupChatToast(freshMeetup);
+          }
         }
       } catch {
         // тихо пропускаем временный сбой сети
       }
     };
+    void poll();
     const timer = window.setInterval(poll, 9000);
     return () => {
       cancelled = true;
@@ -913,6 +974,12 @@ export const App: React.FC = () => {
     const t = window.setTimeout(() => setChatToast(null), 9000);
     return () => window.clearTimeout(t);
   }, [chatToast]);
+
+  useEffect(() => {
+    if (!meetupChatToast) return;
+    const t = window.setTimeout(() => setMeetupChatToast(null), 9000);
+    return () => window.clearTimeout(t);
+  }, [meetupChatToast]);
 
   // Инициализация один раз при старте приложения
   useEffect(() => {
@@ -1287,8 +1354,8 @@ export const App: React.FC = () => {
             .catch(() => {});
         }
       }
-      if (target.eventId && target.meetupQuestion) {
-        setLinkedMeetupQuestion({ eventId: target.eventId, askerId: target.meetupQuestion.askerId });
+      if (target.eventId && target.meetupChat) {
+        setLinkedMeetupChat({ eventId: target.eventId, kind: target.meetupChat.kind, askerId: target.meetupChat.askerId });
       } else if (target.eventId && !target.smartInviteId) {
         const found =
           loadedEvents.find((e) => String(e.id) === target.eventId) ||
@@ -2102,7 +2169,6 @@ export const App: React.FC = () => {
       hideDays: 7,
       onClick: () => handleNavigate('profile_edit')
     },
-    !currentUser.username && { id: 'username', kind: 'username', text: NOTICE_TEXTS.username, hideDays: 7, onClick: () => setNoticeSheet('username') },
     isBotOk && !isBotBlocked && !isPinDone && { id: 'pin', kind: 'pin', text: NOTICE_TEXTS.pin, hideDays: 365, onClick: () => setNoticeSheet('pin'), onDismiss: markPinDone },
     isBotOk && !isBotBlocked && !isNearbySeen && currentUser.nearby.on && {
       id: 'nearby',
@@ -2122,7 +2188,7 @@ export const App: React.FC = () => {
   ].filter(Boolean) as Notice[];
   const hasContacts = matches.length > 0 || likedMe.length > 0 || events.some(e => e.isJoined);
   const bottomNotices = notices.filter(n =>
-    (n.kind === 'bot' && hasContacts) || (n.kind === 'username' && matches.length > 0) ||
+    (n.kind === 'bot' && hasContacts) ||
     n.kind === 'meetup' || n.kind === 'wish' || n.kind === 'poll' || (n.kind === 'author' && tip?.first)
   ).sort((a, b) => {
     const priority = { bot: 0, username: 1, poll: 2, author: 3, meetup: 4, wish: 5 };
@@ -2519,6 +2585,13 @@ export const App: React.FC = () => {
                     if (id) forYouActedRef.current.delete(id);
                     fetchEvents();
                   }}
+                  myEventsCount={myUpcomingEventsCount}
+                  meetupUnreadCount={meetupChatsSummary.totalUnread}
+                  onOpenMyEvents={() => {
+                    setIsNewspaperMode(false);
+                    setOpenMineAt(Date.now());
+                    setForYouItems((prev) => prev.map((x) => ({ ...x, seen: true })));
+                  }}
                   onBrowseAll={() => {
                     setIsNewspaperMode(false);
                     setForYouItems((prev) => prev.map((x) => ({ ...x, seen: true })));
@@ -2589,7 +2662,7 @@ export const App: React.FC = () => {
                 <TabBar
                   current={currentScreen as TabId}
                   onNavigate={handleNavigate}
-                  badges={{ feed: likedMe.length + unreadChatsCount, events: currentScreen === 'events' ? 0 : newEventsCount, news: currentScreen === 'news' ? 0 : unreadNews }}
+                  badges={{ feed: likedMe.length + unreadChatsCount, events: currentScreen === 'events' ? meetupChatsSummary.totalUnread : newEventsCount + meetupChatsSummary.totalUnread, news: currentScreen === 'news' ? 0 : unreadNews }}
                   highlight="events"
                   nudge={gamesNudge ? 'games' : undefined}
                   hidden={gamesOpen ? [] : ['games']}
@@ -2644,8 +2717,14 @@ export const App: React.FC = () => {
             }}
           />
 
-          {linkedMeetupQuestion && isTab && (
-            <MeetupChatSheet {...linkedMeetupQuestion} kind="question" onClose={() => setLinkedMeetupQuestion(null)} />
+          {linkedMeetupChat && isTab && (
+            <MeetupChatSheet
+              eventId={linkedMeetupChat.eventId}
+              kind={linkedMeetupChat.kind}
+              askerId={linkedMeetupChat.askerId}
+              onRead={markMeetupChatReadLocal}
+              onClose={() => setLinkedMeetupChat(null)}
+            />
           )}
 
           {goTogetherWith && (
@@ -2754,6 +2833,15 @@ export const App: React.FC = () => {
             onOpen={(t) => {
               setChatToast(null);
               setDirectChatWith({ id: t.peerId, name: t.name, avatarUrl: t.avatarUrl });
+            }}
+          />
+
+          <MeetupChatToast
+            toast={chatToast ? null : meetupChatToast}
+            onDismiss={() => setMeetupChatToast(null)}
+            onOpen={(t) => {
+              setMeetupChatToast(null);
+              setLinkedMeetupChat({ eventId: t.eventId, kind: 'group' });
             }}
           />
 

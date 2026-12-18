@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, EyeOff, Heart, Plus, SlidersHorizontal } from 'lucide-react';
+import { ChevronLeft, ChevronRight, EyeOff, Heart, Plus, SlidersHorizontal, Star } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppEvent, eventCategoryOf, ForYouItem, MeetupCreateRequest } from '../../types';
 import type { Questionnaire } from '../../profile/questionnaire';
@@ -216,6 +216,9 @@ export const WarmNewspaperScreen: React.FC<{
   onCreateFromDraft?: (req: MeetupCreateRequest) => void;
   onEventHidden?: (id: string) => void;
   onEventRestored?: (id: string) => void;
+  myEventsCount?: number;
+  meetupUnreadCount?: number;
+  onOpenMyEvents?: () => void;
   onBrowseAll: () => void;
 }> = ({
   forYouItems,
@@ -233,6 +236,9 @@ export const WarmNewspaperScreen: React.FC<{
   onCreateFromDraft,
   onEventHidden,
   onEventRestored,
+  myEventsCount = 0,
+  meetupUnreadCount = 0,
+  onOpenMyEvents,
   onBrowseAll
 }) => {
   const [onlyFree, setOnlyFree] = useState(false);
@@ -616,21 +622,53 @@ export const WarmNewspaperScreen: React.FC<{
         {/* Компактная газетная шапка (Шапка А) */}
         <header className="px-4 pt-1 pb-1.5">
           <div className="flex items-center justify-between gap-2 pb-1.5">
-            <div className="flex items-baseline gap-1.5 min-w-0">
-              <h1 className="font-serif text-[24px] font-bold tracking-tight leading-none text-zine-ink">ГУЛЯЙ!</h1>
-              <span className="font-hand text-[22px] leading-none text-zine-terracotta">для тебя</span>
+            <div className="flex items-baseline gap-1 min-w-0">
+              <h1 className="font-serif text-[22px] font-bold tracking-tight leading-none text-zine-ink shrink-0">ГУЛЯЙ!</h1>
+              <span className="font-hand text-[20px] leading-none text-zine-terracotta truncate">для тебя</span>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                telegramService.haptic('selection');
-                onBrowseAll();
-              }}
-              className="shrink-0 min-h-[38px] px-3 rounded-full bg-zine-card border border-zine-border text-[12px] font-bold text-zine-ink flex items-center gap-1 active:scale-[0.98] transition-transform cursor-pointer"
-            >
-              <span>Карточками{upcomingEvents.length > 0 ? ` · ${upcomingEvents.length}` : ''}</span>
-              <span aria-hidden>→</span>
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {onOpenMyEvents && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    telegramService.haptic('selection');
+                    onOpenMyEvents();
+                  }}
+                  aria-label={
+                    meetupUnreadCount > 0
+                      ? `Мои сходки (${myEventsCount}), новых сообщений в чатах: ${meetupUnreadCount}`
+                      : myEventsCount > 0
+                        ? `Мои сходки: ${myEventsCount}`
+                        : 'Мои сходки'
+                  }
+                  className={`relative shrink-0 min-h-[38px] ${
+                    myEventsCount > 0 ? 'px-2.5' : 'w-[38px]'
+                  } rounded-full bg-zine-card border border-zine-border text-[12px] font-bold flex items-center justify-center gap-1 active:scale-[0.96] transition-transform cursor-pointer ${
+                    myEventsCount > 0 ? 'text-zine-mustardInk' : 'text-zine-inkMuted'
+                  }`}
+                >
+                  <Star size={15} className={myEventsCount > 0 ? 'fill-zine-mustard/40 text-zine-mustardInk shrink-0' : 'shrink-0'} />
+                  {myEventsCount > 0 && <span className="tabular-nums">{myEventsCount}</span>}
+                  {meetupUnreadCount > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-zine-terracotta ring-2 ring-zine-paper"
+                    />
+                  )}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  telegramService.haptic('selection');
+                  onBrowseAll();
+                }}
+                className="shrink-0 min-h-[38px] px-2.5 rounded-full bg-zine-card border border-zine-border text-[12px] font-bold text-zine-ink flex items-center gap-1 active:scale-[0.98] transition-transform cursor-pointer"
+              >
+                <span>Карточками{upcomingEvents.length > 0 ? ` · ${upcomingEvents.length}` : ''}</span>
+                <span aria-hidden>→</span>
+              </button>
+            </div>
           </div>
 
           <div className="border-y border-zine-border py-1.5 flex items-center justify-between gap-2 text-[11px] font-bold text-zine-inkMuted">

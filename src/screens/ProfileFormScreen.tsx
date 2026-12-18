@@ -7,7 +7,6 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Camera, Check, ArrowLeft, Upload, Link as LinkIcon, Loader2, Navigation, Eye, EyeOff } from 'lucide-react';
 import { AREA_GROUPS, RENAMED_AREAS } from '../config/areas';
 import { LegalSheet, LegalKind } from '../components/common/Legal';
-import { UsernameBanner } from '../components/common/UsernameBanner';
 import { LEGAL_UI, PRIVACY } from '../texts/legal';
 import { GOALS_CONFIG, ActivityGoal, Gender, PreferredGender, CasualPace, CASUAL_PACE_INFO, GoesWith, GOES_WITH, DigestFrequency, DIGEST_OPTIONS, TOURIST_AREA, isTouristArea, EMPATH, formatTime, CityStatus } from '../types';
 import { HelpLine } from '../components/common/HelpLine';
@@ -703,8 +702,6 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
         <div className="mt-5 space-y-4">
           {/* Бот не может писать — просим разрешить (иначе не дойдут напоминания и совпадения) */}
           {!isFirstTime && <BotAccessBanner />}
-          {/* Нет @username — на связи тебе не смогут написать */}
-          {!isFirstTime && !initialData?.username && <UsernameBanner />}
 
           {!isFirstTime && <div className="rounded-zine bg-zine-card px-4 py-3">
             <p className="text-body font-bold">{name}{age ? `, ${age}` : ''}</p>

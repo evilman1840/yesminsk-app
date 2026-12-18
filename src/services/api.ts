@@ -549,6 +549,10 @@ class ApiService {
     });
   }
 
+  async getMeetupChatsSummary(quiet = false): Promise<import('../types').MeetupChatsSummary> {
+    return this.request('/meetup-chats/summary', {}, quiet);
+  }
+
   // Личный чат 1 на 1 внутри ГУЛЯЙ!
   async getDirectChatsSummary(quiet = false): Promise<import('../types').DirectChatsSummary> {
     return this.request('/chats/summary', {}, quiet);

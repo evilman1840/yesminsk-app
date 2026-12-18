@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Clock, Flag, Loader2, MessageCircle, Reply, Send, ShieldAlert, X } from 'lucide-react';
 import type { MeetupChatData, MeetupChatKind, MeetupChatMessage, MeetupChatReaction } from '../../types';
 import { api } from '../../services/api';
@@ -17,6 +18,7 @@ type Props = {
   eventTitle?: string;
   askerId?: number;
   avatars?: Record<number, string>;
+  onRead?: (eventId: string) => void;
   onClose: () => void;
 };
 
@@ -107,7 +109,7 @@ export function MeetupChatSheet({ askerId: initialAskerId, ...props }: Props) {
   );
 }
 
-function ChatView({ eventId, kind, eventTitle, askerId, avatars, onClose, onChoose }: Props & { onChoose: (id?: number) => void }) {
+function ChatView({ eventId, kind, eventTitle, askerId, avatars, onRead, onClose, onChoose }: Props & { onChoose: (id?: number) => void }) {
   const [data, setData] = useState<MeetupChatData | null>(null);
   const [older, setOlder] = useState<MeetupChatMessage[]>([]);
   const [olderBefore, setOlderBefore] = useState<string | null>();
@@ -146,6 +148,7 @@ function ChatView({ eventId, kind, eventTitle, askerId, avatars, onClose, onChoo
       scrollToNew.current = !scroller || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 100;
       setData(next);
       setError('');
+      if (kind === 'group') onRead?.(eventId);
     } catch (err: any) {
       if (!mounted.current || id !== requestId.current) return;
       if (!quiet || [401, 403, 404, 410].includes(err.status)) {
@@ -255,7 +258,7 @@ function ChatView({ eventId, kind, eventTitle, askerId, avatars, onClose, onChoo
       setReplyingTo(null);
       setActiveMessageId(null);
       telegramService.haptic('success');
-      if (kind === 'question') void askBotAccess();
+      if (kind === 'question' || kind === 'group') void askBotAccess();
       await refresh();
       bottom.current?.scrollIntoView({ block: 'end' });
     } catch (err: any) {
@@ -596,47 +599,62 @@ function ChatView({ eventId, kind, eventTitle, askerId, avatars, onClose, onChoo
                           )
                         )}
                         <div className={`min-w-0 max-w-[82%] flex flex-col ${m.mine ? 'items-end' : 'items-start'}`}>
-                          <div
-                            role="button"
-                            tabIndex={0}
-                            aria-expanded={isActive}
-                            onClick={() => {
-                              if (data?.chatPaused) return;
-                              telegramService.haptic('light');
-                              setActiveMessageId((curr) => (curr === m.id ? null : m.id));
-                            }}
-                            onKeyDown={(e) => {
-                              if (!data?.chatPaused && (e.key === 'Enter' || e.key === ' ')) {
-                                e.preventDefault();
+                          <div className={`flex items-end gap-1 max-w-full ${m.mine ? 'flex-row-reverse' : 'flex-row'}`}>
+                            <div
+                              role="button"
+                              tabIndex={0}
+                              aria-expanded={isActive}
+                              onClick={() => {
+                                if (data?.chatPaused) return;
+                                telegramService.haptic('light');
                                 setActiveMessageId((curr) => (curr === m.id ? null : m.id));
-                              }
-                            }}
-                            className={`w-full rounded-2xl px-3.5 py-2 text-left transition-transform active:scale-[0.99] cursor-pointer ${
-                              m.mine
-                                ? 'rounded-br-md border border-zine-sage/30 bg-zine-sage/20'
-                                : 'rounded-bl-md border border-zine-border/60 bg-zine-card'
-                            } ${isActive ? 'ring-2 ring-zine-terracotta/40' : ''}`}
-                          >
-                            {!m.mine && !sameAsPrev && (
+                              }}
+                              onKeyDown={(e) => {
+                                if (!data?.chatPaused && (e.key === 'Enter' || e.key === ' ')) {
+                                  e.preventDefault();
+                                  setActiveMessageId((curr) => (curr === m.id ? null : m.id));
+                                }
+                              }}
+                              className={`min-w-0 flex-1 rounded-2xl px-3.5 py-2 text-left transition-transform active:scale-[0.99] cursor-pointer ${
+                                m.mine
+                                  ? 'rounded-br-md border border-zine-sage/30 bg-zine-sage/20'
+                                  : 'rounded-bl-md border border-zine-border/60 bg-zine-card'
+                              } ${isActive ? 'ring-2 ring-zine-terracotta/40' : ''}`}
+                            >
+                              {!m.mine && !sameAsPrev && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleOpenProfile(m.senderId);
+                                  }}
+                                  className="mb-0.5 block max-w-full truncate text-left text-cap font-bold text-zine-terracotta active:opacity-70 cursor-pointer"
+                                >
+                                  {m.name}
+                                </button>
+                              )}
+                              {m.replyTo && (
+                                <div className="mb-1.5 rounded-r-lg border-l-2 border-zine-terracotta/70 bg-black/[0.04] dark:bg-white/[0.07] px-2.5 py-1">
+                                  <p className="truncate text-[11px] font-bold text-zine-terracotta">{m.replyTo.senderName}</p>
+                                  <p className="truncate text-cap text-zine-inkMuted">{m.replyTo.text}</p>
+                                </div>
+                              )}
+                              <p className="whitespace-pre-wrap break-words text-body leading-snug text-zine-ink">{m.text}</p>
+                              <p className="mt-1 text-right text-[11px] leading-none text-zine-inkMuted">{hhmm(m.createdAt)}</p>
+                            </div>
+                            {kind === 'group' && !m.mine && thread.canSend && !data?.chatPaused && (
                               <button
                                 type="button"
+                                aria-label={`Ответить: ${m.name}`}
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  handleOpenProfile(m.senderId);
+                                  startReply(m);
                                 }}
-                                className="mb-0.5 block max-w-full truncate text-left text-cap font-bold text-zine-terracotta active:opacity-70 cursor-pointer"
+                                className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-zine-inkMuted/80 hover:bg-zine-card active:scale-90 active:bg-zine-terracotta/15 active:text-zine-terracotta transition-transform cursor-pointer"
                               >
-                                {m.name}
+                                <Reply size={16} />
                               </button>
                             )}
-                            {m.replyTo && (
-                              <div className="mb-1.5 rounded-r-lg border-l-2 border-zine-terracotta/70 bg-black/[0.04] dark:bg-white/[0.07] px-2.5 py-1">
-                                <p className="truncate text-[11px] font-bold text-zine-terracotta">{m.replyTo.senderName}</p>
-                                <p className="truncate text-cap text-zine-inkMuted">{m.replyTo.text}</p>
-                              </div>
-                            )}
-                            <p className="whitespace-pre-wrap break-words text-body leading-snug text-zine-ink">{m.text}</p>
-                            <p className="mt-1 text-right text-[11px] leading-none text-zine-inkMuted">{hhmm(m.createdAt)}</p>
                           </div>
 
                           {/* Реакции под сообщением */}
@@ -756,3 +774,73 @@ function ChatView({ eventId, kind, eventTitle, askerId, avatars, onClose, onChoo
     )}
   </>;
 }
+
+export interface MeetupChatToastData {
+  eventId: string;
+  eventTitle: string;
+  senderName: string;
+  preview: string;
+  replyToMe?: boolean;
+}
+
+export const MeetupChatToast: React.FC<{
+  toast: MeetupChatToastData | null;
+  onOpen: (toast: MeetupChatToastData) => void;
+  onDismiss: () => void;
+}> = ({ toast, onOpen, onDismiss }) => (
+  <AnimatePresence>
+    {toast && (
+      <motion.div
+        key={`${toast.eventId}:${toast.preview}`}
+        initial={{ y: -96, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: -96, opacity: 0 }}
+        transition={{ type: 'spring', stiffness: 360, damping: 30 }}
+        drag="y"
+        dragConstraints={{ top: -120, bottom: 0 }}
+        dragElastic={0.15}
+        onDragEnd={(_, info) => {
+          if (info.offset.y < -36 || info.velocity.y < -250) {
+            telegramService.haptic('light');
+            onDismiss();
+          }
+        }}
+        className="fixed inset-x-3 top-[calc(env(safe-area-inset-top,0px)+12px)] z-[85] mx-auto max-w-[400px]"
+      >
+        <div className="flex items-center gap-2.5 rounded-zine border-2 border-zine-sage/60 bg-zine-cardElevated p-2.5 shadow-zine-float">
+          <button
+            type="button"
+            onClick={() => {
+              telegramService.haptic('medium');
+              onOpen(toast);
+            }}
+            className="flex min-w-0 flex-1 items-center gap-2.5 text-left active:opacity-80 cursor-pointer"
+          >
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-zine-sage/15 text-zine-sage">
+              {toast.replyToMe ? <Reply size={20} /> : <MessageCircle size={20} />}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm2 font-bold text-zine-ink">
+                {toast.replyToMe ? `↩️ ${toast.senderName} отвечает тебе` : `💬 ${toast.senderName} · ${toast.eventTitle}`}
+              </span>
+              <span className="block truncate text-cap text-zine-inkMuted">
+                {toast.replyToMe ? `${toast.eventTitle}: ${toast.preview}` : (toast.preview || 'Нажми, чтобы открыть чат сходки')}
+              </span>
+            </span>
+          </button>
+          <button
+            type="button"
+            aria-label="Закрыть уведомление"
+            onClick={() => {
+              telegramService.haptic('light');
+              onDismiss();
+            }}
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-zine-inkMuted active:bg-zine-card cursor-pointer"
+          >
+            <X size={18} />
+          </button>
+        </div>
+      </motion.div>
+    )}
+  </AnimatePresence>
+);

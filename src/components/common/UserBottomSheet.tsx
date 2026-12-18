@@ -237,7 +237,6 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({ user, myGoals,
           Нажми 👋. Если человек ответит тем же, вы окажетесь «На связи» и сможете написать друг другу.
         </p>
       )}
-      {user.isMatch && !user.username && <p className="mt-5 text-sm2 text-zine-inkMuted">🤝 У человека нет @username, ссылку прислал бот в чате.</p>}
 
       {/* Безопасность */}
       <div className="mt-4 pt-3 border-t border-zine-border flex items-center justify-between gap-2">

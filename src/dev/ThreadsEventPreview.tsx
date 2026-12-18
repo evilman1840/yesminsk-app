@@ -273,6 +273,9 @@ export function ThreadsEventPreview() {
             onOpenEvent={() => {}}
             onOpenWish={() => setNewspaperMode(false)}
             onCreateFromDraft={() => setNewspaperMode(false)}
+            myEventsCount={2}
+            meetupUnreadCount={1}
+            onOpenMyEvents={() => setNewspaperMode(false)}
             onBrowseAll={() => setNewspaperMode(false)}
           />
         ) : (
