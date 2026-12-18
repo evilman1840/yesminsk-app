@@ -8,8 +8,41 @@ import { telegramService } from '../../services/telegram';
 const INTRO_SEEN_KEY = 'yesminsk_iskra_intro_v1';
 const RENAME_SEEN_KEY = 'yesminsk_anya_rename_v1';
 const SESSION_AUTO_KEY = 'yesminsk_iskra_auto_shown';
+const LAST_AUTO_CHECK_KEY = 'yesminsk_iskra_last_auto_v1';
+const AUTO_CHECK_COOLDOWN_MS = 12 * 60 * 60 * 1000; // не дёргаем сервер автоматом чаще раза в 12 часов (по нажатию на Аню - всегда сразу!)
 const SEEN_TIP_KEY = 'yesminsk_iskra_seen_tip_v1';
 const ACTED_TIP_KEY = 'yesminsk_iskra_acted_tip_v1';
+
+function hasIncomingDeepLink(): boolean {
+  try {
+    const startParam = (window as any)?.Telegram?.WebApp?.initDataUnsafe?.start_param;
+    if (typeof startParam === 'string' && startParam.trim().length > 0) return true;
+    const qs = window.location.search || '';
+    if (qs.length > 1 && /[?&](event|user|chat|news|poll|wishGroup|waves|people|games|places)=/i.test(qs)) {
+      return true;
+    }
+  } catch {
+    // ignore
+  }
+  return false;
+}
+
+function isAutoCheckCoolingDown(): boolean {
+  try {
+    const raw = Number(localStorage.getItem(LAST_AUTO_CHECK_KEY) || '0');
+    return raw > 0 && Date.now() - raw < AUTO_CHECK_COOLDOWN_MS;
+  } catch {
+    return false;
+  }
+}
+
+function markAutoCheckedNow() {
+  try {
+    localStorage.setItem(LAST_AUTO_CHECK_KEY, String(Date.now()));
+  } catch {
+    // ignore
+  }
+}
 
 const RENAME_MESSAGE =
   'Слушай, я передумала и буду называться своим настоящим именем - Аня. А то что за Искра?)) Лови крепкие обнимашки 🤗';
@@ -391,16 +424,23 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
       return () => window.clearTimeout(t);
     }
 
-    if (readSessionShown()) {
+    if (readSessionShown() || hasIncomingDeepLink() || isAutoCheckCoolingDown()) {
+      markSessionShown();
       setStage('tucked');
       setPose('idle');
       return;
     }
 
+    // Сначала тихо показываем живой медальон Ани, а авто-совет запрашиваем только если человек реально остался на Карте (3.5с)
+    setStage('tucked');
+    setPose('idle');
+
     const t = window.setTimeout(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       markSessionShown();
+      markAutoCheckedNow();
       loadLiveTip(false, true, true);
-    }, 850);
+    }, 3500);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hidden, quietStart]);
