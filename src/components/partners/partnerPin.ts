@@ -61,6 +61,9 @@ html.dark .gulyai-partner-pin[data-theme="berry"] .gp-img {
 html.dark .gulyai-partner-pin[data-theme="noir"] .gp-img {
   filter: drop-shadow(0 0 3px rgba(254,249,195,.9)) drop-shadow(0 0 12px rgba(250,204,21,.7)) drop-shadow(0 5px 10px rgba(0,0,0,.65));
 }
+html.dark .gulyai-partner-pin[data-theme="teal"] .gp-img {
+  filter: drop-shadow(0 0 3px rgba(204,251,241,.88)) drop-shadow(0 0 12px rgba(45,212,191,.75)) drop-shadow(0 5px 10px rgba(0,0,0,.6));
+}
 html.dark .gulyai-partner-pin .gp-glow { opacity: 0.95; }
 html.dark .gulyai-partner-pin .gp-rays { opacity: 0.9; }
 @media (prefers-reduced-motion: reduce) {
@@ -105,6 +108,13 @@ const PIN_THEMES = {
     glow: 'radial-gradient(circle, rgba(250,204,21,.6) 0%, rgba(234,179,8,.25) 45%, rgba(234,179,8,0) 72%)',
     rays: 'repeating-conic-gradient(from 0deg, rgba(250,204,21,.48) 0deg 7deg, rgba(250,204,21,0) 7deg 22.5deg)',
     plaqueColor: '#27272A',
+  },
+  teal: {
+    badgeBg: '#0D7A7A',
+    badgeShadow: 'rgba(13,122,122,.55)',
+    glow: 'radial-gradient(circle, rgba(45,212,191,.62) 0%, rgba(20,184,166,.26) 45%, rgba(20,184,166,0) 72%)',
+    rays: 'repeating-conic-gradient(from 0deg, rgba(20,184,166,.46) 0deg 7deg, rgba(20,184,166,0) 7deg 22.5deg)',
+    plaqueColor: '#064E3B',
   },
 } as const;
 

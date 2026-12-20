@@ -248,7 +248,7 @@ export const PartnerCoupon: React.FC<{ partner: Partner; onClose: () => void }> 
               left: `${(partner.plaqueX ?? 0.645) * 100}%`,
               top: `${(partner.plaqueY ?? 0.204) * 100}%`,
               ...(partner.plaqueBox ? { background: 'linear-gradient(180deg,#EBC38D 0%,#CF9354 100%)', boxShadow: '0 2px 0 #8A5220' } : {}),
-              color: partner.pinTheme === 'violet' ? '#3B0764' : partner.pinTheme === 'sky' ? '#0C4A6E' : partner.pinTheme === 'berry' ? '#500724' : partner.pinTheme === 'noir' ? '#27272A' : '#4A2E1C',
+              color: partner.pinTheme === 'violet' ? '#3B0764' : partner.pinTheme === 'sky' ? '#0C4A6E' : partner.pinTheme === 'berry' ? '#500724' : partner.pinTheme === 'noir' ? '#27272A' : partner.pinTheme === 'teal' ? '#064E3B' : '#4A2E1C',
               textShadow: '0 1px 0 rgba(255,255,255,.6)'
             }}
           >

@@ -35,7 +35,7 @@ export interface Partner {
   logo: string;
   cup: string;             // 3D-картинка для метки на карте
   effect?: 'steam' | 'sparks' | 'drip'; // анимация метки: пар, искры или капающий пуровер (пар + капли в колбе)
-  pinTheme?: 'emerald' | 'violet' | 'sky' | 'berry' | 'noir'; // контрастная тема метки (не оранжевая, чтобы не сливалась с людьми)
+  pinTheme?: 'emerald' | 'violet' | 'sky' | 'berry' | 'noir' | 'teal'; // контрастная тема метки (не оранжевая, чтобы не сливалась с людьми)
   discountSide?: 'left' | 'right' | 'bottom'; // где крепить бирку скидки, чтобы не закрывать детали
   highlights?: string[];   // короткий список, чем заняться (если есть)
   discount: { value: string; what: string; note: string; importantNote?: string; buttonLabel?: string };
@@ -57,7 +57,8 @@ const EMBASSY_DAY = { open: '09:00', close: '22:00' };
 const STARBALL_WDAY = { open: '11:00', close: '02:00' };
 const STARBALL_WEND = { open: '11:00', close: '04:00' };
 
-const BUCIK_DAY = { open: '10:00', close: '22:00' };
+const HAPPY_WDAY = { open: '08:00', close: '21:00' };
+const HAPPY_WEND = { open: '10:00', close: '21:00' };
 
 export const PARTNERS: Partner[] = [
   {
@@ -232,39 +233,39 @@ export const PARTNERS: Partner[] = [
     ],
   },
   {
-    id: 'bucik',
-    name: 'БУЦІК',
-    aliases: ['Буцик', 'Буцік', 'Bucik', 'Стыльнае ядзенне'],
-    kind: 'Беларускамоўнае кафэ',
-    plaqueTop: 'кава і ежа',
-    plaqueBottom: 'БУЦІК',
-    plaqueX: 0.69,
-    plaqueY: 0.285,
+    id: 'happy',
+    name: 'Happy Coffee',
+    aliases: ['Хэппи кофе', 'Хеппи кофе', 'Happy coffee', 'Happy'],
+    kind: 'Кофейня',
+    plaqueTop: 'кофейня',
+    plaqueBottom: 'Happy Coffee',
+    plaqueX: 0.72,
+    plaqueY: 0.245,
     plaqueBox: true,
-    shortLabel: 'ЕЖА',
-    tagline: 'стыльнае ядзенне',
-    sharePrompt: 'Хто на стыльнае ядзенне ў БУЦІК?',
-    placeTypes: ['Кафе', 'Кофейня'],
-    coordinates: [53.88812, 27.52108],
-    address: 'пр. Дзяржынскага, 11',
-    addressHint: 'каля метро Грушаўка',
-    mapUrl: 'https://yandex.by/maps/-/CXHrmT~w',
-    instagram: 'https://www.instagram.com/bucik_cafe/',
-    threads: 'https://www.threads.com/@bucik_cafe',
-    logo: '/partners/bucik-logo.png',
-    cup: '/partners/bucik-icon.png',
+    shortLabel: 'КОФЕ',
+    tagline: 'кофе с улыбкой',
+    sharePrompt: 'Кто на кофе в Happy Coffee?',
+    placeTypes: ['Кофейня', 'Кафе'],
+    coordinates: [53.91455, 27.57025],
+    address: 'пр. Машерова, 12',
+    addressHint: 'у метро пл. Победы',
+    mapUrl: 'https://yandex.by/maps/-/CXdDVIy7',
+    instagram: 'https://www.instagram.com/happy.coffee.minsk/',
+    threads: 'https://www.threads.com/@happy.coffee.minsk',
+    logo: '/partners/happy-logo.png',
+    cup: '/partners/happy-cup.png',
     effect: 'steam',
-    pinTheme: 'sky',
-    discountSide: 'left',
+    pinTheme: 'teal',
+    discountSide: 'bottom',
     highlights: [
-      '✨ Беларускамоўнае кафэ з утульнай атмасферай',
-      '🍽 Смачная ежа і стыльнае ядзенне',
-      '☕ Вялікі выбар напояў (зніжка 10% на ўсё меню, акрамя алкаголю)',
+      '☕ Классический кофе: эспрессо, американо, капучино, латте',
+      '🫖 Обычный листовой чай и какао (скидка 10% на классику)',
     ],
-    discount: { value: '−10%', what: 'на ўсё меню (акрамя алкаголю)', note: 'Пакажы купон на касе да аплаты' },
-    week: [BUCIK_DAY, BUCIK_DAY, BUCIK_DAY, BUCIK_DAY, BUCIK_DAY, BUCIK_DAY, BUCIK_DAY],
+    discount: { value: '−10%', what: 'на классические напитки', note: 'Покажи купон на кассе до оплаты' },
+    week: [HAPPY_WEND, HAPPY_WDAY, HAPPY_WDAY, HAPPY_WDAY, HAPPY_WDAY, HAPPY_WDAY, HAPPY_WEND],
     hoursShort: [
-      { days: 'Штодня', ...BUCIK_DAY, dayIndexes: [0, 1, 2, 3, 4, 5, 6] },
+      { days: 'Пн–Пт', ...HAPPY_WDAY, dayIndexes: [1, 2, 3, 4, 5] },
+      { days: 'Сб–Вс', ...HAPPY_WEND, dayIndexes: [0, 6] },
     ],
   },
 ];
