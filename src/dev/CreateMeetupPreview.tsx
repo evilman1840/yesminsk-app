@@ -188,7 +188,7 @@ const TEMPLATES: EventTemplate[] = [
     description: 'Собираем компанию покататься на лыжах или сноуборде.',
     seats: 5,
     durationMinutes: 180,
-    placeTypes: [],
+    placeTypes: ['Горнолыжка'],
     tags: [],
     paid: true,
     wishPhrase: 'на горнолыжку',

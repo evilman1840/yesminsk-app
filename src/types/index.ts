@@ -636,7 +636,8 @@ export const PLACE_TYPES: Record<string, string> = {
   Кинотеатр: '🎬',
   Антикафе: '🎲',
   Спорт: '🏓',
-  Сквер: '🌿'
+  Сквер: '🌿',
+  Горнолыжка: '⛷️'
 };
 export const placeTypeEmoji = (category?: string) => (category && PLACE_TYPES[category]) || '📍';
 
