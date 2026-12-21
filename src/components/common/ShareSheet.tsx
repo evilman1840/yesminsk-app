@@ -165,6 +165,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
     catch { setCopyFailed(true); telegramService.haptic('error'); return false; }
   };
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
+  const [copiedPost, setCopiedPost] = useState<boolean>(false);
   const [copiedAll, setCopiedAll] = useState<boolean>(false);
   const [copiedComment, setCopiedComment] = useState<boolean>(false);
   const [postcardState, setPostcardState] = useState<'idle' | 'saving' | 'saved'>('idle');
@@ -262,6 +263,14 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
     if (campaign || medal || board) track('gulyai_invite_link_copied');
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2500);
+  };
+
+  const handleCopyPost = async () => {
+    const clean = postText.trim() || data.text;
+    if (!await copy(clean)) return;
+    telegramService.haptic('success');
+    setCopiedPost(true);
+    setTimeout(() => setCopiedPost(false), 2500);
   };
 
   const handleCopyAll = async () => {
@@ -477,9 +486,22 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
               className="w-full bg-transparent text-body text-zine-ink leading-relaxed resize-none focus:outline-none"
             />
           )}
-          <div className="pt-1 border-t border-zine-border/60 flex items-center justify-between gap-2">
-            <span className="text-xs text-zine-inkMuted">Можно подправить текст под себя</span>
-            {(!showThreadsTools || !keepLinkForComment) && <span className="text-xs font-semibold text-zine-terracotta truncate max-w-[160px]">{data.link.replace(/^https?:\/\//, '')}</span>}
+          <div className="pt-1.5 border-t border-zine-border/60 flex items-center justify-between gap-2">
+            <span className="min-w-0 text-xs text-zine-inkMuted">Можно подправить текст под себя</span>
+            <button
+              type="button"
+              disabled={generating || !postText.trim()}
+              onClick={handleCopyPost}
+              aria-label={copiedPost ? 'Текст скопирован' : 'Скопировать текст поста'}
+              className={`min-h-[44px] min-w-[44px] px-3 shrink-0 rounded-zine-sm text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-all disabled:opacity-50 ${
+                copiedPost
+                  ? 'bg-zine-sage text-white'
+                  : 'bg-zine-paper border border-zine-border text-zine-ink'
+              }`}
+            >
+              {copiedPost ? <Check size={15} strokeWidth={3} /> : <Copy size={15} />}
+              <span>{copiedPost ? 'Скопировано' : 'Скопировать'}</span>
+            </button>
           </div>
         </div>
 
