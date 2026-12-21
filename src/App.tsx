@@ -2005,7 +2005,7 @@ export const App: React.FC = () => {
 
   const forYouUnseenCount = forYouItems.filter((x) => !x.seen && !x.event.isJoined).length;
   const unreadChatsCount = directChatsSummary?.totalUnread || 0;
-  const drawerBadgeCount = forYouUnseenCount + likedMe.length + unreadChatsCount + unreadNews;
+  const drawerBadgeCount = likedMe.length + unreadChatsCount + unreadNews;
 
   const myUpcomingEventsCount = useMemo(() => {
     const now = Date.now() - 30 * 60 * 1000;
@@ -2101,27 +2101,6 @@ export const App: React.FC = () => {
         if (isBotBlocked || !(await askBotAccess(true))) telegramService.openBotChat();
       }
     },
-    // Персональная рекомендация Умного сбора — спокойной строкой внизу (если человек её ещё не видел и не записан)
-    ...(currentScreen === 'events'
-      ? []
-      : forYouItems
-          .filter((x) => !x.event.isJoined)
-          .slice(0, 1)
-          .map((x) => ({
-            id: `foryou:${x.event.id}`,
-            kind: 'meetup' as const,
-            group: 'meetup',
-            text: `${x.reason}: ${x.event.title}`,
-            headline: `🎯 Подобрано для тебя · ${x.event.title}`,
-            detail: x.reason,
-            action: 'Посмотреть →',
-            hideDays: 2,
-            onClick: () => {
-              api.markForYouSeen();
-              setIsNewspaperMode(true);
-              handleNavigate('events');
-            }
-          }))),
     // Сначала сходки из «На связи»; создание своей остаётся только в списке подсказок.
     ...(currentScreen === 'events'
       ? []

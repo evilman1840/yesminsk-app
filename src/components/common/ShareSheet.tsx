@@ -164,6 +164,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
     try { await copyToClipboard(text); return true; }
     catch { setCopyFailed(true); telegramService.haptic('error'); return false; }
   };
+  const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [copiedAll, setCopiedAll] = useState<boolean>(false);
   const [copiedComment, setCopiedComment] = useState<boolean>(false);
   const [postcardState, setPostcardState] = useState<'idle' | 'saving' | 'saved'>('idle');
@@ -253,6 +254,14 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
     telegramService.haptic('success');
     setCopiedComment(true);
     setTimeout(() => setCopiedComment(false), 3000);
+  };
+
+  const handleCopyLink = async () => {
+    if (!await copy(data.link)) return;
+    telegramService.haptic('success');
+    if (campaign || medal || board) track('gulyai_invite_link_copied');
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2500);
   };
 
   const handleCopyAll = async () => {
@@ -365,6 +374,26 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ data, cityStatus, userGo
   return (
     <BottomSheet title={data.title} onClose={onClose}>
       <div className="space-y-4">
+        {isMeetup && (
+          <div className="p-3 rounded-zine-sm bg-zine-card border border-zine-border space-y-2">
+            <span className="block text-xs font-bold text-zine-inkMuted">Ссылка на сходку</span>
+            <div className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 px-3 py-2.5 rounded-zine-sm bg-zine-paper border border-zine-border text-sm2 font-semibold text-zine-ink truncate select-all">
+                {data.link}
+              </span>
+              <button
+                type="button"
+                onClick={handleCopyLink}
+                className={`min-h-[44px] px-3.5 shrink-0 rounded-zine-sm text-sm2 font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-all ${
+                  copiedLink ? 'bg-zine-sage text-white' : 'bg-zine-terracotta text-white'
+                }`}
+              >
+                {copiedLink ? <Check size={16} strokeWidth={3} /> : <Copy size={16} />}
+                <span>{copiedLink ? 'Скопировано' : 'Скопировать'}</span>
+              </button>
+            </div>
+          </div>
+        )}
         {campaign && (
           <div className="space-y-2">
             <button type="button" disabled={postcardState === 'saving' || generating}

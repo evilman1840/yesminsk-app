@@ -40,7 +40,6 @@ import { cachedTemplates, loadTemplates } from '../utils/templatesStore';
 import { placeNamedIn } from '../components/places/PlaceSheet';
 import { Heart } from 'lucide-react';
 import { EventLikeButton } from '../components/common/EventLikeButton';
-import { DemandMapBox } from '../components/common/SmartGatherBlock';
 import { DraftCardUser, isDraftNoteSnoozed, PersonalDraftNoteReel } from '../components/common/PersonalDraftNoteCard';
 import { EVENT_UPDATED } from '../context/eventUpdates';
 import { EVENT_DELETED } from '../context/admin';
@@ -1123,7 +1122,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
         payTo: isPaid ? payTo : undefined,
         donation: isPaid && payTo === 'host' ? donation : undefined,
         payFor: isPaid && payTo === 'host' ? payFor.trim() : undefined,
-        ...(!editingEventId ? { smartGatherMode, smartGatherScope } : {}),
+        ...(!editingEventId ? { smartGatherMode: 'basic' as const, smartGatherScope: 'city' as const } : {}),
         // «Делим аренду» без суммы — просто не указываем
         ...(template?.fields.length ? { extras: Object.fromEntries(Object.entries(extras).filter(([, v]) => v && v !== 'split')) } : {})
       };
@@ -2432,32 +2431,6 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                   )}
                 </div>
               </div>
-
-              {/* ================= БЛОК 5: КОМПАКТНЫЙ УМНЫЙ СБОР ================= */}
-              {!editingEventId && (
-                <DemandMapBox
-                  category={category}
-                  isPaid={isPaid}
-                  payTo={payTo}
-                  donation={donation}
-                  price={price}
-                  dateTime={dateTime}
-                  mode={smartGatherMode}
-                  scope={smartGatherScope}
-                  onChangeMode={setSmartGatherMode}
-                  onChangeScope={setSmartGatherScope}
-                  onPickArea={(areaName) => {
-                    if (locationName.trim()) return;
-                    const found = AREA_CHOICES.find((a) => a.name === areaName);
-                    if (found) {
-                      setLocationName(found.name);
-                      setCustomCoords(found.coords);
-                      setPlaceLabel(M.areaOnlyLabel);
-                      setPlaceNotFound(false);
-                    }
-                  }}
-                />
-              )}
 
               {/* ================= БЛОК 6: ДОПОЛНИТЕЛЬНЫЕ НАСТРОЙКИ (свёрнуты по умолчанию) ================= */}
               <div className="rounded-zine bg-zine-card border border-zine-border overflow-hidden">

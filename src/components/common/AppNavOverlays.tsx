@@ -260,18 +260,6 @@ export const AppSideDrawer: React.FC<{
                 <h2 className="px-2 text-xs font-bold uppercase tracking-wider text-zine-inkMuted">Для тебя</h2>
 
                 <DrawerInboxRow
-                  emoji="🎯"
-                  element="menu_for_you"
-                  title="Подобрано для тебя"
-                  subtitle="Сходки по интересам"
-                  pill={forYouUnseen > 0 ? `${forYouUnseen} нов.` : undefined}
-                  pillTone="mustard"
-                  mutedCount={forYouUnseen === 0 && forYouTotal > 0 ? forYouTotal : undefined}
-                  highlighted={forYouUnseen > 0}
-                  onClick={() => pick(onOpenForYou)}
-                />
-
-                <DrawerInboxRow
                   emoji="👋"
                   element="menu_likes"
                   title="Передали привет"

@@ -14,7 +14,7 @@ import { photoSrc } from './PhotoPicker';
 import { PhotoLightbox } from './PhotoLightbox';
 import { useOpenUser } from '../../context/openUser';
 import { useIsAdmin, EVENT_DELETED } from '../../context/admin';
-import { eventCityOf, formatEventLocation } from '../../config/belarusCities';
+import { formatEventLocation } from '../../config/belarusCities';
 import { confirmAttendance, EVENT_UPDATED, EVENT_EDIT, repeatEvent } from '../../context/eventUpdates';
 import { HostBadges } from './HostBadges';
 import { EVENT_MESSAGE_TEXTS as EM } from '../../texts/eventMessage';
@@ -25,7 +25,6 @@ import { BUDDY_TEXTS } from '../../texts/buddies';
 import { NEARBY_TEXTS } from '../../texts/nearby';
 import { toast } from 'sonner';
 import { EventLikeButton } from './EventLikeButton';
-import { HostSmartStatsCard } from './SmartGatherBlock';
 
 /**
  * Подробности сходки: когда, где, сколько идёт, кнопки «Пойду!», «Позвать друзей» и «Организатору»
@@ -88,9 +87,11 @@ export const EventDetails: React.FC<{
     setLocalEvent(null);
     setPhotoViewerIndex(null);
     setByRequestInfoOpen(false);
+    setComfortOpen(false);
   }, [eventProp]);
   const [photoViewerIndex, setPhotoViewerIndex] = useState<number | null>(null);
   const [byRequestInfoOpen, setByRequestInfoOpen] = useState(false);
+  const [comfortOpen, setComfortOpen] = useState(false);
   const [isConfirming, setIsConfirming] = useState(false);
   const [removing, setRemoving] = useState<{ telegramId: number; name: string } | null>(null);
   const [counting, setCounting] = useState<{ telegramId: number; name: string; people: number } | null>(null); // «По записи»: сколько человек
@@ -115,7 +116,6 @@ export const EventDetails: React.FC<{
   const openUser = useOpenUser();
   const isAdmin = useIsAdmin();
   const [isAdminDeleteOpen, setIsAdminDeleteOpen] = useState(false);
-  const [isAdminSmartBusy, setIsAdminSmartBusy] = useState(false);
   const isCreator = Number(event.creator?.telegramId) === Number(telegramService.getUser()?.id);
   const [isDeleting, setIsDeleting] = useState(false);
   // Своя сходка: удалить отсюда же. Списки и открытые шторки уберут её по EVENT_DELETED.
@@ -228,9 +228,22 @@ export const EventDetails: React.FC<{
 
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between gap-4">
-        <p className="text-sm2 text-zine-inkMuted">Нравится идея? Сохрани сходку сердечком</p>
-        <EventLikeButton event={event} />
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <p className="text-sm2 text-zine-inkMuted">Нравится идея? Сохрани сходку или поделись с друзьями</p>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              telegramService.haptic('selection');
+              telegramService.shareEvent(event);
+            }}
+            aria-label="Поделиться сходкой"
+            className="shrink-0 w-14 h-14 rounded-full flex items-center justify-center border border-zine-border bg-zine-paper text-zine-ink shadow-sm active:scale-[0.98] transition-transform cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-zine-terracotta"
+          >
+            <Share2 size={22} />
+          </button>
+          <EventLikeButton event={event} />
+        </div>
       </div>
       {/* Фото сходки листаются пальцем */}
       {event.photos && event.photos.length > 0 && (
@@ -464,16 +477,6 @@ export const EventDetails: React.FC<{
           />
         )}
         </div>
-        )}
-
-        {isCreator && (
-          <HostSmartStatsCard
-            event={event}
-            onUpdated={(updated) => {
-              setLocalEvent(updated);
-              window.dispatchEvent(new CustomEvent(EVENT_UPDATED, { detail: updated }));
-            }}
-          />
         )}
 
         {/* Организатору — чат сходки и вопросы по сходке */}
@@ -729,17 +732,32 @@ export const EventDetails: React.FC<{
         )}
       </section>
 
-      {/* «Стесняешься идти?» — тем, кто ещё не был на сходках: ты не один такой, часть идёт впервые, можно зайти ненадолго */}
+      {/* «Стесняешься идти?» — тем, кто ещё не был на сходках: свёрнуто по умолчанию, раскрывается по клику */}
       {event.comfort && !event.isJoined && !isCreator && !notForMe && (
-        <div className="mt-4 p-4 rounded-zine bg-zine-sage/15">
-          <p className="text-body font-bold text-zine-ink">{NEARBY_TEXTS.comfortTitle}</p>
-          <ul className="mt-1.5 space-y-1">
-            {event.comfort.lines.map((line) => (
-              <li key={line} className="text-sm2 text-zine-ink">
-                • {line}
-              </li>
-            ))}
-          </ul>
+        <div className="mt-4 rounded-zine bg-zine-sage/15">
+          <button
+            type="button"
+            onClick={() => {
+              telegramService.haptic('selection');
+              setComfortOpen((v) => !v);
+            }}
+            aria-expanded={comfortOpen}
+            className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer active:scale-[0.99] transition-transform"
+          >
+            <span className="text-body font-bold text-zine-ink">{NEARBY_TEXTS.comfortTitle}</span>
+            <ChevronDown size={20} className={`shrink-0 text-zine-inkMuted transition-transform ${comfortOpen ? 'rotate-180' : ''}`} />
+          </button>
+          <div className={`grid transition-all duration-200 ${comfortOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+            <div className="overflow-hidden">
+              <ul className="px-4 pb-4 space-y-1">
+                {event.comfort.lines.map((line) => (
+                  <li key={line} className="text-sm2 text-zine-ink">
+                    • {line}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
         </div>
       )}
 
@@ -798,47 +816,6 @@ export const EventDetails: React.FC<{
         <button onClick={() => setIsReportOpen(true)} className="mt-3 w-full h-10 text-sm2 text-zine-inkMuted cursor-pointer">
           Пожаловаться на сходку
         </button>
-      )}
-      {isAdmin && !isStarted && !unclaimedExt && (
-        <div className="mt-3 p-4 rounded-zine border border-zine-border bg-zine-cardElevated">
-          <p className="text-sm2 font-bold text-zine-ink">Админ · Умный сбор</p>
-          {event.smartGather?.approved ? (
-            <p className="mt-1 text-xs2 text-zine-inkMuted">
-              Подобрано: {event.smartGather.matchedCount || 0} · доставлено: {event.smartGather.deliveredCount || 0}
-            </p>
-          ) : (
-            <p className="mt-1 text-xs2 text-zine-inkMuted">
-              Запустить подбор активных людей ({eventCityOf(event).cityName}) по теме и бюджету прямо сейчас.
-            </p>
-          )}
-          <button
-            type="button"
-            disabled={isAdminSmartBusy}
-            onClick={async () => {
-              setIsAdminSmartBusy(true);
-              telegramService.haptic('medium');
-              try {
-                const res = await api.adminRunSmartGather(event.id);
-                setLocalEvent(res.event);
-                window.dispatchEvent(new CustomEvent<AppEvent>(EVENT_UPDATED, { detail: res.event }));
-                telegramService.haptic('success');
-                toast.success(`Умный сбор запущен: подобрано ${res.matchedCount} чел.`);
-              } catch (err: any) {
-                telegramService.haptic('error');
-                toast.error(err?.message || 'Не получилось запустить Умный сбор');
-              } finally {
-                setIsAdminSmartBusy(false);
-              }
-            }}
-            className="mt-2.5 w-full min-h-[44px] px-4 rounded-zine-sm border border-zine-terracotta text-zine-terracotta text-sm2 font-semibold flex items-center justify-center active:scale-[0.98] transition-transform cursor-pointer disabled:opacity-60"
-          >
-            {isAdminSmartBusy
-              ? 'Запускаю Умный сбор…'
-              : event.smartGather?.approved
-                ? '🎯 Добрать ещё через Умный сбор'
-                : '🎯 Запустить Умный сбор'}
-          </button>
-        </div>
       )}
       {isAdmin && !isCreator && (
         <button onClick={() => setIsAdminDeleteOpen(true)} className="w-full h-10 text-sm2 font-semibold text-zine-danger cursor-pointer">
