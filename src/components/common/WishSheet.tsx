@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { X, Loader2, Check } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Check, MapPin, Users, Trash2, Plus } from 'lucide-react';
 import { AppEvent, EventTemplate, CUSTOM_TEMPLATE, PlaceItem, WishItem, WishSummaryItem, WishWindow } from '../../types';
 import { api } from '../../services/api';
 import { telegramService } from '../../services/telegram';
 import { loadTemplates, cachedTemplates } from '../../utils/templatesStore';
 import { BottomSheet } from '../ui/BottomSheet';
-import { WISH_TEXTS as T, wishLine, wishProgress } from '../../texts/wishes';
+import { WISH_TEXTS as T, wishLine, wishProgress, wishCounter } from '../../texts/wishes';
 import { SUGGEST_TEXTS as SG } from '../../texts/suggest';
 import { SuggestPlaceSheet } from './SuggestPlaceSheet';
 import { getSavedUserCity } from '../../config/belarusCities';
@@ -22,491 +22,359 @@ const subFieldOf = (tpl?: EventTemplate | null) => {
   return f ? { ...f, options: (f.options || []).filter((o) => o.value !== 'other') } : null;
 };
 
-/**
- * «Хочу сходить»: что, когда, где (необязательно) → «Хочу!». Тут же свои желания и чужие счётчики.
- * Быстрый режим (quick): вид уже выбран, остаётся нажать «когда», и желание сохранено; место и списки по ссылке
- */
+type Wishes = Awaited<ReturnType<typeof api.getWishes>>;
+type Page = 'all' | 'mine' | 'details' | 'places' | 'others' | 'saved';
+const primary = 'w-full min-h-[50px] px-3 rounded-zine-sm text-body font-bold bg-zine-terracotta text-white active:scale-[0.98] transition-transform disabled:bg-zine-card disabled:text-zine-inkMuted';
+const row = 'w-full min-h-[48px] flex items-center justify-between gap-2 px-3 py-2 rounded-zine-sm text-left text-sm2 font-semibold transition-transform active:scale-[0.98]';
+const backStyle = 'min-h-[44px] flex items-center gap-1 text-sm2 font-bold text-zine-terracotta active:scale-[0.98] transition-transform';
+const tones = ['bg-zine-mustard/15','bg-zine-sage/15','bg-zine-terracotta/10','bg-zine-plum/10','bg-zine-sky/10','bg-zine-blush/15'];
+const titles: Record<string, string> = { coffee: 'На кофе', walk: 'Погулять', sport: 'Спорт', cinema: 'В кино' };
+const order = ['coffee', 'walk', 'boardgames', 'cinema', 'sport', 'relax'];
+const label = (t: EventTemplate) => titles[t.key] || t.name;
+const allowsCounts = (key: string) => key !== CUSTOM_TEMPLATE && !DELICATE_KINDS.includes(key);
+const wanting = (n: number) => n % 10 === 1 && n % 100 !== 11 ? `${n} хочет` : `${n} хотят`;
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+const tap = () => telegramService.haptic('selection');
+
 export const WishSheet: React.FC<{
   places?: PlaceItem[];
   presetPlace?: PlaceItem | null;
   onClose: () => void;
   onChanged?: () => void;
-  onCreated?: (sameCount: number, groupSize: number) => void; // отметили — шторку закрывает родитель и показывает, что дальше
-  onOpenPeople?: (item: WishSummaryItem) => void; // «76 человек хотят…» — кто это
+  onOpenPeople?: (item: WishSummaryItem) => void;
+  onOpenKind?: (kind: string, includesMe: boolean) => void;
   onOpenMeetup?: (event: AppEvent) => void;
-  presetKind?: string | null; // вид желания уже выбран: чип в ленте, пустой фильтр
+  presetKind?: string | null;
   presetWindow?: WishWindow | null;
   quick?: boolean;
-  focusMine?: boolean; // открыть сразу на «Моих желаниях» (упёрлись в лимит)
+  focusMine?: boolean;
   focusWishId?: string;
-}> = ({ places = [], presetPlace, onClose, onChanged, onCreated, onOpenPeople, onOpenMeetup, presetKind = null, presetWindow = null, quick: quickStart = false, focusMine = false, focusWishId }) => {
-  const [templates, setTemplates] = useState<EventTemplate[] | null>(cachedTemplates());
-  const [mine, setMine] = useState<WishItem[]>([]);
-  const [summary, setSummary] = useState<WishSummaryItem[]>([]);
-  const [maxActive, setMaxActive] = useState(5);
-  const [proposeAt, setProposeAt] = useState(3);
-  const [quick, setQuick] = useState(quickStart);
-
-  const [kind, setKind] = useState<string | null>(presetKind);
-  const [sport, setSport] = useState<string | null>(null);
-  const [timeWindow, setTimeWindow] = useState<WishWindow | null>(presetWindow);
-  const [place, setPlace] = useState<PlaceItem | null>(presetPlace || null);
-  const [isPlacePicker, setIsPlacePicker] = useState(false);
-  const [query, setQuery] = useState('');
+}> = ({ places = [], presetPlace, onClose, onChanged, onOpenPeople, onOpenKind, onOpenMeetup,
+  presetKind = null, presetWindow = null, quick: quickStart = false, focusMine, focusWishId }) => {
+  const [page, setPage] = useState<Page>(focusMine || focusWishId ? 'mine' : presetKind ? 'details' : 'all');
+  const [templates, setTemplates] = useState(cachedTemplates());
+  const [data, setData] = useState<Wishes | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<{ sameCount: number } | null>(null);
-  const [selectedWish, setSelectedWish] = useState<string | null>(focusWishId || null);
-  const [error, setError] = useState<string | null>(null);
-  const [hintField, setHintField] = useState<'what' | 'sub' | 'custom' | 'when' | null>(null);
-  const [isSuggestOpen, setIsSuggestOpen] = useState(false);
-  const [suggested, setSuggested] = useState<{ name: string; published?: boolean } | null>(null);
-  const userCity = getSavedUserCity();
-  const [customText, setCustomText] = useState(''); // «Своё»: чего хочется, своими словами
-
-  const whatRef = useRef<HTMLElement>(null);
-  const customRef = useRef<HTMLElement>(null);
-  const subRef = useRef<HTMLElement>(null);
-  const whenRef = useRef<HTMLElement>(null);
-
-  const kinds = (templates || []).filter((t) => t.key !== CUSTOM_TEMPLATE && t.wishPhrase);
-  const tpl = kinds.find((t) => t.key === kind) || null;
-  const subField = subFieldOf(tpl);
+  const [error, setError] = useState('');
+  const [expanded, setExpanded] = useState(false);
+  const [quick, setQuick] = useState(quickStart && Boolean(presetKind));
+  const [kind, setKind] = useState(presetKind);
+  const [sport, setSport] = useState<string | null>(null);
+  const [custom, setCustom] = useState('');
+  const [time, setTime] = useState(presetWindow);
+  const [place, setPlace] = useState(presetPlace ?? null);
+  const [query, setQuery] = useState('');
+  const [suggest, setSuggest] = useState(false);
+  const [suggested, setSuggested] = useState('');
+  const [saved, setSaved] = useState<WishItem | null>(null);
+  const [selectedWish, setSelectedWish] = useState<string | null>(focusWishId ?? null);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const focused = useRef<HTMLDivElement>(null);
+  const mine = data?.mine ?? [];
+  const max = data?.maxActive ?? 5;
+  const full = mine.length >= max;
+  const kinds = useMemo(() => {
+    const list = (templates ?? []).filter(t => t.key !== CUSTOM_TEMPLATE && t.wishPhrase);
+    const rank = (key: string) => order.includes(key) ? order.indexOf(key) : order.length;
+    return list.sort((a,b) => rank(a.key) - rank(b.key));
+  }, [templates]);
+  const tpl = kinds.find(t => t.key === kind);
+  const field = subFieldOf(tpl);
+  const pickedOption = field?.options.find(o => o.value === sport);
   const isCustom = kind === CUSTOM_TEMPLATE;
-  const customValid = !isCustom || customText.trim().replace(/[^a-zа-яё]/gi, '').length >= 2;
-  const ready = Boolean(kind && timeWindow && (!subField || sport) && customValid);
-
-  const refresh = () =>
-    api
-      .getWishes()
-      .then((r) => {
-        setMine(r.mine || []);
-        setSummary(r.summary || []);
-        setMaxActive(r.maxActive || 5);
-        setProposeAt(r.proposeAt || 3);
-      })
-      .catch(() => {});
-
-  useEffect(() => {
-    if (!templates) loadTemplates().then(setTemplates);
-    refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const placeName = (id: string | null) => (id ? places.find((p) => p.id === id)?.name : null);
-
-  const create = async (data: { kind: string; sport?: string | null; timeWindow: WishWindow; placeId?: string | null }) => {
-    setBusy(true);
-    setError(null);
-    // Желание — бот должен суметь написать о совпадении
-    askBotAccess();
+  const canChooseTime = isCustom ? custom.replace(/[^a-zа-яё]/gi, '').length >= 2 : Boolean(tpl && (!field || sport));
+  const instant = quick && !isCustom && !presetWindow;
+  const others = (data?.summary ?? []).filter(s => s.count > Number(s.includesMe) &&
+    (!presetPlace || (s.placeId === presetPlace.id && !DELICATE_KINDS.includes(s.kind)))).sort((a,b) => b.count - a.count);
+  const filteredPlaces = places.filter(p => p.name.toLowerCase().includes(query.trim().toLowerCase())).slice(0,30);
+  const placeName = (id: string | null) => places.find(p => p.id === id)?.name;
+  const load = async () => {
+    setLoadError(false);
     try {
-      const res = await api.createWish(data);
+      const [list, result] = await Promise.all([loadTemplates(), api.getWishes()]);
+      if (!list.length) throw new Error('Нет шаблонов');
+      setTemplates(list);
+      setData(result);
+      if (result.mine.length >= result.maxActive) setPage('mine');
+      else if (presetKind && presetKind !== CUSTOM_TEMPLATE && !list.some(t => t.key === presetKind && t.wishPhrase)) setPage('all');
+    } catch { setLoadError(true); }
+  };
+  useEffect(() => { void load(); }, []);
+  const ready = Boolean(data && templates);
+  useEffect(() => {
+    if (ready) (page === 'mine' && focused.current ? focused.current : top.current)?.scrollIntoView({ block: 'start' });
+  }, [page, ready]);
+  const go = (next: Page) => {
+    tap();
+    setError('');
+    setRemoving(null);
+    setPage(next);
+  };
+  const choose = (key: string) => {
+    setKind(key);
+    setTime(presetWindow);
+    setSport(null);
+    setCustom('');
+    setQuick(false);
+    setPlace(presetPlace ?? null);
+    setSuggested('');
+    go('details');
+  };
+  const save = async (choice: Pick<WishItem, 'kind' | 'sport' | 'timeWindow' | 'placeId'>) => {
+    if (busy || full) return;
+    setBusy(true);
+    setError('');
+    void askBotAccess();
+    try {
+      const { wish } = await api.createWish(choice);
       telegramService.haptic('success');
-      const showMatches = onOpenMeetup && res.wish.kind !== CUSTOM_TEMPLATE && !DELICATE_KINDS.includes(res.wish.kind);
-      if (onCreated && !showMatches) {
-        onChanged?.();
-        onCreated(res.sameCount, res.wish?.groupSize || 0);
-        return;
-      }
-      setDone({ sameCount: res.sameCount });
-      setKind(null);
-      setSport(null);
-      setCustomText('');
-      setTimeWindow(null);
-      if (showMatches) {
-        setQuick(false);
-        setSelectedWish(res.wish.id);
-      }
-      await refresh();
-      if (showMatches) requestAnimationFrame(() => mineRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+      setSaved(wish);
+      setData(prev => prev && {
+        ...prev,
+        mine: [wish, ...prev.mine],
+        summary: prev.summary.map(s => s.kind === wish.kind && s.sport === wish.sport && s.timeWindow === wish.timeWindow && s.placeId === wish.placeId && !s.includesMe
+          ? { ...s, includesMe: true, count: s.count + 1 } : s)
+      });
+      setSelectedWish(wish.id);
+      setPage('saved');
       onChanged?.();
     } catch (err: any) {
       telegramService.haptic('error');
       setError(err?.message || T.failed);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const cancel = async (w: WishItem) => {
-    telegramService.haptic('light');
-    setMine((list) => list.filter((x) => x.id !== w.id));
-    await api.cancelWish(w.id).catch(() => {});
-    refresh();
-    onChanged?.();
-  };
-
-  const filteredPlaces = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return (q ? places.filter((p) => p.name.toLowerCase().includes(q)) : places).slice(0, 30);
-  }, [places, query]);
-
-  // Чужие желания: только если хочет кто-то кроме меня; в карточке места — без «поныть» (деликатная тема)
-  const others = summary
-    .filter((s) => !(s.includesMe && s.count === 1))
-    .filter((s) => !presetPlace || (s.placeId === presetPlace.id && !DELICATE_KINDS.includes(s.kind)))
-    .sort((a, b) => b.count - a.count);
-  const chip = (on: boolean) =>
-    `h-10 px-3.5 rounded-full border-2 text-sm2 font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
-      on ? 'border-zine-terracotta bg-zine-terracotta/10 text-zine-terracotta' : 'border-zine-border bg-zine-cardElevated text-zine-ink'
-    }`;
-  const atLimit = mine.length >= maxActive;
-  // Желаний уже максимум — быстрый режим не поможет: показываем всё, чтобы было что убрать
-  useEffect(() => {
-    if (atLimit) setQuick(false);
-  }, [atLimit]);
-  const mineRef = useRef<HTMLElement>(null);
-  const focusedWishRef = useRef<HTMLDivElement>(null);
-  const scrollToMine = () => {
-    telegramService.haptic('selection');
-    mineRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-  const [isMineFocused, setIsMineFocused] = useState(!focusMine);
-  useEffect(() => {
-    if (isMineFocused || !mine.length) return;
-    setIsMineFocused(true);
-    const id = requestAnimationFrame(() => (focusedWishRef.current || mineRef.current)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-    return () => cancelAnimationFrame(id);
-  }, [mine.length, isMineFocused]);
-  // Быстрый режим: всё выбрано — сразу сохраняем, без кнопки внизу (свой текст — по кнопке, его ещё печатают)
-  const quickSubmit = (next: { sport?: string | null; timeWindow?: WishWindow | null }) => {
-    const w = next.timeWindow !== undefined ? next.timeWindow : timeWindow;
-    const sp = next.sport !== undefined ? next.sport : sport;
-    if (!quick || isCustom || busy || atLimit || !kind || !w || (subField && !sp)) return;
-    create({ kind, sport: sp, timeWindow: w, placeId: place?.id || null });
-  };
-
-  // Нажатие на нижнюю кнопку: если чего-то не хватает, не молчим, а подсказываем и прокручиваем к нужному полю
-  const missingStep: 'what' | 'sub' | 'custom' | 'when' | null = !kind
-    ? 'what'
-    : isCustom && !customValid
-      ? 'custom'
-      : subField && !sport
-        ? 'sub'
-        : !timeWindow
-          ? 'when'
-          : null;
-
-  const submitLabel = atLimit
-    ? T.limitGoMine(maxActive)
-    : missingStep === 'when'
-      ? T.pickWhenFirst
-      : missingStep === 'sub'
-        ? T.pickSubFirst
-        : missingStep === 'custom'
-          ? T.pickCustomFirst
-          : T.submit;
-
-  const handleFooterClick = () => {
-    if (busy) return;
-    if (atLimit) {
-      scrollToMine();
-      return;
-    }
-    if (missingStep) {
-      telegramService.haptic('light');
-      setHintField(missingStep);
-      const refMap = { what: whatRef, custom: customRef, sub: subRef, when: whenRef };
-      refMap[missingStep].current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      return;
-    }
-    if (kind && timeWindow) {
-      setHintField(null);
-      create({ kind, sport: isCustom ? customText.trim() : sport, timeWindow, placeId: place?.id || null });
-    }
-  };
-
-  return (
-    <BottomSheet
-      title={T.sheetTitle}
-      onClose={onClose}
-      footer={
-        !isPlacePicker && (!quick || isCustom) && (
-          <div className="space-y-2">
-            {error && <p className="p-2.5 rounded-zine-sm bg-zine-danger/10 text-sm2 font-semibold text-zine-danger text-center">{error}</p>}
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleFooterClick}
-              className={`w-full h-14 rounded-zine-sm text-lead font-bold flex items-center justify-center gap-2 transition-colors active:scale-[0.98] cursor-pointer ${
-                ready && !atLimit ? 'bg-zine-terracotta text-white' : 'bg-zine-card text-zine-ink border border-zine-border'
-              }`}
-            >
-              {busy ? <Loader2 size={22} className="animate-spin" /> : submitLabel}
-            </button>
-          </div>
-        )
+      if (err?.status === 409) {
+        setPage('mine');
+        await load();
       }
-    >
-      {isPlacePicker ? (
-        <div>
-          <input type="text" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={T.placeSearch} className="field" autoFocus />
-          <div className="mt-3 space-y-1">
-            {filteredPlaces.length === 0 && <p className="text-sm2 text-zine-inkMuted">{T.noPlaces}</p>}
-            {filteredPlaces.map((p) => (
-              <button
-                type="button"
-                key={p.id}
-                onClick={() => {
-                  telegramService.haptic('selection');
-                  setPlace(p);
-                  setIsPlacePicker(false);
-                }}
-                className="w-full p-3 rounded-zine-sm bg-zine-card text-left text-body font-semibold text-zine-ink cursor-pointer"
-              >
-                {p.name}
+    } finally { setBusy(false); }
+  };
+  const saveSelection = (timeWindow: WishWindow) => {
+    if (kind && canChooseTime) void save({ kind, sport: isCustom ? custom.trim() : sport, timeWindow, placeId: place?.id ?? null });
+  };
+  const cancel = async (id: string) => {
+    setBusy(true);
+    setError('');
+    try {
+      await api.cancelWish(id);
+      setData(prev => prev && { ...prev, mine: prev.mine.filter(w => w.id !== id) });
+      setRemoving(null);
+      onChanged?.();
+      await load();
+    } catch { setError('Не удалось убрать желание. Попробуй ещё раз.'); }
+    finally { setBusy(false); }
+  };
+  const countAt = (window: WishWindow) => {
+    if (!kind || !allowsCounts(kind) || !canChooseTime) return 0;
+    if (place) {
+      const item = others.find(s => s.kind === kind && s.sport === sport && s.timeWindow === window && s.placeId === place.id);
+      return item ? item.count - Number(item.includesMe) : 0;
+    }
+    return data?.windowCounts?.find(s => s.kind === kind && s.sport === sport && s.timeWindow === window)?.count ?? 0;
+  };
+  const back = page === 'places' ? () => go('details') :
+    page === 'others' || page === 'details' || (page === 'mine' && !full) ? () => go('all') : undefined;
+  const title = page === 'saved' ? 'Желание сохранено' : page === 'places' ? 'Где встретимся?' :
+    page === 'others' ? 'Уже хотят' : page === 'details' && isCustom ? '✍️ Своё' : page === 'details' && tpl ? `${tpl.emoji} ${label(tpl)}` : T.sheetTitle;
+  const submit = isCustom || field ? T.submit : `Хочу ${tpl?.wishPhrase || ''}`;
+  const total = (key: string) => !presetPlace && allowsCounts(key) ? data?.kindCounts?.[key] ?? 0 : 0;
+  const progress = (w: WishItem) => {
+    const n = w.status === 'matched' ? w.groupSize : 1;
+    return <div className="space-y-2 text-sm2 text-zine-inkMuted">
+      <ProgressDots n={n} of={data?.proposeAt ?? 3} />
+      <p>{wishProgress(n, data?.proposeAt ?? 3)}</p>
+    </div>;
+  };
+  const people = (key: string, variant: string | null, window: WishWindow | null, id: string | null) => {
+    if (!allowsCounts(key)) return null;
+    const match = window && others.find(s => s.kind === key && s.sport === variant && s.timeWindow === window && (!id || s.placeId === id));
+    const show = match && onOpenPeople ? () => {
+      const allPlaces = data?.windowCounts?.find(s => s.kind === key && s.sport === variant && s.timeWindow === window);
+      if (id || !allPlaces) return onOpenPeople(match);
+      const includesMe = mine.some(w => w.kind === key && w.sport === variant && w.timeWindow === window && w.placeId === id);
+      onOpenPeople({ ...match, placeId: id, includesMe, count: allPlaces.count + Number(includesMe) });
+    } : !window && !id && !variant && total(key) && onOpenKind ? () => onOpenKind(key, mine.some(w => w.kind === key)) : null;
+    return show ? <button className={row + ' bg-zine-card'} onClick={() => { tap(); show(); }}>
+      <Users size={18} /><span className="flex-1">Посмотреть, кто хочет</span><ChevronRight size={17} />
+    </button> : null;
+  };
+  const detailsFooter = page === 'details' && !instant && !full;
+  const footer = !ready || loadError ? null : page === 'saved' ? (
+    <button className={primary} onClick={onClose}>Готово</button>
+  ) : detailsFooter || error || busy ? (
+    <div className="space-y-2">
+      {error && <p role="alert" className="text-sm2 text-zine-danger">{error}</p>}
+      {detailsFooter ? <button className={primary} disabled={!canChooseTime || !time || busy} onClick={() => time && saveSelection(time)}>
+        {busy ? 'Сохраняем…' : !canChooseTime ? (isCustom ? T.pickCustomFirst : T.pickSubFirst) : !time ? T.pickWhenFirst : submit}
+      </button> : busy && <p role="status" className="text-sm2">Обновляем…</p>}
+    </div>
+  ) : null;
+
+  return <BottomSheet title={title} onClose={onClose} onBack={busy ? undefined : back} footer={footer}>
+    <div ref={top} className="space-y-3 text-zine-ink">
+      {loadError ? (
+        <div className="space-y-3">
+          <p>Не удалось загрузить желания. Попробуем ещё раз?</p>
+          <button className={primary} onClick={load}>Повторить</button>
+        </div>
+      ) : !ready ? (
+        <div role="status" aria-label="Загружаем желания" className="grid grid-cols-2 gap-2">
+          {Array.from({ length: 6 }, (_, i) => <div key={i} className="h-24 rounded-zine bg-zine-card animate-pulse" />)}
+        </div>
+      ) : <>
+        {(page === 'all' || page === 'mine') && (
+          <div className="flex rounded-full bg-zine-card p-1">
+            {(['all', 'mine'] as const).map(tab => (
+              <button key={tab} disabled={busy} aria-pressed={page === tab} onClick={() => go(tab)}
+                className={`flex-1 min-h-[44px] rounded-full font-bold text-sm2 transition-transform active:scale-[0.98] ${page === tab ? 'bg-zine-cardElevated shadow-zine-sm' : 'text-zine-inkMuted'}`}>
+                {tab === 'all' ? 'Все желания' : `Мои · ${mine.length}`}
               </button>
             ))}
           </div>
-        </div>
-      ) : (
-        <div className="space-y-5">
-          <div className="flex items-start justify-between gap-2">
-            <p className="text-body text-zine-inkMuted">{quick && !isCustom ? T.quickHint : T.sheetHint}</p>
-            {!quick && mine.length > 0 && (
-              <button
-                type="button"
-                onClick={scrollToMine}
-                className="shrink-0 min-h-10 px-3 rounded-full bg-zine-card border border-zine-border text-sm2 font-bold text-zine-terracotta flex items-center gap-1.5 active:scale-[0.98] transition-transform cursor-pointer"
-              >
-                <span>{T.myWishesChip}</span>
-                <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-zine-terracotta text-white text-cap font-bold flex items-center justify-center">{mine.length}</span>
+        )}
+        {back && page !== 'mine' && (
+          <button disabled={busy} className={backStyle} onClick={back}>
+            <ChevronLeft size={17} />{page === 'places' ? 'К выбору времени' : 'Все желания'}
+          </button>
+        )}
+        {page === 'all' && <>
+          {full ? <button className={row + ' bg-zine-mustard/15'} onClick={() => go('mine')}>Уже {max} из {max}. Управлять желаниями <ChevronRight size={17} /></button> :
+            <p className="text-sm2 text-zine-inkMuted">{presetPlace ? `📍 ${presetPlace.name}` : 'Отметь, что интересно. Бот поможет найти компанию.'}</p>}
+          <div className="grid grid-cols-2 gap-2">
+            {kinds.slice(0, expanded ? undefined : 6).map((t, i) => (
+              <button key={t.key} onClick={() => full ? go('mine') : choose(t.key)}
+                className={`flex flex-col items-start justify-center gap-1 min-h-[98px] rounded-zine p-3 text-left active:scale-[0.98] transition-transform ${tones[i % tones.length]}`}>
+                <span aria-hidden className="text-[24px] leading-none">{t.emoji}</span>
+                <span className="font-serif font-bold text-body leading-tight break-words max-w-full">{label(t)}</span>
+                {total(t.key) > 0 && <span className="text-cap font-semibold text-zine-inkMuted">{wanting(total(t.key))}</span>}
               </button>
-            )}
+            ))}
           </div>
-          {quick && atLimit && <p className="p-3 rounded-zine-sm bg-zine-card text-sm2 font-semibold text-zine-ink">{T.limit(maxActive)}</p>}
+          <div className="flex gap-2">
+            {kinds.length > 6 && <button className={row + ' bg-zine-card flex-1 justify-center'} aria-expanded={expanded}
+              onClick={() => { tap(); setExpanded(!expanded); }}>{expanded ? 'Свернуть' : 'Ещё варианты'}</button>}
+            <button className={row + ' bg-zine-card flex-1 justify-center'} onClick={() => full ? go('mine') : choose(CUSTOM_TEMPLATE)}>✍️ Своё</button>
+          </div>
+          {others.length > 0 && <button className={row + ' text-zine-terracotta'} onClick={() => go('others')}>
+            {onOpenPeople ? 'Кто что хочет' : 'Уже хотят сюда'} <ChevronRight size={18} />
+          </button>}
+        </>}
 
-          {done && (
-            <div className="p-3 rounded-zine-sm bg-zine-sage/15 text-body text-zine-ink">
-              <p className="font-semibold">{T.created}</p>
-              {done.sameCount > 0 && <p className="mt-1">{T.sameCount(done.sameCount)}</p>}
-            </div>
-          )}
-          {quick && error && <p className="p-3 rounded-zine-sm bg-zine-danger/10 text-sm2 font-semibold text-zine-danger">{error}</p>}
-
-          <section ref={whatRef} className={hintField === 'what' ? 'p-2.5 -mx-2.5 rounded-zine-sm bg-zine-terracotta/10 transition-colors' : ''}>
-            <h4 className="mb-2 text-sm2 font-bold text-zine-ink">{T.whatLabel}</h4>
-            {!templates ? (
-              <Loader2 size={20} className="animate-spin text-zine-inkMuted" />
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {kinds.map((t) => (
-                  <button
-                    type="button"
-                    key={t.key}
-                    onClick={() => {
-                      telegramService.haptic('selection');
-                      setKind(t.key);
-                      setSport(null);
-                      setDone(null);
-                      setError(null);
-                      setHintField(null);
-                      const nextHasSub = Boolean(subFieldOf(t));
-                      if (!nextHasSub && !timeWindow) {
-                        requestAnimationFrame(() => whenRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
-                      } else if (nextHasSub) {
-                        requestAnimationFrame(() => subRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
-                      }
-                    }}
-                    className={chip(kind === t.key)}
-                  >
-                    <span>{t.emoji}</span>
-                    {t.name}
-                  </button>
-                ))}
-                {/* Своё: вписать, чего хочется */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    telegramService.haptic('selection');
-                    setKind(CUSTOM_TEMPLATE);
-                    setSport(null);
-                    setDone(null);
-                    setError(null);
-                    setHintField(null);
-                  }}
-                  className={chip(isCustom)}
-                >
-                  <span>✍️</span>
-                  {T.customChip}
-                </button>
-              </div>
-            )}
-          </section>
-
-          {isCustom && (
-            <section ref={customRef} className={hintField === 'custom' ? 'p-2.5 -mx-2.5 rounded-zine-sm bg-zine-terracotta/10 transition-colors' : ''}>
-              <h4 className="mb-2 text-sm2 font-bold text-zine-ink">{T.customLabel}</h4>
-              <input type="text" value={customText} onChange={(e) => { setCustomText(e.target.value.slice(0, 40)); setHintField(null); setError(null); }} placeholder={T.customPlaceholder} className="field" autoFocus />
-              <p className="mt-1.5 text-cap text-zine-inkMuted">{T.customHint}</p>
-            </section>
-          )}
-
-          {subField && (
-            <section ref={subRef} className={hintField === 'sub' ? 'p-2.5 -mx-2.5 rounded-zine-sm bg-zine-terracotta/10 transition-colors' : ''}>
-              <h4 className="mb-2 text-sm2 font-bold text-zine-ink">{subField.label || T.sportLabel}</h4>
-              <div className="flex flex-wrap gap-2">
-                {subField.options.map((o) => (
-                  <button
-                    type="button"
-                    key={o.value}
-                    onClick={() => {
-                      telegramService.haptic('selection');
-                      setSport(o.value);
-                      setHintField(null);
-                      setError(null);
-                      if (!quick && !timeWindow) {
-                        requestAnimationFrame(() => whenRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
-                      }
-                      quickSubmit({ sport: o.value });
-                    }}
-                    className={chip(sport === o.value)}
-                  >
-                    {o.emoji && <span>{o.emoji}</span>}
-                    {o.label}
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
-
-          <section ref={whenRef} className={hintField === 'when' ? 'p-2.5 -mx-2.5 rounded-zine-sm bg-zine-terracotta/10 transition-colors' : ''}>
-            <h4 className="mb-2 text-sm2 font-bold text-zine-ink">{T.whenLabel}</h4>
-            <div className="flex flex-wrap gap-2">
-              {WINDOWS.map((w) => (
-                <button
-                  type="button"
-                  key={w}
-                  onClick={() => {
-                    telegramService.haptic('selection');
-                    setTimeWindow(w);
-                    setDone(null);
-                    setError(null);
-                    setHintField(null);
-                    quickSubmit({ timeWindow: w });
-                  }}
-                  className={chip(timeWindow === w)}
-                >
-                  {T.windows[w]}
+        {page === 'details' && <>
+          {kind && total(kind) > 0 && !sport && !place && <p className="text-sm2 text-zine-inkMuted">
+            {wanting(total(kind))} · все даты
+          </p>}
+          {isCustom && <div>
+            <label className="font-bold">{T.customLabel}
+              <input autoFocus className="field mt-2" value={custom} maxLength={40} placeholder={T.customPlaceholder}
+                onChange={e => { setCustom(e.target.value); setError(''); }} />
+            </label>
+            <p className="mt-2 text-cap text-zine-inkMuted">{T.customHint}</p>
+          </div>}
+          {pickedOption && <button className={row + ' bg-zine-card'} disabled={busy}
+            onClick={() => { tap(); setSport(null); setTime(null); setError(''); }}>
+            <span>{pickedOption.emoji} {pickedOption.label}</span>
+            <span className="text-zine-terracotta">Сменить</span>
+          </button>}
+          {field && !pickedOption && <div className="space-y-2">
+            <h4 className="font-bold">{field.label || T.sportLabel}</h4>
+            <div className="flex flex-wrap gap-1.5">
+              {field.options.map(o => (
+                <button key={o.value} disabled={busy} aria-pressed={sport === o.value}
+                  className={`min-h-[44px] px-3 rounded-full font-semibold text-sm2 active:scale-[0.98] transition-transform ${sport === o.value ? 'bg-zine-ink text-zine-paper' : 'bg-zine-card'}`}
+                  onClick={() => { tap(); setSport(o.value); setError(''); top.current?.scrollIntoView({ block: 'start' }); }}>
+                  {o.emoji} {o.label}
                 </button>
               ))}
             </div>
-          </section>
-
-          {quick ? (
-            <button type="button" onClick={() => setQuick(false)} className="text-sm2 font-semibold text-zine-mustard cursor-pointer">
-              {T.quickMore} →
-            </button>
-          ) : (
-          <>
-          <section>
-            <h4 className="mb-2 text-sm2 font-bold text-zine-ink">{T.whereLabel}</h4>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => setPlace(null)} className={chip(!place)}>
-                {T.anywhere}
-              </button>
-              {place ? (
-                <button type="button" onClick={() => setIsPlacePicker(true)} className={chip(true)}>
-                  📍 <span className="max-w-[200px] truncate">{place.name}</span>
-                </button>
-              ) : (
-                places.length > 0 && (
-                  <button type="button" onClick={() => setIsPlacePicker(true)} className={chip(false)}>
-                    {T.pickPlace}
-                  </button>
-                )
-              )}
-              {/* Нужного места нет в базе — можно предложить или сразу добавить своё */}
-              <button type="button" onClick={() => setIsSuggestOpen(true)} className={chip(false)}>
-                {userCity.isMinsk ? SG.wishButton : SG.wishButtonRegional}
-              </button>
+          </div>}
+          {(canChooseTime || isCustom) && <>
+            <h4 className="font-serif font-bold text-lead">{instant ? T.quickHint : 'Когда тебе удобно?'}</h4>
+            <div className="space-y-1.5">
+              {WINDOWS.map(w => {
+                const count = countAt(w);
+                return <button key={w} disabled={busy} aria-pressed={time === w}
+                  onClick={() => { tap(); setTime(w); setError(''); if (instant) saveSelection(w); }}
+                  className={row + (time === w ? ' bg-zine-ink text-zine-paper' : ' bg-zine-card')}>
+                  <span className="flex-1">{T.windows[w]}</span>
+                  {count > 0 && <span className="text-cap">{wanting(count)}</span>}
+                  {time === w && <Check size={17} />}
+                </button>;
+              })}
             </div>
-            {suggested && <p className="mt-2 text-sm2 text-zine-ink">{SG.doneText(suggested.name, suggested.published)}</p>}
-          </section>
-          {isSuggestOpen && (
-            <SuggestPlaceSheet
-              category={tpl?.placeTypes?.[0]}
-              context={tpl ? `«Хочу сходить»: ${tpl.wishPhrase}` : undefined}
-              onClose={() => setIsSuggestOpen(false)}
-              onDone={(name, published) => {
-                setIsSuggestOpen(false);
-                setSuggested({ name, published });
-              }}
-            />
-          )}
+          </>}
+          <button className={row} disabled={busy} onClick={() => { setQuick(false); setQuery(''); go('places'); }}>
+            <MapPin size={18} className="shrink-0" /><span className="truncate flex-1">{place?.name || 'Где угодно'}</span>
+            <span className="text-zine-terracotta">Изменить</span>
+          </button>
+          {suggested && <p className="text-cap text-zine-inkMuted">{suggested}</p>}
+          {kind && people(kind, sport, time, place?.id ?? null)}
+        </>}
 
-          {/* Чужие желания: нажать — хотеть того же */}
-          {others.length > 0 && (
-            <section>
-              <h4 className="text-sm2 font-bold text-zine-ink">{T.othersTitle}</h4>
-              <p className="mb-2 text-cap text-zine-inkMuted">{T.othersHint}</p>
-              <div className="space-y-2">
-                {others.map((s) => (
-                  <button
-                    type="button"
-                    key={`${s.kind}-${s.sport}-${s.timeWindow}-${s.placeId}`}
-                    disabled={!onOpenPeople && (s.includesMe || busy || atLimit)}
-                    onClick={() => (onOpenPeople ? onOpenPeople(s) : create({ kind: s.kind, sport: s.sport, timeWindow: s.timeWindow, placeId: s.placeId }))}
-                    className="w-full p-3 rounded-zine-sm bg-zine-card flex items-center gap-3 text-left cursor-pointer disabled:cursor-default"
-                  >
-                    <span className="min-w-0 flex-1 text-body text-zine-ink">
-                      <b>🙋 {T.barCounter(s.count, s.what, s.when)}</b>
-                      {placeName(s.placeId) && <span className="text-zine-inkMuted"> · {placeName(s.placeId)}</span>}
-                    </span>
-                    {s.includesMe && <span className="shrink-0 text-sm2 font-bold text-zine-sage">{T.meToo}</span>}
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
+        {page === 'places' && <>
+          <input type="search" className="field" placeholder={T.placeSearch} aria-label={T.placeSearch} value={query} onChange={e => setQuery(e.target.value)} />
+          <button className={row + ' bg-zine-card'} onClick={() => { setPlace(null); go('details'); }}>{T.anywhere}{!place && <Check size={17} />}</button>
+          <button className={row + ' text-zine-terracotta'} onClick={() => setSuggest(true)}>
+            {getSavedUserCity().isMinsk ? SG.wishButton : SG.wishButtonRegional}
+          </button>
+          {!filteredPlaces.length && <p className="text-sm2 text-zine-inkMuted">{T.noPlaces}</p>}
+          {filteredPlaces.map(p => <button key={p.id} className={row + ' bg-zine-card'} onClick={() => { setPlace(p); go('details'); }}>
+            {p.name}{place?.id === p.id && <Check size={17} />}
+          </button>)}
+          {suggest && <SuggestPlaceSheet category={tpl?.placeTypes?.[0]} context={tpl ? `«Хочу сходить»: ${tpl.wishPhrase}` : undefined}
+            onClose={() => setSuggest(false)} onDone={(name, published) => { setSuggest(false); setSuggested(SG.doneText(name, published)); go('details'); }} />}
+        </>}
 
-          {mine.length > 0 && (
-            <section ref={mineRef}>
-              <h4 className="mb-2 text-sm2 font-bold text-zine-ink">{T.mineTitle}</h4>
-              <div className="space-y-2">
-                {mine.map((w) => (
-                  <div key={w.id} ref={w.id === focusWishId ? focusedWishRef : undefined} className="p-3 rounded-zine-sm border border-zine-border">
-                    <div className="flex items-center gap-3">
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-body font-semibold text-zine-ink">
-                        {wishLine(w)}
-                        {placeName(w.placeId) ? ` · ${placeName(w.placeId)}` : ''}
-                      </span>
-                      {/* Что дальше: сколько вас и когда бот предложит время и место */}
-                      {w.status === 'matched' ? (
-                        <span className="text-cap font-semibold text-zine-sage flex items-center gap-1">
-                          <Check size={14} strokeWidth={3} className="shrink-0" /> {wishProgress(w.groupSize, proposeAt)}
-                        </span>
-                      ) : (
-                        <span className="block text-cap text-zine-inkMuted">{T.progressAlone}</span>
-                      )}
-                      <ProgressDots n={w.status === 'matched' ? w.groupSize : 1} of={proposeAt} />
-                    </span>
-                    <button type="button" aria-label={T.cancel} onClick={() => cancel(w)} className="w-10 h-10 shrink-0 rounded-full bg-zine-card text-zine-inkMuted flex items-center justify-center cursor-pointer">
-                      <X size={18} />
-                    </button>
-                    </div>
-                    {onOpenMeetup && w.kind !== CUSTOM_TEMPLATE && !DELICATE_KINDS.includes(w.kind) && (
-                      <div className="mt-2">
-                        <button type="button" aria-expanded={selectedWish === w.id}
-                          onClick={() => setSelectedWish(selectedWish === w.id ? null : w.id)}
-                          className="min-h-[44px] text-sm2 font-bold text-zine-terracotta">
-                          {selectedWish === w.id ? 'Свернуть сходки' : 'Посмотреть подходящие сходки'}
-                        </button>
-                        {selectedWish === w.id && <WishMeetupMatches wishId={w.id} onOpen={onOpenMeetup} />}
-                      </div>
-                    )}
-                  </div>
-                ))}
+        {page === 'others' && <>
+          <p className="text-sm2 text-zine-inkMuted">{onOpenPeople ? T.othersHint : 'Нажми, чтобы отметить такое же желание.'}</p>
+          {others.map(s => <button className={row + ' bg-zine-card'} key={JSON.stringify([s.kind,s.sport,s.timeWindow,s.placeId])}
+            disabled={busy || (!onOpenPeople && (s.includesMe || full))}
+            onClick={() => onOpenPeople ? onOpenPeople(s) : save({kind: s.kind, sport: s.sport, timeWindow: s.timeWindow, placeId: s.placeId})}>
+            <span>{wishCounter(s)}{placeName(s.placeId) && ` · ${placeName(s.placeId)}`}</span>
+            {onOpenPeople ? <ChevronRight className="shrink-0" size={18} /> : s.includesMe ? <Check size={18} /> : <Plus size={18} />}
+          </button>)}
+        </>}
+
+        {page === 'saved' && saved && <>
+          <div className="rounded-zine bg-zine-sage/10 p-4 space-y-3" role="status">
+            <div className="font-serif text-lead font-bold break-words">🙌 {capitalize(wishLine(saved))}</div>
+            {placeName(saved.placeId) && <p className="text-sm2">📍 {placeName(saved.placeId)}</p>}
+            {progress(saved)}
+          </div>
+          {people(saved.kind, saved.sport, saved.timeWindow, saved.placeId)}
+          {onOpenMeetup && allowsCounts(saved.kind) && <WishMeetupMatches wishId={saved.id} onOpen={onOpenMeetup} />}
+          <button className={row} onClick={() => { setSelectedWish(null); go('mine'); }}>{T.myWishesChip}<ChevronRight size={18} /></button>
+        </>}
+
+        {page === 'mine' && <>
+          <p className="text-sm2 text-zine-inkMuted">{full ? `Уже ${max} из ${max}. Убери одно желание, чтобы добавить новое.` :
+            mine.length ? `Активные желания · ${mine.length} из ${max}` : 'Здесь появятся твои желания и подходящие сходки.'}</p>
+          {mine.map(w => <div key={w.id} ref={selectedWish === w.id ? focused : undefined} className="space-y-2 p-4 bg-zine-card rounded-zine">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h4 className="font-serif text-body font-bold break-words">{kinds.find(t => t.key === w.kind)?.emoji || '✍️'} {capitalize(w.what)}</h4>
+                <p className="text-sm2 text-zine-inkMuted">{capitalize(w.when)} · {placeName(w.placeId) || (w.placeId ? 'Место выбрано' : 'Где угодно')}</p>
               </div>
-            </section>
-          )}
-          </>
-          )}
-        </div>
-      )}
-    </BottomSheet>
-  );
+              <button className="w-11 h-11 shrink-0 grid place-items-center rounded-full bg-zine-cardElevated active:scale-[0.98] transition-transform" aria-label={T.cancel}
+                disabled={busy} onClick={() => { tap(); setRemoving(w.id); }}><Trash2 size={18} /></button>
+            </div>
+            {removing === w.id && <div className="flex gap-2">
+              <button disabled={busy} className={row + ' bg-zine-cardElevated flex-1'} onClick={() => setRemoving(null)}>Оставить</button>
+              <button disabled={busy} className={row + ' text-zine-danger flex-1'} onClick={() => cancel(w.id)}>Убрать</button>
+            </div>}
+            {progress(w)}
+            {onOpenMeetup && allowsCounts(w.kind) && <>
+              <button aria-expanded={selectedWish === w.id} className={backStyle} onClick={() => { tap(); setSelectedWish(selectedWish === w.id ? null : w.id); }}>
+                {selectedWish === w.id ? 'Свернуть сходки' : 'Посмотреть сходки'} <ChevronRight size={16} />
+              </button>
+              {selectedWish === w.id && <WishMeetupMatches wishId={w.id} onOpen={onOpenMeetup} />}
+            </>}
+          </div>)}
+          {!full && <button disabled={busy} className={primary} onClick={() => go('all')}>{mine.length ? '+ Ещё желание' : 'Выбрать занятие'}</button>}
+        </>}
+      </>}
+    </div>
+  </BottomSheet>;
 };
 
 function WishMeetupMatches({ wishId, onOpen }: { wishId: string; onOpen: (event: AppEvent) => void }) {
@@ -542,10 +410,10 @@ function WishMeetupMatches({ wishId, onOpen }: { wishId: string; onOpen: (event:
   return (
     <div className="space-y-2 pb-1">
       {result.items.length ? (
-        <MeetupSuggestionRows items={result.items.map(event => ({ event }))} onOpen={({ event }) => {
+        <><h4 className="text-body font-bold">Подходящие сходки</h4><MeetupSuggestionRows items={result.items.map(event => ({ event }))} onOpen={({ event }) => {
           api.markWishMeetupOpened(wishId, event.id);
           onOpen(event);
-        }} />
+        }} /></>
       ) : <p className="text-sm2 text-zine-inkMuted">На это время подходящих сходок пока нет.</p>}
       {result.attempted ? <p className="py-2 text-sm2 text-zine-inkMuted">{result.sent
         ? 'Бот уже прислал новую сходку по этому желанию.'

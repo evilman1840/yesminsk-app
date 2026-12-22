@@ -28,8 +28,7 @@ import { PHOTO_TEXTS } from '../texts/photos';
 import { BUDDY_TEXTS } from '../texts/buddies';
 import { WishSheet, DELICATE_KINDS } from '../components/common/WishSheet';
 import { WishReel, pickReelWishes, reelSlotAfter } from '../components/common/WishReel';
-import { InfoToast } from '../components/ui/InfoToast';
-import { WISH_TEXTS, wishCounter, wishProgress, bareWishPhrase } from '../texts/wishes';
+import { WISH_TEXTS, bareWishPhrase } from '../texts/wishes';
 import { MEETUP_TEXTS as M, priceLabel } from '../texts/meetups';
 import { confirmAttendance } from '../context/eventUpdates';
 import { areaOf, distanceMeters, farMentionedArea, isKnownPoint, AREA_CHOICES } from '../utils/minskAreas';
@@ -474,7 +473,6 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   const [buddy, setBuddy] = useState<{ id: number; name: string } | null>(null); // «👯 Пойдём вместе»: кого бот позовёт после публикации
   // «Хочу сходить»: плашка в ленте и шторка
   const [isWishOpen, setIsWishOpen] = useState(false);
-  const [wishToast, setWishToast] = useState<{ sameCount: number; groupSize: number } | null>(null); // отметили желание: что дальше
   // Шторка открыта с уже выбранным видом (чип, пустой фильтр): быстрый режим — осталось «когда»
   const [wishPreset, setWishPreset] = useState<{ kind: string | null; window: WishWindow | null; quick: boolean } | null>(null);
   const openWish = (preset?: { kind: string | null; window?: WishWindow | null }, mine = false) => {
@@ -2903,31 +2901,19 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
             ((item) => {
               setIsWishOpen(false);
               setWishPlace(null);
+              setWishPreset(null);
               onOpenWishPeople(item);
             })
           }
-          onCreated={(sameCount, groupSize) => {
+          onOpenKind={onOpenWishKind && ((kind, includesMe) => {
             setIsWishOpen(false);
             setWishPlace(null);
             setWishPreset(null);
-            setWishToast({ sameCount, groupSize });
-            refreshWishes();
-          }}
+            onOpenWishKind(kind, includesMe);
+          })}
         />
       )}
       {hostDonateOpen && <HostDonateSheet onClose={() => setHostDonateOpen(false)} />}
-
-      {wishToast !== null && (
-        <InfoToast
-          title={WISH_TEXTS.toastTitle}
-          text={
-            wishToast.groupSize >= 2
-              ? wishProgress(wishToast.groupSize, proposeAt)
-              : [WISH_TEXTS.toastText, wishToast.sameCount > 0 ? WISH_TEXTS.sameCount(wishToast.sameCount) : ''].filter(Boolean).join(' ')
-          }
-          onDone={() => setWishToast(null)}
-        />
-      )}
 
       {isMapPickerOpen && (
         <MapPicker

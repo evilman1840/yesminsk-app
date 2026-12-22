@@ -699,7 +699,7 @@ class ApiService {
   }
 
   // «Хочу сходить»
-  async getWishes(): Promise<{ mine: WishItem[]; summary: WishSummaryItem[]; totalActive?: number; kindCounts?: Record<string, number>; maxActive: number; proposeAt?: number; stats?: MeetupStats }> {
+  async getWishes(): Promise<{ mine: WishItem[]; summary: WishSummaryItem[]; windowCounts?: Pick<WishSummaryItem, 'kind' | 'sport' | 'timeWindow' | 'count'>[]; totalActive?: number; kindCounts?: Record<string, number>; maxActive: number; proposeAt?: number; stats?: MeetupStats }> {
     return this.request('/wishes');
   }
   async createWish(data: { kind: string; sport?: string | null; timeWindow: WishWindow; placeId?: string | null }): Promise<{ wish: WishItem; sameCount: number }> {

@@ -13,11 +13,12 @@ const CLOSE_DISTANCE = 110; // протянуть вниз дальше — шт
  */
 export const BottomSheet: React.FC<{
   onClose: () => void;
+  onBack?: () => void;
   title?: string;
   children: React.ReactNode;
   headerAction?: React.ReactNode;
   footer?: React.ReactNode; // закреплено внизу шторки — главные кнопки всегда на виду
-}> = ({ onClose, title, children, headerAction, footer }) => {
+}> = ({ onClose, onBack, title, children, headerAction, footer }) => {
   const sheetRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -35,7 +36,7 @@ export const BottomSheet: React.FC<{
   };
 
   // Нативная «Назад» Telegram закрывает верхнюю шторку
-  useBackButton(closeAnimated);
+  useBackButton(onBack ?? closeAnimated);
 
   // Смахивание вниз пальцем. Слушатели нативные: touchmove должен уметь
   // отменять прокрутку страницы, а React вешает его пассивным

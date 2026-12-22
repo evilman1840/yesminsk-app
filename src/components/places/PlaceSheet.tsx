@@ -515,11 +515,6 @@ export const PlaceSheet: React.FC<{
             setIsWishOpen(false);
             loadWishes();
           }}
-          onCreated={(sameCount) => {
-            setIsWishOpen(false);
-            loadWishes();
-            setWishToast(sameCount);
-          }}
         />
       )}
       {wishToast !== null && (
