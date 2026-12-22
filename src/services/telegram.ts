@@ -230,6 +230,8 @@ export const telegramService = {
 
       // Переключаем тему вместе с Telegram
       webapp.onEvent('themeChanged', applyTheme);
+      // Синхронизируем состояние BackButton на старте (на главном экране должен быть крестик)
+      syncBackButton();
     } catch (e) {
       console.warn('Telegram WebApp init warning:', e);
     }

@@ -50,10 +50,10 @@ export function useMainButton(opts: {
  * Нативная кнопка «Назад» Telegram. null — на этом экране её нет.
  * Открытые поверх шторки перехватывают «Назад» первыми (стек обработчиков).
  */
-export function useBackButton(onBack: (() => void) | null) {
+export function useBackButton(onBack: (() => void) | null | undefined) {
   const handler = useRef(onBack);
   handler.current = onBack;
-  const active = onBack !== null;
+  const active = Boolean(onBack);
 
   useEffect(() => {
     if (!active) return;

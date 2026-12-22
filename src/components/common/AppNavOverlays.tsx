@@ -168,7 +168,7 @@ export const AppSideDrawer: React.FC<{
 }) => {
   const isAdmin = useIsAdmin();
   const reducedMotion = useReducedMotion();
-  useBackButton(open ? onClose : undefined);
+  useBackButton(open ? onClose : null);
 
   const pick = (fn: () => void) => {
     telegramService.haptic('selection');

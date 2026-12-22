@@ -22,10 +22,13 @@ export const BottomSheet: React.FC<{
   const contentRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const closingRef = useRef(false);
   const [dy, setDy] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
 
   const closeAnimated = () => {
+    if (closingRef.current) return;
+    closingRef.current = true;
     setIsDragging(false);
     setDy(window.innerHeight);
     window.setTimeout(() => onCloseRef.current(), 200);

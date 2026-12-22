@@ -5,6 +5,7 @@ import { AppEvent, eventCategoryOf, ForYouItem, MeetupCreateRequest } from '../.
 import type { Questionnaire } from '../../profile/questionnaire';
 import { api } from '../../services/api';
 import { telegramService } from '../../services/telegram';
+import { useBackButton } from '../../hooks/useTelegram';
 import { BottomSheet } from '../ui/BottomSheet';
 import { photoSrc } from './PhotoPicker';
 import { isOwnPhoto, thumb } from '../../utils/thumb';
@@ -263,7 +264,7 @@ export const WarmNewspaperScreen: React.FC<{
   }, [questionnaire]);
 
   // Нативная кнопка «Назад» в Telegram выходит из полноэкранной газеты в обычную ленту сходок с меню
-  useEffect(() => telegramService.pushBackHandler(onBrowseAll), [onBrowseAll]);
+  useBackButton(onBrowseAll);
 
   // Предстоящие живые сходки для счётчика «Все N сходок» и мягкого дополнения выпуска
   const upcomingEvents = useMemo(() => {
