@@ -1,8 +1,8 @@
-import { SerialTvSlot, useSerialTv } from '../serial/SerialBits';
+import { SerialTvSlot } from '../serial/SerialBits';
 import { NavDrawerSlot } from '../components/common/AppNavOverlays';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { thumb, NO_PHOTO } from '../utils/thumb';
-import { Plus, Check, Loader2, Edit2, Trash2, Repeat2, Navigation, MapPinned, Share2, ChevronRight, ChevronDown, Calendar, EyeOff, SlidersHorizontal, X, MapPin } from 'lucide-react';
+import { Plus, Check, Loader2, Edit2, Trash2, Repeat2, Navigation, MapPinned, Share2, ChevronRight, Calendar, EyeOff, SlidersHorizontal, X, MapPin } from 'lucide-react';
 import { AppEvent, AudienceGender, audienceLabel, EventCategory, EVENT_CATEGORIES_CONFIG, LEGACY_CATEGORIES, isLegacyCategory, eventCategoryOf, isGathering, isUnclaimedExternal, EventTag, EVENT_TAGS, JoinOptions, EventWhen, EVENT_WHEN, matchesWhen, EventPayload, EventTemplate, TemplateField, CUSTOM_TEMPLATE, SUPPORT_RULES, MeetupCreateRequest, MeetupPlace, MeetupFormSource, PlaceItem, WishSummaryItem, WishWindow, MeetupStats, PayTo, UserProfile } from '../types';
 import { telegramService } from '../services/telegram';
 import { api } from '../services/api';
@@ -357,7 +357,6 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   belarusView = false
 }) => {
   // Телевизор сериала в шапке (пока только у админов); без него — шапка как была
-  const tv = useSerialTv();
   const currentTgUser = telegramService.getUser();
   const currentUserId = propUserId || currentTgUser?.id;
   const eventsSource =
@@ -1347,29 +1346,6 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     activeCategory && { key: 'cat', label: `${activeCategory[2]} ${activeCategory[1]}`.trim(), onClear: () => setSelectedCategory('all') }
   ].filter(Boolean) as { key: string; label: string; onClear: () => void }[];
 
-  const filterButton = (shape: string) => (
-        <button
-          type="button"
-          onClick={() => {
-            telegramService.haptic('selection');
-            setIsFiltersOpen(true);
-          }}
-          aria-label={activeFilters > 0 ? `Фильтры: активных ${activeFilters}` : 'Фильтры'}
-          className={`relative w-11 h-11 shrink-0 ${shape} border flex items-center justify-center transition-transform active:scale-95 cursor-pointer ${
-            activeFilters > 0
-              ? 'bg-zine-ink border-zine-ink text-zine-paper'
-              : 'bg-zine-card border-zine-border text-zine-ink'
-          }`}
-        >
-          <SlidersHorizontal size={19} />
-          {activeFilters > 0 && (
-            <span className="absolute -top-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full bg-zine-terracotta text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-zine-paper">
-              {activeFilters}
-            </span>
-          )}
-        </button>
-  );
-
   // Открыть создание сходки, при выбранном дне в календаре — сразу подставить этот день на 19:00
   const openCreateWithSelectedDate = (source: MeetupFormSource = 'feed') => {
     const presetCat = selectedCategory === 'all' || selectedCategory === 'kids' ? undefined : selectedCategory;
@@ -1395,9 +1371,9 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
 
   return (
     <div className="h-full w-full bg-zine-paper flex flex-col overflow-hidden">
-      {/* Двухрядная просторная шапка: без скрытого скролла и обрезанных кнопок на 375px */}
+      {/* Шапка ленты сходок */}
       <div className="shrink-0 px-3 pt-2.5 pb-2 text-zine-ink space-y-2">
-        {/* Ряд 1: Меню ☰ · Тёплая газета «Для тебя» · ⭐ Мои · ❤️ Избранные · Аватарка */}
+        {/* Ряд 1: Меню ☰ · Тёплая газета «Для тебя» · ⭐ Мои · ❤️ Избранные · Сериал */}
         <div className="relative flex items-center gap-1.5">
           <NavDrawerSlot />
 
@@ -1458,7 +1434,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
             <Heart size={20} fill={onlyLiked ? 'currentColor' : 'none'} />
           </button>
 
-          {tv ? <SerialTvSlot /> : filterButton('rounded-full')}
+          <SerialTvSlot />
 
           {/* Подсказка под звездой: нажатие ведёт в «Мои», сама исчезает через 8 секунд */}
           {mineHint && (
@@ -1473,8 +1449,8 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
           )}
         </div>
 
-        {/* Ряд 2: Календарик дат · ⚙️ Фильтры · Хочу · + Собрать */}
-        <div className="flex items-center gap-1">
+        {/* Ряд 2: Календарик дат · Хочу · + Собрать */}
+        <div className="flex flex-wrap items-center gap-1 min-[390px]:gap-1.5">
           <button
             type="button"
             onClick={() => {
@@ -1482,24 +1458,21 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
               setIsCalendarOpen(true);
             }}
             aria-label={`Выбрать день: сейчас ${whenButtonLabel}`}
-            className={`min-w-0 h-11 px-2.5 rounded-full border flex items-center gap-1 transition-transform active:scale-[0.98] cursor-pointer ${
+            className={`grow h-11 px-1.5 min-[390px]:px-2.5 rounded-full border flex items-center justify-center gap-1 transition-transform active:scale-[0.98] cursor-pointer ${
               !onlyMine && !onlyLiked && hasDateFilter
                 ? 'bg-zine-ink border-zine-ink text-zine-paper font-bold'
                 : 'bg-zine-card border-zine-border text-zine-ink font-semibold'
             }`}
           >
-            <Calendar size={15} className="shrink-0 opacity-85" aria-hidden />
-            <span className="text-sm2 truncate">{whenButtonLabel}</span>
-            <ChevronDown size={14} className="shrink-0 opacity-70" aria-hidden />
+            <Calendar size={16} className="shrink-0 opacity-85 max-[339px]:hidden" aria-hidden />
+            <span className="text-sm2 whitespace-nowrap">{whenButtonLabel}</span>
           </button>
-
-          {tv && filterButton('rounded-full')}
 
           <button
             type="button"
             onClick={() => openWish()}
             aria-label={totalWishes === null ? 'Хочу: выбрать желание и посмотреть желания людей' : `Хочу: всего активных хотелок ${totalWishes}. Выбрать желание и посмотреть желания людей`}
-            className="shrink-0 h-11 px-2.5 rounded-full bg-zine-card border border-zine-border flex items-center gap-1 text-left active:scale-[0.98] transition-transform cursor-pointer"
+            className="shrink-0 h-11 px-1.5 min-[390px]:px-2.5 rounded-full bg-zine-card border border-zine-border flex items-center gap-1 text-left active:scale-[0.98] transition-transform cursor-pointer"
           >
             <span className="text-sm2 font-bold text-zine-ink whitespace-nowrap">{WISH_TEXTS.barTitle}</span>
             {totalWishes !== null && (
@@ -1509,15 +1482,13 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
             )}
           </button>
 
-          <span className="flex-1" aria-hidden />
-
           <button
             type="button"
             data-analytics="meetup_create"
             onClick={() => openCreateWithSelectedDate('feed')}
-            className="h-11 px-3 shrink-0 rounded-full bg-zine-terracotta active:bg-zine-terracottaHover text-white text-sm2 font-bold flex items-center justify-center gap-1 active:scale-[0.98] transition-transform cursor-pointer shadow-zine-sm"
+            className="h-11 px-2 min-[390px]:px-3 shrink-0 rounded-full bg-zine-terracotta active:bg-zine-terracottaHover text-white text-sm2 font-bold flex items-center justify-center gap-1 active:scale-[0.98] transition-transform cursor-pointer shadow-zine-sm"
           >
-            <Plus size={18} strokeWidth={2.5} />
+            <Plus className="max-[349px]:hidden" size={18} strokeWidth={2.5} />
             <span>{M.createButtonShort}</span>
           </button>
         </div>
@@ -1560,40 +1531,62 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
           </div>
         )}
 
-        {/* Компактная строка-ориентир: сколько сходок + переключатель «Карточки / По дням» */}
-        {eventCardsCount > 0 && (
-          <div className="flex items-center justify-between gap-2 pt-0.5">
-            <span className="text-cap font-semibold text-zine-inkMuted truncate tabular-nums">
-              {counterLabel}
-            </span>
-            <div
-              role="group"
-              aria-label="Режим отображения сходок"
-              className="shrink-0 p-0.5 rounded-full bg-zine-card border border-zine-border flex items-center"
+        {/* Строка-ориентир над лентой: счётчик сходок + кнопка фильтров ⚙️ + переключатель «Карточки / По дням» */}
+        <div className="flex items-center justify-between gap-2 pt-0.5">
+          <span className="text-cap font-semibold text-zine-inkMuted truncate tabular-nums">
+            {counterLabel}
+          </span>
+          <div className="shrink-0 flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                telegramService.haptic('selection');
+                setIsFiltersOpen(true);
+              }}
+              aria-label={activeFilters > 0 ? `Фильтры: активных ${activeFilters}` : 'Фильтры'}
+              className={`relative w-11 h-11 shrink-0 rounded-full border flex items-center justify-center transition-transform active:scale-95 cursor-pointer ${
+                activeFilters > 0
+                  ? 'bg-zine-ink border-zine-ink text-zine-paper'
+                  : 'bg-zine-card border-zine-border text-zine-ink'
+              }`}
             >
-              <button
-                type="button"
-                aria-pressed={viewMode === 'cards'}
-                onClick={() => changeViewMode('cards')}
-                className={`min-h-[30px] px-2.5 rounded-full text-cap font-bold transition-colors cursor-pointer ${
-                  viewMode === 'cards' ? 'bg-zine-cardElevated text-zine-ink shadow-zine-sm' : 'text-zine-inkMuted'
-                }`}
+              <SlidersHorizontal size={19} />
+              {activeFilters > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full bg-zine-terracotta text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-zine-paper">
+                  {activeFilters}
+                </span>
+              )}
+            </button>
+            {eventCardsCount > 0 && (
+              <div
+                role="group"
+                aria-label="Режим отображения сходок"
+                className="rounded-full bg-zine-card border border-zine-border flex items-center"
               >
-                Карточки
-              </button>
-              <button
-                type="button"
-                aria-pressed={viewMode === 'list'}
-                onClick={() => changeViewMode('list')}
-                className={`min-h-[30px] px-2.5 rounded-full text-cap font-bold transition-colors cursor-pointer ${
-                  viewMode === 'list' ? 'bg-zine-cardElevated text-zine-ink shadow-zine-sm' : 'text-zine-inkMuted'
-                }`}
-              >
-                По дням
-              </button>
-            </div>
+                <button
+                  type="button"
+                  aria-pressed={viewMode === 'cards'}
+                  onClick={() => changeViewMode('cards')}
+                  className={`min-h-[44px] px-2 rounded-full text-cap font-bold active:scale-[0.98] transition-transform cursor-pointer ${
+                    viewMode === 'cards' ? 'bg-zine-cardElevated text-zine-ink shadow-zine-sm' : 'text-zine-inkMuted'
+                  }`}
+                >
+                  Карточки
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={viewMode === 'list'}
+                  onClick={() => changeViewMode('list')}
+                  className={`min-h-[44px] px-2 rounded-full text-cap font-bold active:scale-[0.98] transition-transform cursor-pointer ${
+                    viewMode === 'list' ? 'bg-zine-cardElevated text-zine-ink shadow-zine-sm' : 'text-zine-inkMuted'
+                  }`}
+                >
+                  По дням
+                </button>
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </div>
 
       <div className="relative flex-1 min-h-0">
