@@ -2026,15 +2026,19 @@ export const App: React.FC = () => {
     ).length;
   }, [events, currentUser.telegramId]);
 
-  const drawerButton = isMeLoaded ? <NavDrawerButton unread={drawerBadgeCount} onClick={openActivity} /> : null;
+  const avatarProps = {
+    avatarUrl: currentUser.avatarUrl,
+    name: currentUser.name,
+    hasActiveStatus: Boolean(currentLiveStatus(currentUser.liveStatus)),
+    isVisible: currentUser.isProfileActive !== false
+  };
+  const drawerButton = !isMeLoaded ? null : currentScreen === 'events' ? (
+    <ProfileAvatarButton {...avatarProps} menuUnread={drawerBadgeCount + forYouUnseenCount} onClick={openActivity} />
+  ) : (
+    <NavDrawerButton unread={drawerBadgeCount} onClick={openActivity} />
+  );
   const profileAvatarButton = isMeLoaded ? (
-    <ProfileAvatarButton
-      avatarUrl={currentUser.avatarUrl}
-      name={currentUser.name}
-      hasActiveStatus={Boolean(currentLiveStatus(currentUser.liveStatus))}
-      isVisible={currentUser.isProfileActive !== false}
-      onClick={() => setIsAccountOpen(true)}
-    />
+    <ProfileAvatarButton {...avatarProps} onClick={() => setIsAccountOpen(true)} />
   ) : null;
 
   // «Первые шаги» для новичков
@@ -2599,11 +2603,6 @@ export const App: React.FC = () => {
                   onInitialEditUsed={() => setPendingEdit(null)}
                   openMineAt={openMineAt}
                   openLikedAt={openLikedAt}
-                  onOpenNewspaper={() => {
-                    fetchForYou();
-                    setIsNewspaperMode(true);
-                  }}
-                  forYouUnseenCount={forYouUnseenCount}
                   belarusView={isBelarusMapView}
                   onOpenWishKind={(kind, iWant) => setWishKind({ kind, iWant })}
                   onOpenWishPeople={(w) =>
@@ -2895,7 +2894,7 @@ export const App: React.FC = () => {
             open={isActivityOpen}
             onClose={() => setIsActivityOpen(false)}
             forYouUnseen={forYouUnseenCount}
-            forYouTotal={forYouItems.length}
+            onOpenProfile={currentScreen === 'events' ? () => setIsAccountOpen(true) : undefined}
             likesCount={likedMe.length}
             matchesCount={matches.length}
             unreadChatsCount={unreadChatsCount}

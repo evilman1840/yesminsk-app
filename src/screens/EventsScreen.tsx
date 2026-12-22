@@ -1,8 +1,7 @@
-import { SerialTvSlot } from '../serial/SerialBits';
 import { NavDrawerSlot } from '../components/common/AppNavOverlays';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { thumb, NO_PHOTO } from '../utils/thumb';
-import { Plus, Check, Loader2, Edit2, Trash2, Repeat2, Navigation, MapPinned, Share2, ChevronRight, Calendar, EyeOff, SlidersHorizontal, X, MapPin } from 'lucide-react';
+import { Plus, Check, Loader2, Edit2, Trash2, Repeat2, Navigation, MapPinned, Share2, ChevronRight, CalendarDays, ChevronDown, Star, EyeOff, SlidersHorizontal, X, MapPin } from 'lucide-react';
 import { AppEvent, AudienceGender, audienceLabel, EventCategory, EVENT_CATEGORIES_CONFIG, LEGACY_CATEGORIES, isLegacyCategory, eventCategoryOf, isGathering, isUnclaimedExternal, EventTag, EVENT_TAGS, JoinOptions, EventWhen, EVENT_WHEN, matchesWhen, EventPayload, EventTemplate, TemplateField, CUSTOM_TEMPLATE, SUPPORT_RULES, MeetupCreateRequest, MeetupPlace, MeetupFormSource, PlaceItem, WishSummaryItem, WishWindow, MeetupStats, PayTo, UserProfile } from '../types';
 import { telegramService } from '../services/telegram';
 import { api } from '../services/api';
@@ -220,8 +219,6 @@ export interface EventsScreenProps {
   onOpenWishKind?: (kind: string, includesMe: boolean) => void; // пилюля «☕ Кофе 30»: все, кто хочет этого в любое время
   openMineAt?: number; // переход из бокового меню в «⭐ Мои сходки»
   openLikedAt?: number; // переход из «Подобрано для тебя» в «❤️ Лайки»
-  onOpenNewspaper?: () => void; // возврат в полноэкранную «Тёплую газету · для тебя»
-  forYouUnseenCount?: number;
   belarusView?: boolean;
 }
 
@@ -352,8 +349,6 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   onInitialEditUsed,
   openMineAt,
   openLikedAt,
-  onOpenNewspaper,
-  forYouUnseenCount = 0,
   belarusView = false
 }) => {
   // Телевизор сериала в шапке (пока только у админов); без него — шапка как была
@@ -1329,18 +1324,10 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   // Пустая лента с фильтром: желание с тем же видом и временем, что выбраны в фильтре
   const emptyWishKind = selectedCategory !== 'all' && selectedCategory !== 'kids' ? wishKinds.find((t) => t.category === selectedCategory) || null : null;
   const emptyWishWindow: WishWindow | null = eventWhen === 'all' ? null : eventWhen;
-  // Выбранные режимы, даты и фильтры — наглядными чипами под шапкой, крестик сбрасывает
+  // Выбранные режимы и фильтры — наглядными чипами под шапкой, крестик сбрасывает
   const activeChips = [
     onlyMine && { key: 'mine', label: '⭐ Мои сходки', onClear: () => setOnlyMine(false) },
     onlyLiked && { key: 'liked', label: '❤️ Избранные', onClear: () => setOnlyLiked(false) },
-    !onlyMine && !onlyLiked && hasDateFilter && {
-      key: 'when',
-      label: `🗓 ${whenButtonLabel}`,
-      onClear: () => {
-        setSelectedDateKey(null);
-        setEventWhen('all');
-      }
-    },
     onlyFree && { key: 'free', label: '💚 Бесплатно', onClear: () => setOnlyFree(false) },
     onlyThreads && { key: 'threads', label: `@ ${M.externalFilterChip}`, onClear: () => setOnlyThreads(false) },
     activeCategory && { key: 'cat', label: `${activeCategory[2]} ${activeCategory[1]}`.trim(), onClear: () => setSelectedCategory('all') }
@@ -1361,43 +1348,38 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   };
 
   const eventCardsCount = filteredEvents.length;
-  const counterLabel = onlyMine
-    ? `Мои сходки · ${eventCardsCount}`
-    : onlyLiked
-      ? `Избранные · ${eventCardsCount}`
-      : viewMode === 'cards' && eventCardsCount > 0
-        ? `${Math.min(activeCardIndex + 1, eventCardsCount)} из ${eventCardsCount} ${plural(eventCardsCount, 'сходки', 'сходок', 'сходок')}`
-        : `${eventCardsCount} ${plural(eventCardsCount, 'сходка', 'сходки', 'сходок')}`;
+  const counterLabel = viewMode === 'cards' && eventCardsCount > 0
+    ? `${Math.min(activeCardIndex + 1, eventCardsCount)} из ${eventCardsCount}`
+    : `${eventCardsCount} ${plural(eventCardsCount, 'сходка', 'сходки', 'сходок')}`;
 
   return (
     <div className="h-full w-full bg-zine-paper flex flex-col overflow-hidden">
-      {/* Шапка ленты сходок */}
-      <div className="shrink-0 px-3 pt-2.5 pb-2 text-zine-ink space-y-2">
-        {/* Ряд 1: Меню ☰ · Тёплая газета «Для тебя» · ⭐ Мои · ❤️ Избранные · Сериал */}
-        <div className="relative flex items-center gap-1.5">
+      <div className="shrink-0 px-3 max-[379px]:px-2 pt-2.5 pb-2 text-zine-ink space-y-2">
+        <div className="relative flex items-center gap-1">
           <NavDrawerSlot />
+          <button
+            type="button"
+            onClick={() => openWish()}
+            aria-label={totalWishes === null ? 'Хочу: выбрать желание и посмотреть желания людей' : `Хочу: всего активных хотелок ${totalWishes}. Выбрать желание и посмотреть желания людей`}
+            className="flex-1 h-11 rounded-full bg-zine-mustard text-[#2B2623] flex items-center justify-center gap-1 max-[349px]:gap-0.5 active:scale-[0.98] transition-transform cursor-pointer"
+          >
+            {(totalWishes ?? 0) < 1000 && <span aria-hidden className="hidden min-[380px]:inline">🙋</span>}
+            <span className="text-[16px] max-[349px]:text-[14px] font-bold">{WISH_TEXTS.barTitle}</span>
+            {totalWishes !== null && (
+              <span className="min-w-[20px] h-5 px-1.5 max-[349px]:px-1 max-[349px]:text-[14px] shrink-0 rounded-full bg-[#2B2623] text-white text-[12px] font-bold tabular-nums flex items-center justify-center">
+                {totalWishes > 999 ? '999+' : totalWishes}
+              </span>
+            )}
+          </button>
 
-          {onOpenNewspaper ? (
-            <button
-              type="button"
-              aria-label="Открыть Тёплую газету для тебя"
-              onClick={() => {
-                telegramService.haptic('selection');
-                onOpenNewspaper();
-              }}
-              className="relative flex-1 min-w-0 h-11 px-3 rounded-full bg-zine-terracotta/12 border border-zine-terracotta/25 text-zine-terracotta text-sm2 font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform cursor-pointer"
-            >
-              <span className="text-[16px] leading-none shrink-0" aria-hidden>🗞</span>
-              <span className="truncate">Для тебя</span>
-              {forYouUnseenCount > 0 && (
-                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-zine-terracotta text-white text-[11px] font-extrabold leading-none flex items-center justify-center tabular-nums">
-                  {forYouUnseenCount > 9 ? '9+' : forYouUnseenCount}
-                </span>
-              )}
-            </button>
-          ) : (
-            <span className="flex-1 min-w-0 px-2 font-serif font-bold text-title text-zine-ink truncate">Сходки</span>
-          )}
+          <button
+            type="button"
+            data-analytics="meetup_create"
+            onClick={() => openCreateWithSelectedDate('feed')}
+            className="h-11 px-2 min-[380px]:px-3 max-[349px]:px-1 max-[349px]:text-[14px] shrink-0 rounded-full bg-zine-terracotta active:bg-zine-terracottaHover text-white text-sm2 font-bold flex items-center justify-center gap-1 active:scale-[0.98] transition-transform cursor-pointer shadow-zine-sm"
+          >
+            <span>{M.createButtonShort}</span>
+          </button>
 
           {/* ⭐ Мои сходки (повторное нажатие возвращает во «Все») */}
           <button
@@ -1405,13 +1387,13 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
             onClick={toggleMine}
             aria-label={M.mineFilter}
             aria-pressed={onlyMine}
-            className={`relative shrink-0 w-11 h-11 rounded-full border text-[16px] leading-none flex items-center justify-center transition-transform active:scale-95 cursor-pointer ${
+            className={`relative shrink-0 w-[44px] h-[44px] rounded-full flex items-center justify-center transition-transform active:scale-95 cursor-pointer ${
               onlyMine
-                ? 'bg-zine-ink border-zine-ink text-zine-paper shadow-zine-sm'
-                : 'bg-zine-card border-zine-border text-zine-ink'
+                ? 'bg-zine-ink text-zine-paper shadow-zine-sm'
+                : 'text-zine-mustard'
             } ${mineHint ? 'mine-pulse border-zine-mustard' : ''}`}
           >
-            <span aria-hidden>⭐</span>
+            <Star aria-hidden size={20} fill="currentColor" />
             {!onlyMine && upcomingMineCount > 0 && (
               <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-zine-terracotta text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-zine-paper">
                 {upcomingMineCount}
@@ -1425,16 +1407,14 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
             aria-label="Понравившиеся сходки"
             aria-pressed={onlyLiked}
             onClick={toggleLiked}
-            className={`shrink-0 w-11 h-11 rounded-full border flex items-center justify-center active:scale-95 transition-transform cursor-pointer ${
+            className={`-ml-1 shrink-0 w-[44px] h-[44px] rounded-full flex items-center justify-center active:scale-95 transition-transform cursor-pointer ${
               onlyLiked
                 ? 'bg-zine-terracotta border-zine-terracotta text-white shadow-zine-sm'
-                : 'bg-zine-card border-zine-border text-zine-terracotta'
+                : 'text-zine-terracotta'
             }`}
           >
             <Heart size={20} fill={onlyLiked ? 'currentColor' : 'none'} />
           </button>
-
-          <SerialTvSlot />
 
           {/* Подсказка под звездой: нажатие ведёт в «Мои», сама исчезает через 8 секунд */}
           {mineHint && (
@@ -1449,94 +1429,42 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
           )}
         </div>
 
-        {/* Ряд 2: Календарик дат · Хочу · + Собрать */}
-        <div className="flex flex-wrap items-center gap-1 min-[390px]:gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              telegramService.haptic('selection');
-              setIsCalendarOpen(true);
-            }}
-            aria-label={`Выбрать день: сейчас ${whenButtonLabel}`}
-            className={`grow h-11 px-1.5 min-[390px]:px-2.5 rounded-full border flex items-center justify-center gap-1 transition-transform active:scale-[0.98] cursor-pointer ${
-              !onlyMine && !onlyLiked && hasDateFilter
-                ? 'bg-zine-ink border-zine-ink text-zine-paper font-bold'
-                : 'bg-zine-card border-zine-border text-zine-ink font-semibold'
-            }`}
-          >
-            <Calendar size={16} className="shrink-0 opacity-85 max-[339px]:hidden" aria-hidden />
-            <span className="text-sm2 whitespace-nowrap">{whenButtonLabel}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openWish()}
-            aria-label={totalWishes === null ? 'Хочу: выбрать желание и посмотреть желания людей' : `Хочу: всего активных хотелок ${totalWishes}. Выбрать желание и посмотреть желания людей`}
-            className="shrink-0 h-11 px-1.5 min-[390px]:px-2.5 rounded-full bg-zine-card border border-zine-border flex items-center gap-1 text-left active:scale-[0.98] transition-transform cursor-pointer"
-          >
-            <span className="text-sm2 font-bold text-zine-ink whitespace-nowrap">{WISH_TEXTS.barTitle}</span>
-            {totalWishes !== null && (
-              <span className="min-w-[20px] h-5 px-1.5 shrink-0 rounded-full bg-zine-terracotta text-white text-[11px] font-bold tabular-nums flex items-center justify-center">
-                {totalWishes.toLocaleString('ru-RU')}
+        <div className="flex items-center justify-between gap-1">
+          <div className="flex items-center min-w-0">
+            <button
+              type="button"
+              onClick={() => {
+                telegramService.haptic('selection');
+                setIsCalendarOpen(true);
+              }}
+              aria-label={`Выбрать день: сейчас ${whenButtonLabel}, ${counterLabel}`}
+              className="flex items-center gap-1.5 min-h-[44px] text-left transition-transform active:scale-[0.98] cursor-pointer"
+            >
+              {!hasDateFilter && <CalendarDays size={20} className="max-[349px]:hidden" aria-hidden />}
+              <span>
+                <span className="flex items-center gap-1 text-sm2 max-[349px]:text-cap font-bold whitespace-nowrap">
+                  {whenButtonLabel}
+                  {!hasDateFilter && <ChevronDown size={14} aria-hidden />}
+                </span>
+                <span className="block text-[12px] font-semibold text-zine-inkMuted tabular-nums">{counterLabel}</span>
               </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            data-analytics="meetup_create"
-            onClick={() => openCreateWithSelectedDate('feed')}
-            className="h-11 px-2 min-[390px]:px-3 shrink-0 rounded-full bg-zine-terracotta active:bg-zine-terracottaHover text-white text-sm2 font-bold flex items-center justify-center gap-1 active:scale-[0.98] transition-transform cursor-pointer shadow-zine-sm"
-          >
-            <Plus className="max-[349px]:hidden" size={18} strokeWidth={2.5} />
-            <span>{M.createButtonShort}</span>
-          </button>
-        </div>
-
-        {/* Активные чипы быстрого сброса (если выбрана дата, фильтр или личный режим) */}
-        {activeChips.length > 0 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
-            {activeChips.map((c) => (
+            </button>
+            {hasDateFilter && (
               <button
-                key={c.key}
                 type="button"
+                aria-label="Сбросить дату"
                 onClick={() => {
                   telegramService.haptic('selection');
-                  c.onClear();
-                }}
-                className="h-8 pl-2.5 pr-2 shrink-0 rounded-full bg-zine-ink text-zine-paper text-cap font-semibold flex items-center gap-1 cursor-pointer active:scale-95 transition-transform"
-              >
-                <span className="whitespace-nowrap">{c.label}</span>
-                <X size={14} className="opacity-70" />
-              </button>
-            ))}
-            {activeChips.length >= 2 && (
-              <button
-                type="button"
-                onClick={() => {
-                  telegramService.haptic('light');
-                  setOnlyMine(false);
-                  setOnlyLiked(false);
-                  setOnlyFree(false);
-                  setOnlyThreads(false);
-                  setSelectedCategory('all');
                   setSelectedDateKey(null);
                   setEventWhen('all');
                 }}
-                className="h-8 px-2.5 shrink-0 rounded-full bg-zine-card border border-zine-border text-cap font-semibold text-zine-inkMuted whitespace-nowrap cursor-pointer"
+                className="w-[44px] h-[44px] shrink-0 grid place-items-center active:scale-[0.98] transition-transform"
               >
-                Сбросить всё
+                <X size={17} />
               </button>
             )}
           </div>
-        )}
-
-        {/* Строка-ориентир над лентой: счётчик сходок + кнопка фильтров ⚙️ + переключатель «Карточки / По дням» */}
-        <div className="flex items-center justify-between gap-2 pt-0.5">
-          <span className="text-cap font-semibold text-zine-inkMuted truncate tabular-nums">
-            {counterLabel}
-          </span>
-          <div className="shrink-0 flex items-center gap-1.5">
+          <div className="shrink-0 flex items-center gap-1">
             <button
               type="button"
               onClick={() => {
@@ -1544,7 +1472,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                 setIsFiltersOpen(true);
               }}
               aria-label={activeFilters > 0 ? `Фильтры: активных ${activeFilters}` : 'Фильтры'}
-              className={`relative w-11 h-11 shrink-0 rounded-full border flex items-center justify-center transition-transform active:scale-95 cursor-pointer ${
+              className={`relative w-[44px] h-[44px] shrink-0 rounded-full border flex items-center justify-center transition-transform active:scale-95 cursor-pointer ${
                 activeFilters > 0
                   ? 'bg-zine-ink border-zine-ink text-zine-paper'
                   : 'bg-zine-card border-zine-border text-zine-ink'
@@ -1567,7 +1495,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                   type="button"
                   aria-pressed={viewMode === 'cards'}
                   onClick={() => changeViewMode('cards')}
-                  className={`min-h-[44px] px-2 rounded-full text-cap font-bold active:scale-[0.98] transition-transform cursor-pointer ${
+                  className={`relative min-h-[44px] px-2 max-[379px]:px-1.5 max-[349px]:px-1 max-[349px]:text-[12px] rounded-full text-cap font-bold active:scale-[0.98] transition-transform cursor-pointer ${
                     viewMode === 'cards' ? 'bg-zine-cardElevated text-zine-ink shadow-zine-sm' : 'text-zine-inkMuted'
                   }`}
                 >
@@ -1577,7 +1505,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                   type="button"
                   aria-pressed={viewMode === 'list'}
                   onClick={() => changeViewMode('list')}
-                  className={`min-h-[44px] px-2 rounded-full text-cap font-bold active:scale-[0.98] transition-transform cursor-pointer ${
+                  className={`relative min-h-[44px] px-2 max-[379px]:px-1.5 max-[349px]:px-1 max-[349px]:text-[12px] rounded-full text-cap font-bold active:scale-[0.98] transition-transform cursor-pointer ${
                     viewMode === 'list' ? 'bg-zine-cardElevated text-zine-ink shadow-zine-sm' : 'text-zine-inkMuted'
                   }`}
                 >
@@ -1587,6 +1515,43 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
             )}
           </div>
         </div>
+        {/* Активные чипы быстрого сброса (если выбран фильтр или личный режим) */}
+        {activeChips.length > 0 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+            {activeChips.map((c) => (
+              <button
+                key={c.key}
+                type="button"
+                onClick={() => {
+                  telegramService.haptic('selection');
+                  c.onClear();
+                }}
+                className="h-8 pl-2.5 pr-2 shrink-0 rounded-full bg-zine-ink text-zine-paper text-cap font-semibold flex items-center gap-1 cursor-pointer active:scale-95 transition-transform"
+              >
+                <span className="whitespace-nowrap">{c.label}</span>
+                <X size={14} className="opacity-70" />
+              </button>
+            ))}
+            {(activeChips.length >= 2 || hasDateFilter) && (
+              <button
+                type="button"
+                onClick={() => {
+                  telegramService.haptic('light');
+                  setOnlyMine(false);
+                  setOnlyLiked(false);
+                  setOnlyFree(false);
+                  setOnlyThreads(false);
+                  setSelectedCategory('all');
+                  setSelectedDateKey(null);
+                  setEventWhen('all');
+                }}
+                className="h-8 px-2.5 shrink-0 rounded-full bg-zine-card border border-zine-border text-cap font-semibold text-zine-inkMuted whitespace-nowrap cursor-pointer"
+              >
+                Сбросить всё
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="relative flex-1 min-h-0">

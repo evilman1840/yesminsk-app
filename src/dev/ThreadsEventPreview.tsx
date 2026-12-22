@@ -284,8 +284,6 @@ export function ThreadsEventPreview() {
             currentUser={{ name: 'Аня', gender: 'female', questionnaire }}
             currentUserId={999001}
             onJoin={handleJoin}
-            onOpenNewspaper={() => setNewspaperMode(true)}
-            forYouUnseenCount={2}
           />
         )}
       </div>

@@ -63,23 +63,25 @@ export const NavDrawerButton: React.FC<{
 );
 
 /**
- * Правая кнопка шапки на всех экранах: всегда открывает карточку «Мой профиль и статус»
+ * В «Сходках» аватар объединён с меню, на остальных экранах открывает профиль.
  */
 export const ProfileAvatarButton: React.FC<{
   avatarUrl?: string;
   name?: string;
+  menuUnread?: number;
   hasActiveStatus: boolean;
   isVisible: boolean;
   onClick: () => void;
-}> = ({ avatarUrl, name, hasActiveStatus, isVisible, onClick }) => (
+}> = ({ avatarUrl, name, hasActiveStatus, isVisible, menuUnread, onClick }) => (
   <button
-    data-analytics="nav_avatar"
+    data-analytics={menuUnread === undefined ? 'nav_avatar' : 'nav_menu'}
+    data-analytics-badge={menuUnread === undefined ? undefined : menuUnread > 0}
     type="button"
     onClick={() => {
       telegramService.haptic('light');
       onClick();
     }}
-    aria-label="Мой профиль, статус и настройки"
+    aria-label={menuUnread === undefined ? 'Мой профиль, статус и настройки' : menuUnread ? `Меню и профиль: новых ${menuUnread}` : 'Меню и профиль'}
     className={`relative shrink-0 w-11 h-11 rounded-full p-0.5 border-2 bg-zine-cardElevated grid place-items-center transition-transform active:scale-[0.97] motion-reduce:transition-none cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-zine-terracotta ${
       !isVisible ? 'border-zine-plum/60' : hasActiveStatus ? 'border-zine-sage' : 'border-zine-border'
     }`}
@@ -91,7 +93,18 @@ export const ProfileAvatarButton: React.FC<{
         {name?.trim().slice(0, 1) || 'Я'}
       </span>
     )}
-    {!isVisible ? (
+    {menuUnread !== undefined ? (
+      <>
+        <span aria-hidden className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-zine-ink text-zine-paper grid place-items-center ring-2 ring-zine-paper">
+          <Menu size={14} />
+        </span>
+        {menuUnread > 0 && (
+          <span aria-hidden className="absolute -top-1 -left-1 min-w-[18px] px-1 rounded-full bg-zine-terracotta text-white text-[12px] leading-[18px] font-bold ring-2 ring-zine-paper">
+            {menuUnread > 99 ? '99+' : menuUnread}
+          </span>
+        )}
+      </>
+    ) : !isVisible ? (
       <span aria-hidden className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-zine-plum text-white grid place-items-center ring-2 ring-zine-paper">
         <EyeOff size={10} />
       </span>
@@ -114,7 +127,7 @@ export const AppSideDrawer: React.FC<{
   open: boolean;
   onClose: () => void;
   forYouUnseen: number;
-  forYouTotal: number;
+  onOpenProfile?: () => void;
   likesCount: number;
   matchesCount: number;
   unreadChatsCount: number;
@@ -142,7 +155,7 @@ export const AppSideDrawer: React.FC<{
   open,
   onClose,
   forYouUnseen,
-  forYouTotal,
+  onOpenProfile,
   likesCount,
   matchesCount,
   unreadChatsCount,
@@ -237,6 +250,9 @@ export const AppSideDrawer: React.FC<{
 
             {/* Прокручиваемый список разделов */}
             <div className="flex-1 overflow-y-auto overscroll-contain px-3 py-3 space-y-4 pb-[max(20px,env(safe-area-inset-bottom))]">
+              {onOpenProfile && (
+                <DrawerSimpleRow emoji="👤" element="nav_avatar" title="Мой профиль" onClick={() => pick(onOpenProfile)} />
+              )}
               {isAdmin && onOpenAdminEvents && (
                 <section className="space-y-1.5">
                   <h2 className="px-2 text-xs font-bold uppercase tracking-wider text-zine-inkMuted">Модератор</h2>
@@ -257,7 +273,17 @@ export const AppSideDrawer: React.FC<{
 
               {/* Блок 1: Входящие и уведомления */}
               <section className="space-y-1.5">
-                <h2 className="px-2 text-xs font-bold uppercase tracking-wider text-zine-inkMuted">Для тебя</h2>
+                <h2 className="px-2 text-xs font-bold uppercase tracking-wider text-zine-inkMuted">Входящие</h2>
+
+                <DrawerInboxRow
+                  emoji="🗞"
+                  element="menu_for_you"
+                  title="Для тебя"
+                  subtitle="Тёплая газета и подборка сходок"
+                  pill={forYouUnseen > 0 ? `${forYouUnseen} нов.` : undefined}
+                  pillTone="terracotta"
+                  onClick={() => pick(onOpenForYou)}
+                />
 
                 <DrawerInboxRow
                   emoji="👋"
