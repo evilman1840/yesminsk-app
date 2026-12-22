@@ -371,7 +371,7 @@ export const App: React.FC = () => {
   } | null>(null);
   const activeSmartInviteRef = useRef<string | null>(null);
   const [smartInviteEventId, setSmartInviteEventId] = useState<string | null>(null);
-  const [isNewspaperMode, setIsNewspaperMode] = useState(true);
+  const [isNewspaperMode, setIsNewspaperMode] = useState(false);
   const forYouLoadedOnceRef = useRef(false);
   const forYouActedRef = useRef<Set<string>>(new Set());
   const [goTogetherWith, setGoTogetherWith] = useState<UserProfile | null>(null); // «👯 Пойдём на сходку вместе» из «На связи»

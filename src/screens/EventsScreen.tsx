@@ -2,7 +2,7 @@ import { SerialTvSlot, useSerialTv } from '../serial/SerialBits';
 import { NavDrawerSlot } from '../components/common/AppNavOverlays';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { thumb, NO_PHOTO } from '../utils/thumb';
-import { Plus, Check, Loader2, Edit2, Trash2, Repeat2, Navigation, MapPinned, Share2, ChevronRight, EyeOff, SlidersHorizontal, X, MapPin } from 'lucide-react';
+import { Plus, Check, Loader2, Edit2, Trash2, Repeat2, Navigation, MapPinned, Share2, ChevronRight, ChevronDown, Calendar, EyeOff, SlidersHorizontal, X, MapPin } from 'lucide-react';
 import { AppEvent, AudienceGender, audienceLabel, EventCategory, EVENT_CATEGORIES_CONFIG, LEGACY_CATEGORIES, isLegacyCategory, eventCategoryOf, isGathering, isUnclaimedExternal, EventTag, EVENT_TAGS, JoinOptions, EventWhen, EVENT_WHEN, matchesWhen, EventPayload, EventTemplate, TemplateField, CUSTOM_TEMPLATE, SUPPORT_RULES, MeetupCreateRequest, MeetupPlace, MeetupFormSource, PlaceItem, WishSummaryItem, WishWindow, MeetupStats, PayTo, UserProfile } from '../types';
 import { telegramService } from '../services/telegram';
 import { api } from '../services/api';
@@ -44,6 +44,13 @@ import { DraftCardUser, isDraftNoteSnoozed, PersonalDraftNoteReel } from '../com
 import { EVENT_UPDATED } from '../context/eventUpdates';
 import { EVENT_DELETED } from '../context/admin';
 import { findCityBySlug, formatEventLocation, inBelarusBounds } from '../config/belarusCities';
+import {
+  EventsCalendarSheet,
+  EventsDayListView,
+  formatWhenButtonLabel,
+  matchesDateFilter,
+  parseLocalDateKey
+} from '../components/events/EventsCalendarAndList';
 
 export const MINSK_SPOTS_PRESETS: Array<{ name: string; aliases: string[]; coords: [number, number] }> = [
   { name: 'ул. Ленина 5', aliases: ['ленина 5', 'ленина, 5', 'ул. ленина 5', 'ленина'], coords: [53.8998, 27.5585] },
@@ -221,6 +228,84 @@ export interface EventsScreenProps {
 // 🏆 «Организаторы месяца»: открывал ли хоть раз (пока нет — кубок мигает)
 const HOSTS_SEEN_KEY = 'yesminsk_hosts_seen';
 const CREATE_HOW_HIDDEN_KEY = 'yesminsk_create_how_hidden';
+const EVENTS_VIEW_MODE_KEY = 'yesminsk_events_view_mode';
+
+function buildDevPreviewEvents(): AppEvent[] {
+  const mkDate = (addDays: number, hour: number, minute = 0) => {
+    const d = new Date();
+    d.setDate(d.getDate() + addDays);
+    d.setHours(hour, minute, 0, 0);
+    return d.toISOString();
+  };
+  return [
+    {
+      id: 'dev-ev-1',
+      title: 'Вечерний фильтр-кофе и знакомство в Осмоловке',
+      description: 'Берём кофе и неспешно гуляем по тихим улочкам центра.',
+      category: 'cafe',
+      locationName: 'ул. Киселёва, 20',
+      coordinates: [53.9115, 27.5612],
+      dateTime: mkDate(0, 19, 30),
+      creator: { telegramId: 9101, name: 'Даша', avatarUrl: '/no-photo.svg' },
+      participantsCount: 4,
+      maxParticipants: 6,
+      isJoined: false,
+      isPaid: false,
+      welcomesSolo: true
+    },
+    {
+      id: 'dev-ev-2',
+      title: 'Настолки после работы: Имаджинариум и Кодовые имена',
+      description: 'Лёгкие игры для новичков, правила объясним за две минуты.',
+      category: 'boardgames',
+      locationName: 'Немига, 3',
+      coordinates: [53.9045, 27.552],
+      dateTime: mkDate(1, 19, 0),
+      creator: { telegramId: 9102, name: 'Артём', avatarUrl: '/no-photo.svg' },
+      participantsCount: 5,
+      maxParticipants: 8,
+      isJoined: false,
+      isPaid: true,
+      price: 10,
+      payTo: 'venue'
+    },
+    {
+      id: 'dev-ev-3',
+      title: 'Ищу компанию на выставку и горячий какао',
+      description: 'Хочется выбраться в субботу днём и обсудить впечатления.',
+      category: 'exhibition',
+      locationName: 'ул. Ленина, 20',
+      coordinates: [53.8985, 27.5615],
+      dateTime: mkDate(4, 15, 0),
+      creator: { telegramId: 9103, name: 'Катя', avatarUrl: '/no-photo.svg' },
+      participantsCount: 2,
+      maxParticipants: 0,
+      isJoined: false,
+      isPaid: false,
+      external: {
+        platform: 'threads',
+        url: 'https://www.threads.net',
+        authorHandle: 'katya_minsk',
+        authorName: 'Катя'
+      }
+    },
+    {
+      id: 'dev-ev-4',
+      title: 'Зимняя прогулка в парке Челюскинцев',
+      description: 'Берём термосы с чаем и идём кормить белок.',
+      category: 'walk',
+      locationName: 'Парк Челюскинцев, главный вход',
+      coordinates: [53.924, 27.615],
+      dateTime: mkDate(4, 12, 30),
+      creator: { telegramId: 9104, name: 'Максим', avatarUrl: '/no-photo.svg' },
+      participantsCount: 6,
+      maxParticipants: 10,
+      isJoined: true,
+      isPaid: false,
+      welcomesSolo: true
+    }
+  ];
+}
 
 // Порядок шаблонов по реальному спросу из базы (подстраховка, если на сервере ещё старый порядок)
 const DEMAND_TEMPLATE_ORDER = ['walk', 'coffee', 'boardgames', 'cinema', 'sport', 'learn', 'relax', 'support', 'expo', 'skiing'];
@@ -275,10 +360,29 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   const tv = useSerialTv();
   const currentTgUser = telegramService.getUser();
   const currentUserId = propUserId || currentTgUser?.id;
+  const eventsSource =
+    import.meta.env.DEV &&
+    events.length === 0 &&
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('devEvents') === '1'
+      ? buildDevPreviewEvents()
+      : events;
+  // Заменяем пустой список на демо-сходки только при ?devEvents=1 в локальной разработке
+  events = eventsSource;
 
   // 'kids' — «👶 С детьми»: сходки, куда можно с детьми
   const [selectedCategory, setSelectedCategory] = useState<EventCategory | 'all' | 'kids'>('all');
   const [eventWhen, setEventWhen] = useState<EventWhen>('all'); // сегодня / завтра / выходные
+  const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null); // конкретная дата YYYY-MM-DD из календарика
+  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<'cards' | 'list'>(() => {
+    try {
+      return localStorage.getItem(EVENTS_VIEW_MODE_KEY) === 'list' ? 'list' : 'cards';
+    } catch {
+      return 'cards';
+    }
+  });
+  const [activeCardIndex, setActiveCardIndex] = useState(0);
   const [onlyMine, setOnlyMine] = useState(false); // «⭐ Мои»: собираю или иду
   const [onlyLiked, setOnlyLiked] = useState(false);
   const [onlyThreads, setOnlyThreads] = useState(false); // «@ Из Threads»: городские находки из Threads
@@ -532,11 +636,45 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     telegramService.haptic('selection');
     setOnlyMine(true);
     setEventWhen('all');
+    setSelectedDateKey(null);
     setMineHint(false);
     try {
       localStorage.setItem(MINE_HINT_KEY, JSON.stringify({ n: MINE_HINT_TIMES, at: Date.now() }));
     } catch {}
   };
+  const toggleMine = () => {
+    if (onlyMine) {
+      telegramService.haptic('selection');
+      setOnlyMine(false);
+      return;
+    }
+    openMine();
+  };
+  const toggleLiked = () => {
+    telegramService.haptic('selection');
+    if (onlyLiked) {
+      setOnlyLiked(false);
+      return;
+    }
+    setOnlyLiked(true);
+    setOnlyMine(false);
+    setOnlyThreads(false);
+    setMineHint(false);
+    setEventWhen('all');
+    setSelectedDateKey(null);
+    setSelectedCategory('all');
+  };
+  const changeViewMode = (next: 'cards' | 'list') => {
+    if (viewMode === next) return;
+    telegramService.haptic('selection');
+    setViewMode(next);
+    try {
+      localStorage.setItem(EVENTS_VIEW_MODE_KEY, next);
+    } catch {}
+  };
+  useEffect(() => {
+    setActiveCardIndex(0);
+  }, [onlyLiked, onlyMine, onlyThreads, onlyFree, selectedCategory, eventWhen, selectedDateKey]);
   useEffect(() => {
     if (openMineAt) openMine();
   }, [openMineAt]);
@@ -545,6 +683,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     setOnlyMine(false);
     setOnlyThreads(false);
     setOnlyFree(false);
+    setSelectedDateKey(null);
     setOnlyLiked(true);
     setLikesRetry((r) => r + 1);
   }, [openLikedAt]);
@@ -557,13 +696,28 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     (e) => !e.isPaid && !notInterestedEvents.has(String(e.id)) && Number(e.creator?.telegramId) !== Number(currentUserId) && new Date(e.dateTime).getTime() > Date.now() - 30 * 60 * 1000
   ).length;
 
+  // Сходки для подсчёта точек и цифр в календарике (с учётом выбранной категории, «Бесплатно» и «Из Threads»)
+  const calendarScopeEvents = (selectedCategory === 'all'
+    ? events
+    : selectedCategory === 'kids'
+    ? events.filter((e) => e.tags?.includes('kids'))
+    : events.filter((e) => e.category === selectedCategory)
+  ).filter(
+    (e) =>
+      !notInterestedEvents.has(String(e.id)) &&
+      (!onlyThreads || Boolean(e.external)) &&
+      (!onlyFree || !e.isPaid) &&
+      Number(e.creator?.telegramId) !== Number(currentUserId) &&
+      new Date(e.dateTime).getTime() > Date.now() - 30 * 60 * 1000
+  );
+
   const filteredEvents = (onlyLiked ? likedEvents : selectedCategory === 'all'
     ? events
     : selectedCategory === 'kids'
     ? events.filter((e) => e.tags?.includes('kids'))
     : events.filter((e) => e.category === selectedCategory)
   )
-    .filter((e) => !notInterestedEvents.has(String(e.id)) && (!onlyThreads || Boolean(e.external)) && (!onlyFree || !e.isPaid) && (onlyLiked || matchesWhen(e.dateTime, eventWhen)))
+    .filter((e) => !notInterestedEvents.has(String(e.id)) && (!onlyThreads || Boolean(e.external)) && (!onlyFree || !e.isPaid) && (onlyLiked || matchesDateFilter(e.dateTime, eventWhen, selectedDateKey)))
     // «⭐ Мои»: что я собираю и куда иду. Во «Все» своих не показываем — они в «Мои»
     .filter((e) => {
       const mine = Number(e.creator?.telegramId) === Number(currentUserId);
@@ -1167,6 +1321,8 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   const categoryItems = [['all', 'Все', ''], ...categoryIds.map((c) => [c, EVENT_CATEGORIES_CONFIG[c].label, EVENT_CATEGORIES_CONFIG[c].emoji]), ['kids', 'С детьми', '👶']] as [EventCategory | 'all' | 'kids', string, string][];
   const activeCategory = selectedCategory !== 'all' ? categoryItems.find(([id]) => id === selectedCategory) : undefined;
   const activeFilters = Number(selectedCategory !== 'all') + Number(onlyThreads) + Number(onlyFree);
+  const hasDateFilter = Boolean(selectedDateKey) || eventWhen !== 'all';
+  const whenButtonLabel = formatWhenButtonLabel(eventWhen, selectedDateKey);
   // «Хочу сходить» в одно нажатие: виды желаний чипами, у каждого — сколько людей уже хотят (кроме меня; «поныть» без счётчика)
   const wishKinds = (templates || []).filter((t) => t.key !== CUSTOM_TEMPLATE && t.wishPhrase);
   // Разные люди, а не сумма по «когда» и местам: того, кто хочет на кофе и на неделе, и в выходные, считаем один раз
@@ -1174,8 +1330,18 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   // Пустая лента с фильтром: желание с тем же видом и временем, что выбраны в фильтре
   const emptyWishKind = selectedCategory !== 'all' && selectedCategory !== 'kids' ? wishKinds.find((t) => t.category === selectedCategory) || null : null;
   const emptyWishWindow: WishWindow | null = eventWhen === 'all' ? null : eventWhen;
-  // Выбранное в шторке — чипами под шапкой, крестик сбрасывает
+  // Выбранные режимы, даты и фильтры — наглядными чипами под шапкой, крестик сбрасывает
   const activeChips = [
+    onlyMine && { key: 'mine', label: '⭐ Мои сходки', onClear: () => setOnlyMine(false) },
+    onlyLiked && { key: 'liked', label: '❤️ Избранные', onClear: () => setOnlyLiked(false) },
+    !onlyMine && !onlyLiked && hasDateFilter && {
+      key: 'when',
+      label: `🗓 ${whenButtonLabel}`,
+      onClear: () => {
+        setSelectedDateKey(null);
+        setEventWhen('all');
+      }
+    },
     onlyFree && { key: 'free', label: '💚 Бесплатно', onClear: () => setOnlyFree(false) },
     onlyThreads && { key: 'threads', label: `@ ${M.externalFilterChip}`, onClear: () => setOnlyThreads(false) },
     activeCategory && { key: 'cat', label: `${activeCategory[2]} ${activeCategory[1]}`.trim(), onClear: () => setSelectedCategory('all') }
@@ -1183,227 +1349,251 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
 
   const filterButton = (shape: string) => (
         <button
+          type="button"
           onClick={() => {
             telegramService.haptic('selection');
             setIsFiltersOpen(true);
           }}
-          aria-label={activeFilters > 0 ? `Фильтры: ${activeFilters}` : 'Фильтры'}
-          className={`relative w-11 h-11 shrink-0 ${shape} flex items-center justify-center transition-colors cursor-pointer ${
-            activeFilters > 0 ? 'bg-zine-ink text-zine-paper' : 'bg-zine-card text-zine-ink'
+          aria-label={activeFilters > 0 ? `Фильтры: активных ${activeFilters}` : 'Фильтры'}
+          className={`relative w-11 h-11 shrink-0 ${shape} border flex items-center justify-center transition-transform active:scale-95 cursor-pointer ${
+            activeFilters > 0
+              ? 'bg-zine-ink border-zine-ink text-zine-paper'
+              : 'bg-zine-card border-zine-border text-zine-ink'
           }`}
         >
-          <SlidersHorizontal size={20} />
+          <SlidersHorizontal size={19} />
           {activeFilters > 0 && (
-            <span className="absolute -top-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full bg-zine-terracotta text-white text-[11px] font-bold flex items-center justify-center">
+            <span className="absolute -top-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full bg-zine-terracotta text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-zine-paper">
               {activeFilters}
             </span>
           )}
         </button>
   );
 
+  // Открыть создание сходки, при выбранном дне в календаре — сразу подставить этот день на 19:00
+  const openCreateWithSelectedDate = (source: MeetupFormSource = 'feed') => {
+    const presetCat = selectedCategory === 'all' || selectedCategory === 'kids' ? undefined : selectedCategory;
+    handleOpenCreateModal(presetCat, undefined, source);
+    if (selectedCategory === 'kids') setTags(['kids']);
+    if (selectedDateKey) {
+      const d = parseLocalDateKey(selectedDateKey);
+      d.setHours(19, 0, 0, 0);
+      if (d.getTime() > Date.now()) {
+        setDateTime(toLocalInput(d));
+      }
+    }
+  };
+
+  const eventCardsCount = filteredEvents.length;
+  const counterLabel = onlyMine
+    ? `Мои сходки · ${eventCardsCount}`
+    : onlyLiked
+      ? `Избранные · ${eventCardsCount}`
+      : viewMode === 'cards' && eventCardsCount > 0
+        ? `${Math.min(activeCardIndex + 1, eventCardsCount)} из ${eventCardsCount} ${plural(eventCardsCount, 'сходки', 'сходок', 'сходок')}`
+        : `${eventCardsCount} ${plural(eventCardsCount, 'сходка', 'сходки', 'сходок')}`;
+
   return (
     <div className="h-full w-full bg-zine-paper flex flex-col overflow-hidden">
-      {/* Шапка на однотонном фоне, чтобы карточка была чистой. Название экрана уже есть в нижнем меню */}
-      <div className="shrink-0 px-3 pt-3 pb-3 text-zine-ink">
+      {/* Двухрядная просторная шапка: без скрытого скролла и обрезанных кнопок на 375px */}
+      <div className="shrink-0 px-3 pt-2.5 pb-2 text-zine-ink space-y-2">
+        {/* Ряд 1: Меню ☰ · Тёплая газета «Для тебя» · ⭐ Мои · ❤️ Избранные · Аватарка */}
         <div className="relative flex items-center gap-1.5">
           <NavDrawerSlot />
-          {/* ⭐ мои (собираю или иду), затем когда: все / сегодня / завтра / выходные — как на карте */}
-          <div className="relative flex-1 min-w-0 rounded-full bg-zine-card overflow-hidden">
-            <div className="flex p-[3px] pr-6 overflow-x-auto no-scrollbar">
-              <button
-                onClick={openMine}
-                aria-label={M.mineFilter}
-                className={`relative shrink-0 w-11 h-11 px-0.5 rounded-full text-[16px] leading-none flex items-center justify-center transition-all cursor-pointer ${
-                  onlyMine || mineHint ? 'bg-white' : 'bg-zine-mustard/20'
-                } ${mineHint ? 'mine-pulse' : ''}`}
-              >
-                ⭐
-                {/* Есть свои впереди — цифра, как на вкладках: звезда сразу выглядит нажимаемой */}
-                {!onlyMine && upcomingMineCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-zine-terracotta text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-zine-card">
-                    {upcomingMineCount}
-                  </span>
-                )}
-              </button>
-              <button aria-label="Понравившиеся сходки" aria-pressed={onlyLiked}
-                onClick={() => { telegramService.haptic('selection'); setOnlyLiked(true); setOnlyMine(false); setOnlyThreads(false); setMineHint(false); setEventWhen('all'); setSelectedCategory('all'); }}
-                className={`shrink-0 w-11 h-11 rounded-full flex items-center justify-center active:scale-[0.98] transition-transform ${onlyLiked ? 'bg-zine-terracotta text-white' : 'text-zine-terracotta'}`}>
-                <Heart size={21} fill={onlyLiked ? 'currentColor' : 'none'} />
-              </button>
-              {onOpenNewspaper && (
-                <button
-                  type="button"
-                  aria-label="Открыть Тёплую газету для тебя"
-                  onClick={() => {
-                    telegramService.haptic('selection');
-                    onOpenNewspaper();
-                  }}
-                  className="relative shrink-0 h-11 px-2.5 rounded-full bg-zine-terracotta/12 text-zine-terracotta text-[13px] font-bold flex items-center gap-1 active:scale-[0.98] transition-transform cursor-pointer"
-                >
-                  <span aria-hidden>🗞</span>
-                  <span className="whitespace-nowrap">Для тебя</span>
-                  {forYouUnseenCount > 0 && (
-                    <span className="w-2 h-2 rounded-full bg-zine-terracotta" aria-hidden />
-                  )}
-                </button>
+
+          {onOpenNewspaper ? (
+            <button
+              type="button"
+              aria-label="Открыть Тёплую газету для тебя"
+              onClick={() => {
+                telegramService.haptic('selection');
+                onOpenNewspaper();
+              }}
+              className="relative flex-1 min-w-0 h-11 px-3 rounded-full bg-zine-terracotta/12 border border-zine-terracotta/25 text-zine-terracotta text-sm2 font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform cursor-pointer"
+            >
+              <span className="text-[16px] leading-none shrink-0" aria-hidden>🗞</span>
+              <span className="truncate">Для тебя</span>
+              {forYouUnseenCount > 0 && (
+                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-zine-terracotta text-white text-[11px] font-extrabold leading-none flex items-center justify-center tabular-nums">
+                  {forYouUnseenCount > 9 ? '9+' : forYouUnseenCount}
+                </span>
               )}
-              {EVENT_WHEN.slice(0, 1).map(([id, label]) => (
-                <button
-                  key={id}
-                  onClick={() => {
-                    telegramService.haptic('selection');
-                    setOnlyMine(false);
-                    setOnlyLiked(false);
-                    setOnlyThreads(false);
-                    setOnlyFree(false);
-                    setEventWhen(id);
-                  }}
-                  className={`shrink-0 min-w-11 h-11 px-2 rounded-full text-[14px] font-bold flex items-center justify-center transition-all cursor-pointer ${
-                    !onlyMine && !onlyLiked && !onlyThreads && !onlyFree && eventWhen === id ? 'bg-zine-ink text-zine-paper' : 'text-zine-inkMuted'
-                  }`}
-                >
-                  <span className="truncate">{label}</span>
-                </button>
-              ))}
-              <button
-                type="button"
-                aria-label="Бесплатные сходки"
-                aria-pressed={onlyFree}
-                onClick={() => {
-                  telegramService.haptic('selection');
-                  setOnlyMine(false);
-                  setOnlyLiked(false);
-                  setMineHint(false);
-                  setOnlyFree((v) => !v);
-                }}
-                className={`shrink-0 h-11 px-2.5 rounded-full text-[13px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
-                  onlyFree
-                    ? 'bg-zine-sage text-white'
-                    : 'bg-zine-sage/15 text-zine-sage'
-                }`}
-              >
-                <span className="whitespace-nowrap">💚 Бесплатно{freeTotalCount > 0 ? ` · ${freeTotalCount}` : ''}</span>
-              </button>
-              <button
-                type="button"
-                aria-label={M.externalFilterChip}
-                aria-pressed={onlyThreads}
-                onClick={() => {
-                  telegramService.haptic('selection');
-                  setOnlyMine(false);
-                  setOnlyLiked(false);
-                  setMineHint(false);
-                  setOnlyThreads((v) => !v);
-                }}
-                className={`shrink-0 h-11 px-2 rounded-full text-[13px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
-                  onlyThreads
-                    ? 'bg-zine-mustard text-[#2B2623]'
-                    : 'bg-zine-mustard/15 text-zine-mustardInk'
-                }`}
-              >
-                <span className="w-4 h-4 rounded-full bg-zine-ink text-zine-paper text-[10px] font-extrabold leading-none flex items-center justify-center" aria-hidden>@</span>
-                <span className="whitespace-nowrap">Threads{threadsTotalCount > 0 ? ` · ${threadsTotalCount}` : ''}</span>
-              </button>
-              {EVENT_WHEN.slice(1).map(([id, label]) => (
-                <button
-                  key={id}
-                  onClick={() => {
-                    telegramService.haptic('selection');
-                    setOnlyMine(false);
-                    setOnlyLiked(false);
-                    setEventWhen(id);
-                  }}
-                  className={`shrink-0 min-w-11 h-11 px-2 rounded-full text-[14px] font-bold flex items-center justify-center transition-all cursor-pointer ${
-                    !onlyMine && !onlyLiked && eventWhen === id ? 'bg-zine-ink text-zine-paper' : 'text-zine-inkMuted'
-                  }`}
-                >
-                  <span className="truncate">{label}</span>
-                </button>
-              ))}
-            </div>
-            <span aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-zine-card via-zine-card/85 to-transparent" />
-          </div>
+            </button>
+          ) : (
+            <span className="flex-1 min-w-0 px-2 font-serif font-bold text-title text-zine-ink truncate">Сходки</span>
+          )}
+
+          {/* ⭐ Мои сходки (повторное нажатие возвращает во «Все») */}
+          <button
+            type="button"
+            onClick={toggleMine}
+            aria-label={M.mineFilter}
+            aria-pressed={onlyMine}
+            className={`relative shrink-0 w-11 h-11 rounded-full border text-[16px] leading-none flex items-center justify-center transition-transform active:scale-95 cursor-pointer ${
+              onlyMine
+                ? 'bg-zine-ink border-zine-ink text-zine-paper shadow-zine-sm'
+                : 'bg-zine-card border-zine-border text-zine-ink'
+            } ${mineHint ? 'mine-pulse border-zine-mustard' : ''}`}
+          >
+            <span aria-hidden>⭐</span>
+            {!onlyMine && upcomingMineCount > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-zine-terracotta text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-zine-paper">
+                {upcomingMineCount}
+              </span>
+            )}
+          </button>
+
+          {/* ❤️ Понравившиеся сходки (повторное нажатие возвращает во «Все») */}
+          <button
+            type="button"
+            aria-label="Понравившиеся сходки"
+            aria-pressed={onlyLiked}
+            onClick={toggleLiked}
+            className={`shrink-0 w-11 h-11 rounded-full border flex items-center justify-center active:scale-95 transition-transform cursor-pointer ${
+              onlyLiked
+                ? 'bg-zine-terracotta border-zine-terracotta text-white shadow-zine-sm'
+                : 'bg-zine-card border-zine-border text-zine-terracotta'
+            }`}
+          >
+            <Heart size={20} fill={onlyLiked ? 'currentColor' : 'none'} />
+          </button>
 
           {tv ? <SerialTvSlot /> : filterButton('rounded-full')}
 
           {/* Подсказка под звездой: нажатие ведёт в «Мои», сама исчезает через 8 секунд */}
           {mineHint && (
             <button
+              type="button"
               onClick={openMine}
-              className="fade-swap absolute left-0 top-full mt-2.5 z-20 max-w-[240px] px-3 py-2 rounded-zine-sm bg-zine-ink text-zine-paper text-sm2 font-semibold text-left shadow-zine-float cursor-pointer"
+              className="fade-swap absolute right-14 top-full mt-2 z-20 max-w-[230px] px-3 py-2 rounded-zine-sm bg-zine-ink text-zine-paper text-sm2 font-semibold text-left shadow-zine-float cursor-pointer"
             >
-              <span aria-hidden className="absolute -top-1.5 left-[15px] w-3 h-3 rotate-45 bg-zine-ink" />
+              <span aria-hidden className="absolute -top-1.5 right-6 w-3 h-3 rotate-45 bg-zine-ink" />
               <span className="relative">{M.mineHint}</span>
             </button>
           )}
         </div>
 
+        {/* Ряд 2: Календарик дат · ⚙️ Фильтры · Хочу · + Собрать */}
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              telegramService.haptic('selection');
+              setIsCalendarOpen(true);
+            }}
+            aria-label={`Выбрать день: сейчас ${whenButtonLabel}`}
+            className={`min-w-0 h-11 px-2.5 rounded-full border flex items-center gap-1 transition-transform active:scale-[0.98] cursor-pointer ${
+              !onlyMine && !onlyLiked && hasDateFilter
+                ? 'bg-zine-ink border-zine-ink text-zine-paper font-bold'
+                : 'bg-zine-card border-zine-border text-zine-ink font-semibold'
+            }`}
+          >
+            <Calendar size={15} className="shrink-0 opacity-85" aria-hidden />
+            <span className="text-sm2 truncate">{whenButtonLabel}</span>
+            <ChevronDown size={14} className="shrink-0 opacity-70" aria-hidden />
+          </button>
+
+          {tv && filterButton('rounded-full')}
+
+          <button
+            type="button"
+            onClick={() => openWish()}
+            aria-label={totalWishes === null ? 'Хочу: выбрать желание и посмотреть желания людей' : `Хочу: всего активных хотелок ${totalWishes}. Выбрать желание и посмотреть желания людей`}
+            className="shrink-0 h-11 px-2.5 rounded-full bg-zine-card border border-zine-border flex items-center gap-1 text-left active:scale-[0.98] transition-transform cursor-pointer"
+          >
+            <span className="text-sm2 font-bold text-zine-ink whitespace-nowrap">{WISH_TEXTS.barTitle}</span>
+            {totalWishes !== null && (
+              <span className="min-w-[20px] h-5 px-1.5 shrink-0 rounded-full bg-zine-terracotta text-white text-[11px] font-bold tabular-nums flex items-center justify-center">
+                {totalWishes.toLocaleString('ru-RU')}
+              </span>
+            )}
+          </button>
+
+          <span className="flex-1" aria-hidden />
+
+          <button
+            type="button"
+            data-analytics="meetup_create"
+            onClick={() => openCreateWithSelectedDate('feed')}
+            className="h-11 px-3 shrink-0 rounded-full bg-zine-terracotta active:bg-zine-terracottaHover text-white text-sm2 font-bold flex items-center justify-center gap-1 active:scale-[0.98] transition-transform cursor-pointer shadow-zine-sm"
+          >
+            <Plus size={18} strokeWidth={2.5} />
+            <span>{M.createButtonShort}</span>
+          </button>
+        </div>
+
+        {/* Активные чипы быстрого сброса (если выбрана дата, фильтр или личный режим) */}
         {activeChips.length > 0 && (
-          <div className="mt-2.5 flex gap-1.5 overflow-x-auto no-scrollbar">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
             {activeChips.map((c) => (
               <button
                 key={c.key}
+                type="button"
                 onClick={() => {
                   telegramService.haptic('selection');
                   c.onClear();
                 }}
-                className="h-9 pl-3 pr-2 shrink-0 rounded-full bg-zine-ink text-zine-paper text-sm2 font-semibold flex items-center gap-1.5 cursor-pointer"
+                className="h-8 pl-2.5 pr-2 shrink-0 rounded-full bg-zine-ink text-zine-paper text-cap font-semibold flex items-center gap-1 cursor-pointer active:scale-95 transition-transform"
               >
                 <span className="whitespace-nowrap">{c.label}</span>
-                <X size={16} className="opacity-60" />
+                <X size={14} className="opacity-70" />
               </button>
             ))}
+            {activeChips.length >= 2 && (
+              <button
+                type="button"
+                onClick={() => {
+                  telegramService.haptic('light');
+                  setOnlyMine(false);
+                  setOnlyLiked(false);
+                  setOnlyFree(false);
+                  setOnlyThreads(false);
+                  setSelectedCategory('all');
+                  setSelectedDateKey(null);
+                  setEventWhen('all');
+                }}
+                className="h-8 px-2.5 shrink-0 rounded-full bg-zine-card border border-zine-border text-cap font-semibold text-zine-inkMuted whitespace-nowrap cursor-pointer"
+              >
+                Сбросить всё
+              </button>
+            )}
           </div>
         )}
 
-        {/* «Хочу сходить» в одну строку с кубком «Организаторы месяца» и «Собрать» */}
-        <div className="mt-2.5 flex items-center gap-1.5 min-h-12">
-          <button
-            onClick={() => openWish()}
-            aria-label={totalWishes === null ? 'Хочу: выбрать желание и посмотреть желания людей' : `Хочу: всего активных хотелок ${totalWishes}. Выбрать желание и посмотреть желания людей`}
-            className="min-w-0 h-11 flex-none pl-2 pr-2.5 rounded-full bg-zine-card border border-zine-border flex items-center gap-1.5 text-left active:scale-[0.98] transition-transform cursor-pointer"
-          >
-            <span className={`w-7 h-7 shrink-0 rounded-full bg-zine-terracotta text-white flex items-center justify-center text-[15px] leading-none ${tv ? 'max-[379px]:hidden' : ''}`} aria-hidden>🙋</span>
-            <span className="min-w-0 text-body font-bold text-zine-ink truncate">{WISH_TEXTS.barTitle}</span>
-            {totalWishes !== null && (
-              <span className="min-w-[24px] h-6 px-2 shrink-0 rounded-full bg-zine-terracotta text-white text-cap font-bold tabular-nums flex items-center justify-center">{totalWishes.toLocaleString('ru-RU')}</span>
-            )}
-            {!tv && monthHosts.length === 0 && <ChevronRight size={18} className="shrink-0 text-zine-inkMuted" />}
-          </button>
-          <span className="flex-1" aria-hidden />
-          {/* 🏆 «Организаторы месяца» — компактной круглой кнопкой рядом с фильтрами/«Собрать», без отдельного третьего ряда */}
-          {monthHosts.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                telegramService.haptic('selection');
-                setIsHostsOpen(true);
-                if (!hostsSeen) {
-                  setHostsSeen(true);
-                  try {
-                    localStorage.setItem(HOSTS_SEEN_KEY, '1');
-                  } catch {}
-                }
-              }}
-              aria-label={M.hostsTitle}
-              className={`w-11 h-11 shrink-0 rounded-full bg-zine-card border border-zine-border text-[18px] leading-none flex items-center justify-center active:scale-95 transition-transform cursor-pointer ${
-                hostsSeen ? '' : 'mine-pulse border-zine-mustard'
-              }`}
+        {/* Компактная строка-ориентир: сколько сходок + переключатель «Карточки / По дням» */}
+        {eventCardsCount > 0 && (
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <span className="text-cap font-semibold text-zine-inkMuted truncate tabular-nums">
+              {counterLabel}
+            </span>
+            <div
+              role="group"
+              aria-label="Режим отображения сходок"
+              className="shrink-0 p-0.5 rounded-full bg-zine-card border border-zine-border flex items-center"
             >
-              🏆
-            </button>
-          )}
-          {/* С телевизором сериала в шапке фильтры переезжают сюда */}
-          {tv && filterButton('rounded-full')}
-          {/* Не нашлось подходящей — собрать свою */}
-          <button
-            data-analytics="meetup_create" onClick={() => handleOpenCreateModal(undefined, undefined, 'feed')}
-            className="h-11 px-3.5 shrink-0 rounded-full bg-zine-terracotta active:bg-zine-terracottaHover text-white text-sm2 font-bold flex items-center justify-center gap-1 active:scale-[0.98] transition-transform cursor-pointer"
-          >
-            <Plus size={19} strokeWidth={2.5} />
-            <span>{M.createButtonShort}</span>
-          </button>
-        </div>
+              <button
+                type="button"
+                aria-pressed={viewMode === 'cards'}
+                onClick={() => changeViewMode('cards')}
+                className={`min-h-[30px] px-2.5 rounded-full text-cap font-bold transition-colors cursor-pointer ${
+                  viewMode === 'cards' ? 'bg-zine-cardElevated text-zine-ink shadow-zine-sm' : 'text-zine-inkMuted'
+                }`}
+              >
+                Карточки
+              </button>
+              <button
+                type="button"
+                aria-pressed={viewMode === 'list'}
+                onClick={() => changeViewMode('list')}
+                className={`min-h-[30px] px-2.5 rounded-full text-cap font-bold transition-colors cursor-pointer ${
+                  viewMode === 'list' ? 'bg-zine-cardElevated text-zine-ink shadow-zine-sm' : 'text-zine-inkMuted'
+                }`}
+              >
+                По дням
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="relative flex-1 min-h-0">
@@ -1421,24 +1611,64 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
       ) : feedItems.length === 0 ? (
         <div className="h-full flex flex-col items-center justify-center text-center px-8 text-zine-ink">
           <div className="text-[48px] mb-3">{onlyLiked ? '❤️' : onlyThreads ? '🧵' : '🗓'}</div>
-          <p className="font-serif font-bold text-title">{onlyLiked ? 'Здесь будет то, что нравится' : onlyThreads ? M.externalEmptyTitle : onlyMine ? M.mineEmptyTitle : M.emptyTitle}</p>
-          <p className="mt-2 text-body text-zine-inkMuted">{onlyLiked ? 'Нажми на сердечко у сходки, чтобы легко найти её потом' : onlyThreads ? M.externalEmptyText : onlyMine ? M.mineEmptyText : M.emptyText}</p>
+          <p className="font-serif font-bold text-title">
+            {onlyLiked
+              ? 'Здесь будет то, что нравится'
+              : onlyThreads
+                ? M.externalEmptyTitle
+                : onlyMine
+                  ? M.mineEmptyTitle
+                  : selectedDateKey
+                    ? `На ${whenButtonLabel.toLowerCase()} сходок пока нет`
+                    : M.emptyTitle}
+          </p>
+          <p className="mt-2 text-body text-zine-inkMuted">
+            {onlyLiked
+              ? 'Нажми на сердечко у сходки, чтобы легко найти её потом'
+              : onlyThreads
+                ? M.externalEmptyText
+                : onlyMine
+                  ? M.mineEmptyText
+                  : selectedDateKey
+                    ? 'Зато можно первым предложить встречу на этот день или оставить желание в «Хочу»'
+                    : M.emptyText}
+          </p>
           <button
+            type="button"
             onClick={() => {
               if (onlyLiked) { setOnlyLiked(false); return; }
-              if (onlyThreads) { setOnlyThreads(false); setEventWhen('all'); setSelectedCategory('all'); return; }
-              handleOpenCreateModal(selectedCategory === 'all' || selectedCategory === 'kids' ? undefined : selectedCategory, undefined, 'empty');
-              if (selectedCategory === 'kids') setTags(['kids']);
+              if (onlyThreads) { setOnlyThreads(false); setEventWhen('all'); setSelectedDateKey(null); setSelectedCategory('all'); return; }
+              openCreateWithSelectedDate('empty');
             }}
-            className="mt-5 h-12 px-6 rounded-full bg-zine-terracotta text-white text-body font-bold cursor-pointer"
+            className="mt-5 h-12 px-6 rounded-full bg-zine-terracotta text-white text-body font-bold cursor-pointer active:scale-[0.98] transition-transform"
           >
-            {onlyLiked ? 'Посмотреть сходки' : onlyThreads ? M.externalEmptyReset : M.createButton}
+            {onlyLiked
+              ? 'Посмотреть сходки'
+              : onlyThreads
+                ? M.externalEmptyReset
+                : selectedDateKey
+                  ? 'Собрать на этот день'
+                  : M.createButton}
           </button>
+          {selectedDateKey && !onlyMine && !onlyLiked && !onlyThreads && (
+            <button
+              type="button"
+              onClick={() => {
+                telegramService.haptic('light');
+                setSelectedDateKey(null);
+                setEventWhen('all');
+              }}
+              className="mt-2.5 h-11 px-5 rounded-full bg-zine-card border border-zine-border text-zine-ink text-sm2 font-semibold cursor-pointer"
+            >
+              Показать все дни
+            </button>
+          )}
           {/* Фильтр пустой — желание с тем же видом и временем: осталось подтвердить */}
           {!onlyMine && !onlyLiked && !onlyThreads && (
             <button
+              type="button"
               onClick={() => openWish(emptyWishKind || emptyWishWindow ? { kind: emptyWishKind?.key || null, window: emptyWishWindow } : undefined)}
-              className="mt-3 h-12 px-6 rounded-full bg-zine-card text-zine-ink text-body font-semibold cursor-pointer"
+              className="mt-2.5 h-11 px-5 rounded-full bg-zine-card text-zine-ink text-sm2 font-semibold cursor-pointer"
             >
               {emptyWishKind || emptyWishWindow
                 ? WISH_TEXTS.emptyWantFor(emptyWishKind ? bareWishPhrase(emptyWishKind.wishPhrase) : 'сходить', emptyWishWindow ? WISH_TEXTS.whenPhrase[emptyWishWindow] : '')
@@ -1446,8 +1676,42 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
             </button>
           )}
         </div>
+      ) : viewMode === 'list' && eventCardsCount > 0 ? (
+        <EventsDayListView
+          events={filteredEvents}
+          templates={templates}
+          currentUserId={currentUserId}
+          viewerCityId={myCityId}
+          alwaysShowCity={belarusView}
+          joiningId={joiningId}
+          onOpenDetails={(ev) => setDetailsEventId(String(ev.id))}
+          onJoin={(ev) => (ev.myApproved ? setDetailsEventId(String(ev.id)) : setJoinEventId(String(ev.id)))}
+          onLeave={async (ev) => {
+            if (!(await telegramService.confirm(M.notGoingConfirm(ev.title), { okText: M.notGoingOk, destructive: true }))) return;
+            handleJoin(ev, null);
+          }}
+          onEdit={(ev) => handleOpenEditModal(ev)}
+          onRepeat={(ev) => handleOpenRepeatModal(ev)}
+          onCreateNew={() => openCreateWithSelectedDate('feed')}
+        />
       ) : (
-        <div key={`${onlyLiked}-${onlyMine}-${onlyThreads}-${selectedCategory}-${eventWhen}`} ref={listRef} className="h-full overflow-y-auto snap-y snap-mandatory no-scrollbar">
+        <div
+          key={`${onlyLiked}-${onlyMine}-${onlyThreads}-${onlyFree}-${selectedCategory}-${eventWhen}-${selectedDateKey || ''}`}
+          ref={listRef}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            if (!el.clientHeight) return;
+            const rawIdx = Math.round(el.scrollTop / el.clientHeight);
+            // Переводим индекс слайда в номер карточки сходки (с учётом вставок wish/hosts/draft)
+            let eventOrd = 0;
+            for (let i = 0; i <= Math.min(rawIdx, feedItems.length - 1); i++) {
+              if (feedItems[i]?.type === 'event') eventOrd += 1;
+            }
+            const nextIdx = Math.max(0, eventOrd - 1);
+            if (nextIdx !== activeCardIndex) setActiveCardIndex(nextIdx);
+          }}
+          className="h-full overflow-y-auto snap-y snap-mandatory no-scrollbar"
+        >
           {feedItems.map((item, index) => {
             if (item.type === 'wish') {
               const w = reelWishes[item.slot] || null;
@@ -1540,6 +1804,34 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
       )}
       </div>
 
+      {isCalendarOpen && (
+        <EventsCalendarSheet
+          events={calendarScopeEvents}
+          eventWhen={eventWhen}
+          selectedDateKey={selectedDateKey}
+          onlyFree={onlyFree}
+          freeCount={freeTotalCount}
+          onSelectWhen={(when) => {
+            setOnlyMine(false);
+            setOnlyLiked(false);
+            setSelectedDateKey(null);
+            setEventWhen(when);
+          }}
+          onSelectDateKey={(key) => {
+            setOnlyMine(false);
+            setOnlyLiked(false);
+            setEventWhen('all');
+            setSelectedDateKey(key);
+          }}
+          onToggleFree={() => {
+            setOnlyMine(false);
+            setOnlyLiked(false);
+            setOnlyFree((v) => !v);
+          }}
+          onClose={() => setIsCalendarOpen(false)}
+        />
+      )}
+
       {isFiltersOpen && (
         <BottomSheet title="Фильтры" onClose={() => setIsFiltersOpen(false)}>
           <p className="mb-2.5 text-body font-bold text-zine-ink">Стоимость</p>
@@ -1586,7 +1878,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                         !notInterestedEvents.has(String(e.id)) &&
                         (!onlyThreads || Boolean(e.external)) &&
                         (!onlyFree || !e.isPaid) &&
-                        matchesWhen(e.dateTime, eventWhen) &&
+                        matchesDateFilter(e.dateTime, eventWhen, selectedDateKey) &&
                         Number(e.creator?.telegramId) !== Number(currentUserId) &&
                         new Date(e.dateTime).getTime() > Date.now() - 30 * 60 * 1000 &&
                         (id === 'kids' ? e.tags?.includes('kids') : e.category === id)
@@ -1604,6 +1896,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
               onClick={() => {
                 setSelectedCategory('all');
                 setOnlyThreads(false);
+                setOnlyFree(false);
               }}
               className="h-12 px-5 rounded-zine-sm bg-zine-card text-zine-ink text-body font-semibold cursor-pointer"
             >
@@ -2839,7 +3132,7 @@ export const EventReel: React.FC<{
             </span>
             <span className="text-cap font-extrabold tracking-tight text-zine-ink truncate">{M.externalRibbon}</span>
           </span>
-          <span className="shrink-0 flex items-center gap-0.5">
+          <span className="shrink-0 flex items-center -my-1.5 -mr-1">
             <button
               type="button"
               onClick={() => {
@@ -2847,9 +3140,9 @@ export const EventReel: React.FC<{
                 telegramService.shareEvent(ev);
               }}
               aria-label="Позвать друзей"
-              className="w-8 h-8 rounded-full text-zine-inkMuted hover:bg-zine-ink/10 flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
+              className="w-11 h-11 rounded-full text-zine-inkMuted hover:bg-zine-ink/10 flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
             >
-              <Share2 size={16} />
+              <Share2 size={17} />
             </button>
             {!ev.isJoined && (
               <button
@@ -2859,9 +3152,9 @@ export const EventReel: React.FC<{
                   onNotInterested();
                 }}
                 aria-label="Скрыть"
-                className="w-8 h-8 rounded-full text-zine-inkMuted hover:bg-zine-ink/10 flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
+                className="w-11 h-11 rounded-full text-zine-inkMuted hover:bg-zine-ink/10 flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
               >
-                <EyeOff size={16} />
+                <EyeOff size={17} />
               </button>
             )}
           </span>
