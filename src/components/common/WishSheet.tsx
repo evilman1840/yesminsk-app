@@ -178,6 +178,10 @@ export const WishSheet: React.FC<{
     page === 'others' ? 'Уже хотят' : page === 'details' && isCustom ? '✍️ Своё' : page === 'details' && tpl ? `${tpl.emoji} ${label(tpl)}` : T.sheetTitle;
   const submit = isCustom || field ? T.submit : `Хочу ${tpl?.wishPhrase || ''}`;
   const total = (key: string) => !presetPlace && allowsCounts(key) ? data?.kindCounts?.[key] ?? 0 : 0;
+  const kindsWithPeople = kinds.filter(t => total(t.key) > 0);
+  const kindsWithoutPeople = kinds.filter(t => total(t.key) === 0);
+  const defaultCount = Math.max(6, kindsWithPeople.length);
+  const displayKinds = [...kindsWithPeople, ...kindsWithoutPeople];
   const progress = (w: WishItem) => {
     const n = w.status === 'matched' ? w.groupSize : 1;
     return <div className="space-y-2 text-sm2 text-zine-inkMuted">
@@ -241,7 +245,7 @@ export const WishSheet: React.FC<{
           {full ? <button className={row + ' bg-zine-mustard/15'} onClick={() => go('mine')}>Уже {max} из {max}. Управлять желаниями <ChevronRight size={17} /></button> :
             <p className="text-sm2 text-zine-inkMuted">{presetPlace ? `📍 ${presetPlace.name}` : 'Отметь, что интересно. Бот поможет найти компанию.'}</p>}
           <div className="grid grid-cols-2 gap-2">
-            {kinds.slice(0, expanded ? undefined : 6).map((t, i) => (
+            {displayKinds.slice(0, expanded ? undefined : defaultCount).map((t, i) => (
               <button key={t.key} onClick={() => full ? go('mine') : choose(t.key)}
                 className={`flex flex-col items-start justify-center gap-1 min-h-[98px] rounded-zine p-3 text-left active:scale-[0.98] transition-transform ${tones[i % tones.length]}`}>
                 <span aria-hidden className="text-[24px] leading-none">{t.emoji}</span>
@@ -251,7 +255,7 @@ export const WishSheet: React.FC<{
             ))}
           </div>
           <div className="flex gap-2">
-            {kinds.length > 6 && <button className={row + ' bg-zine-card flex-1 justify-center'} aria-expanded={expanded}
+            {displayKinds.length > defaultCount && <button className={row + ' bg-zine-card flex-1 justify-center'} aria-expanded={expanded}
               onClick={() => { tap(); setExpanded(!expanded); }}>{expanded ? 'Свернуть' : 'Ещё варианты'}</button>}
             <button className={row + ' bg-zine-card flex-1 justify-center'} onClick={() => full ? go('mine') : choose(CUSTOM_TEMPLATE)}>✍️ Своё</button>
           </div>
