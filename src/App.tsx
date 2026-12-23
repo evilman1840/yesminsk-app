@@ -63,7 +63,7 @@ import { WarmNewspaperScreen } from './components/common/WarmNewspaperScreen';
 import { HolidayMoodOverlay } from './components/common/HolidayMoodOverlay';
 import { AppPinchZoom } from './components/common/AppPinchZoom';
 import type { ForYouItem } from './types';
-import { MeetupChatSheet, MeetupChatToast, MeetupChatToastData } from './components/common/MeetupChatSheet';
+import { MeetupChatSheet, MeetupChatsListSheet, MeetupChatToast, MeetupChatToastData } from './components/common/MeetupChatSheet';
 import { DonateSheet } from './components/common/DonateSheet';
 import { DonationFeedbackSheet } from './components/common/DonationFeedbackSheet';
 import { HostDonateSheet } from './components/common/HostDonateSheet';
@@ -342,6 +342,7 @@ export const App: React.FC = () => {
   const linkedMeetupChatRef = useRef<{ eventId: string; kind: 'group' | 'question'; askerId?: number } | null>(null);
   linkedMeetupChatRef.current = linkedMeetupChat;
   const [meetupChatsSummary, setMeetupChatsSummary] = useState<import('./types').MeetupChatsSummary>({ totalUnread: 0, threads: {} });
+  const [isMeetupChatsOpen, setIsMeetupChatsOpen] = useState(false);
   const [meetupChatToast, setMeetupChatToast] = useState<MeetupChatToastData | null>(null);
   const knownMeetupChatTimesRef = useRef<Record<string, string> | null>(null);
   const markMeetupChatReadLocal = useCallback((eventId: string) => {
@@ -933,11 +934,12 @@ export const App: React.FC = () => {
           for (const [eventKey, thread] of Object.entries(meetupSummary.threads || {})) {
             nextMeetup[eventKey] = thread.lastMessageAt;
             const isOpenHere = linkedMeetupChatRef.current?.kind === 'group' && linkedMeetupChatRef.current.eventId === eventKey;
+            const isFreshAfterInit = Boolean(prevMeetup && prevMeetup[eventKey] !== thread.lastMessageAt);
+            const isInitialUnread = prevMeetup === null;
             if (
-              prevMeetup &&
+              (isFreshAfterInit || isInitialUnread) &&
               thread.unreadCount > 0 &&
               !thread.lastMessageMine &&
-              prevMeetup[eventKey] !== thread.lastMessageAt &&
               !isOpenHere
             ) {
               const ts = new Date(thread.lastMessageAt).getTime() || 0;
@@ -2008,7 +2010,12 @@ export const App: React.FC = () => {
 
   const forYouUnseenCount = forYouItems.filter((x) => !x.seen && !x.event.isJoined).length;
   const unreadChatsCount = directChatsSummary?.totalUnread || 0;
-  const drawerBadgeCount = likedMe.length + unreadChatsCount + unreadNews;
+  const unreadMeetupChatsCount = meetupChatsSummary?.totalUnread || 0;
+  const meetupChatThreads = Object.values(meetupChatsSummary?.threads || {});
+  const latestUnreadMeetupChat = meetupChatThreads
+    .filter((t) => t.unreadCount > 0)
+    .sort((a, b) => (new Date(b.lastMessageAt).getTime() || 0) - (new Date(a.lastMessageAt).getTime() || 0))[0];
+  const drawerBadgeCount = likedMe.length + unreadChatsCount + unreadMeetupChatsCount + unreadNews;
 
   const myUpcomingEventsCount = useMemo(() => {
     const now = Date.now() - 30 * 60 * 1000;
@@ -2724,6 +2731,18 @@ export const App: React.FC = () => {
             />
           )}
 
+          {isMeetupChatsOpen && isTab && (
+            <MeetupChatsListSheet
+              summary={meetupChatsSummary}
+              onOpenChat={(eventId) => setLinkedMeetupChat({ eventId, kind: 'group' })}
+              onOpenEvents={() => {
+                setIsNewspaperMode(false);
+                handleNavigate('events');
+              }}
+              onClose={() => setIsMeetupChatsOpen(false)}
+            />
+          )}
+
           {goTogetherWith && (
             <GoTogetherSheet
               friend={goTogetherWith}
@@ -2917,6 +2936,13 @@ export const App: React.FC = () => {
             likesCount={likedMe.length}
             matchesCount={matches.length}
             unreadChatsCount={unreadChatsCount}
+            unreadMeetupChatsCount={unreadMeetupChatsCount}
+            meetupChatsCount={meetupChatThreads.length}
+            latestMeetupChatSubtitle={
+              latestUnreadMeetupChat
+                ? `${latestUnreadMeetupChat.eventTitle} · ${latestUnreadMeetupChat.lastMessageSenderName}: ${latestUnreadMeetupChat.lastMessagePreview}`
+                : undefined
+            }
             unreadNewsCount={unreadNews}
             latestNews={news[0]?.text}
             myEventsCount={myUpcomingEventsCount}
@@ -2935,6 +2961,7 @@ export const App: React.FC = () => {
               setFeedOpenTab({ tab: 'matches', at: Date.now() });
               handleNavigate('feed');
             }}
+            onOpenMeetupChats={() => setIsMeetupChatsOpen(true)}
             onOpenNews={() => handleNavigate('news')}
             onOpenMyEvents={() => {
               setIsNewspaperMode(false);

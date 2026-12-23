@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Clock, Flag, Loader2, MessageCircle, Reply, Send, ShieldAlert, X } from 'lucide-react';
-import type { MeetupChatData, MeetupChatKind, MeetupChatMessage, MeetupChatReaction } from '../../types';
+import type { MeetupChatData, MeetupChatKind, MeetupChatMessage, MeetupChatReaction, MeetupChatSummaryItem, MeetupChatsSummary } from '../../types';
 import { api } from '../../services/api';
 import { askBotAccess } from '../../services/botAccess';
 import { telegramService } from '../../services/telegram';
@@ -983,3 +983,101 @@ export const MeetupChatToast: React.FC<{
     )}
   </AnimatePresence>
 );
+
+function formatChatTime(iso: string): string {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return '';
+  const now = new Date();
+  const sameDay =
+    date.toLocaleDateString('ru-RU', { timeZone: 'Europe/Minsk' }) ===
+    now.toLocaleDateString('ru-RU', { timeZone: 'Europe/Minsk' });
+  if (sameDay) {
+    return date.toLocaleTimeString('ru-RU', { timeZone: 'Europe/Minsk', hour: '2-digit', minute: '2-digit' });
+  }
+  return date.toLocaleDateString('ru-RU', { timeZone: 'Europe/Minsk', day: 'numeric', month: 'short' });
+}
+
+export const MeetupChatsListSheet: React.FC<{
+  summary: MeetupChatsSummary;
+  onOpenChat: (eventId: string) => void;
+  onOpenEvents: () => void;
+  onClose: () => void;
+}> = ({ summary, onOpenChat, onOpenEvents, onClose }) => {
+  const threads: MeetupChatSummaryItem[] = Object.values(summary.threads || {}).sort((a, b) => {
+    if ((a.unreadCount > 0) !== (b.unreadCount > 0)) return a.unreadCount > 0 ? -1 : 1;
+    return (new Date(b.lastMessageAt).getTime() || 0) - (new Date(a.lastMessageAt).getTime() || 0);
+  });
+
+  return (
+    <BottomSheet title="Чаты сходок" onClose={onClose}>
+      {threads.length === 0 ? (
+        <div className="py-7 text-center space-y-2.5">
+          <div className="text-[42px] leading-none" aria-hidden>💬</div>
+          <p className="font-serif font-bold text-lead text-zine-ink">В чатах сходок пока тихо</p>
+          <p className="text-sm2 text-zine-inkMuted">
+            Когда ты запишешься на встречу и там начнут общаться, все переписки появятся прямо здесь.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              telegramService.haptic('light');
+              onClose();
+              onOpenEvents();
+            }}
+            className="mt-2 w-full min-h-[48px] px-5 rounded-zine-sm bg-zine-terracotta text-white text-body font-bold active:scale-[0.98] transition-transform cursor-pointer"
+          >
+            Посмотреть сходки
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {threads.map((t) => {
+            const unread = t.unreadCount > 0;
+            return (
+              <button
+                key={t.eventId}
+                type="button"
+                onClick={() => {
+                  telegramService.haptic('light');
+                  onClose();
+                  onOpenChat(t.eventId);
+                }}
+                className={`w-full min-h-[64px] p-3.5 rounded-zine-sm border flex items-center gap-3 text-left active:scale-[0.98] transition-transform cursor-pointer ${
+                  unread
+                    ? 'bg-zine-terracotta/10 border-zine-terracotta/40'
+                    : 'bg-zine-card border-zine-border'
+                }`}
+              >
+                <span
+                  className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${
+                    unread ? 'bg-zine-terracotta text-white' : 'bg-zine-sage/15 text-zine-sage'
+                  }`}
+                >
+                  {t.replyToMe ? <Reply size={20} /> : <MessageCircle size={20} />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="truncate text-sm2 font-bold text-zine-ink">{t.eventTitle}</span>
+                    <span className="shrink-0 text-xs text-zine-inkMuted tabular-nums">{formatChatTime(t.lastMessageAt)}</span>
+                  </span>
+                  <span className="mt-0.5 flex items-center justify-between gap-2">
+                    <span className="truncate text-xs text-zine-inkMuted">
+                      {t.replyToMe
+                        ? `↩️ ${t.lastMessageSenderName}: ${t.lastMessagePreview}`
+                        : `${t.lastMessageSenderName}: ${t.lastMessagePreview}`}
+                    </span>
+                    {unread && (
+                      <span className="shrink-0 min-w-5 px-1.5 py-0.5 rounded-full bg-zine-terracotta text-white text-xs font-extrabold text-center tabular-nums leading-none">
+                        {t.unreadCount > 99 ? '99+' : t.unreadCount}
+                      </span>
+                    )}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </BottomSheet>
+  );
+};

@@ -131,6 +131,9 @@ export const AppSideDrawer: React.FC<{
   likesCount: number;
   matchesCount: number;
   unreadChatsCount: number;
+  unreadMeetupChatsCount?: number;
+  meetupChatsCount?: number;
+  latestMeetupChatSubtitle?: string;
   unreadNewsCount: number;
   latestNews?: string;
   myEventsCount: number;
@@ -140,6 +143,7 @@ export const AppSideDrawer: React.FC<{
   onOpenForYou: () => void;
   onOpenLikes: () => void;
   onOpenMatches: () => void;
+  onOpenMeetupChats?: () => void;
   onOpenNews: () => void;
   onOpenMyEvents: () => void;
   onOpenMyAuthors: () => void;
@@ -159,6 +163,9 @@ export const AppSideDrawer: React.FC<{
   likesCount,
   matchesCount,
   unreadChatsCount,
+  unreadMeetupChatsCount = 0,
+  meetupChatsCount = 0,
+  latestMeetupChatSubtitle,
   unreadNewsCount,
   myEventsCount,
   followingCount,
@@ -167,6 +174,7 @@ export const AppSideDrawer: React.FC<{
   onOpenForYou,
   onOpenLikes,
   onOpenMatches,
+  onOpenMeetupChats,
   onOpenNews,
   onOpenMyEvents,
   onOpenMyAuthors,
@@ -305,6 +313,23 @@ export const AppSideDrawer: React.FC<{
                   mutedCount={unreadChatsCount === 0 && matchesCount > 0 ? matchesCount : undefined}
                   onClick={() => pick(onOpenMatches)}
                 />
+
+                {onOpenMeetupChats && (
+                  <DrawerInboxRow
+                    emoji="💬"
+                    element="menu_matches"
+                    title="Чаты сходок"
+                    subtitle={
+                      unreadMeetupChatsCount > 0
+                        ? latestMeetupChatSubtitle || 'Новые сообщения в чате сходки'
+                        : 'Общие чаты твоих встреч'
+                    }
+                    pill={unreadMeetupChatsCount > 0 ? `${unreadMeetupChatsCount} нов.` : undefined}
+                    pillTone="terracotta"
+                    mutedCount={unreadMeetupChatsCount === 0 && meetupChatsCount > 0 ? meetupChatsCount : undefined}
+                    onClick={() => pick(onOpenMeetupChats)}
+                  />
+                )}
 
                 <DrawerInboxRow
                   emoji="📰"
