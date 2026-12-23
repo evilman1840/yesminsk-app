@@ -94,6 +94,8 @@ export function resolveBridgeTarget(rawPath, query = {}) {
       } else {
         startApp = "create";
       }
+    } else if (low === "poll" || low === "note") {
+      startApp = "poll";
     } else if (low === "s" && second) {
       startApp = sanitizeStartApp(second);
     } else if (low.startsWith("inv_")) {
@@ -134,6 +136,21 @@ export function resolveBridgeTarget(rawPath, query = {}) {
     startApp = sanitizeStartApp(`city_${city.s}`);
   }
 
+  const firstLow = first.toLowerCase();
+  const postParam = String(query.post || query.utm_content || "").trim().toLowerCase();
+  const isKindNote = postParam === "kind_note_2026" || firstLow === "note";
+  const isPoll =
+    isKindNote ||
+    firstLow === "poll" ||
+    String(query.poll || "").trim() === "1" ||
+    String(query.open || "").trim().toLowerCase() === "poll" ||
+    startApp === "poll" ||
+    startApp.endsWith("__poll");
+
+  if (isPoll && startApp !== "poll" && !startApp.endsWith("__poll")) {
+    startApp = startApp ? (sanitizeStartApp(`${startApp}__poll`) || startApp) : "poll";
+  }
+
   const tmeUrl = startApp
     ? `https://t.me/${BOT_USERNAME}/${APP_SHORT_NAME}?startapp=${encodeURIComponent(startApp)}`
     : `https://t.me/${BOT_USERNAME}/${APP_SHORT_NAME}`;
@@ -146,61 +163,89 @@ export function resolveBridgeTarget(rawPath, query = {}) {
   const isEvent = startApp.startsWith("event_") || startApp.startsWith("claim_");
   const isGame = startApp.startsWith("game_") || startApp.startsWith("sea_") || startApp.startsWith("draw");
 
-  const badge = city ? `ДА! ${city.n.toUpperCase()}` : isCreate || isEvent ? "СХОДКА В ГУЛЯЙ!" : isGame ? "ИГРА В ГУЛЯЙ!" : "ДА! БЕЛАРУСЬ";
-  const heading = isCreate
-    ? city
-      ? city.i
-        ? `Создать сходку ${city.i}`
-        : `Создать сходку · ${city.n}`
-      : "Создать сходку в ГУЛЯЙ!"
-    : city
-      ? city.i
-        ? `ГУЛЯЙ! ${city.i}`
-        : `ГУЛЯЙ! · ${city.n}`
-      : isEvent
-        ? "Тебя зовут на сходку!"
-        : isGame
-          ? "Тебя зовут сыграть!"
-          : "ГУЛЯЙ! Беларусь";
-
-  const ogTitle = isCreate
-    ? `${heading} · ГУЛЯЙ! 🇧🇾`
-    : city
-      ? `${heading} · Друзья и живые сходки 🇧🇾`
-      : isEvent
-        ? "Тебя зовут на сходку · ГУЛЯЙ! 🇧🇾"
-        : isGame
-          ? "Тебя зовут сыграть · ГУЛЯЙ! 🇧🇾"
-          : "ГУЛЯЙ! Беларусь · Друзья и живые сходки 🇧🇾";
-
-  const subtitle = isCreate
-    ? "Опубликуй встречу, практику или прогулку на карте города. Люди рядом увидят карточку и смогут записаться в один клик!"
-    : isEvent
-      ? "Открой карточку встречи в Telegram, посмотри подробности и присоединяйся. Новичкам тут рады!"
-      : isGame
-        ? "Заходи в партию прямо в Telegram без установки и лишних регистраций."
+  const badge = isKindNote
+    ? "ПОЧТА ДОБРА · 31 ДЕКАБРЯ"
+    : isPoll
+      ? "ОПРОС В ГУЛЯЙ!"
+      : city
+        ? `ДА! ${city.n.toUpperCase()}`
+        : isCreate || isEvent
+          ? "СХОДКА В ГУЛЯЙ!"
+          : isGame
+            ? "ИГРА В ГУЛЯЙ!"
+            : "ДА! БЕЛАРУСЬ";
+  const heading = isKindNote
+    ? "Оставь добрую записку к 31 декабря 💌"
+    : isPoll
+      ? "Опрос в ГУЛЯЙ!"
+      : isCreate
+        ? city
+          ? city.i
+            ? `Создать сходку ${city.i}`
+            : `Создать сходку · ${city.n}`
+          : "Создать сходку в ГУЛЯЙ!"
         : city
-          ? "Найти друзей, живые сходки и компанию на кофе, прогулку или игры рядом. Новичкам тут рады!"
-          : "Живые сходки, кнопка «Хочу сходить», анкеты людей рядом по вайбу и игры в каждом городе Беларуси.";
+          ? city.i
+            ? `ГУЛЯЙ! ${city.i}`
+            : `ГУЛЯЙ! · ${city.n}`
+          : isEvent
+            ? "Тебя зовут на сходку!"
+            : isGame
+              ? "Тебя зовут сыграть!"
+              : "ГУЛЯЙ! Беларусь";
 
-  const shortDisplayPath = isCreate
-    ? city
-      ? `gulyai.app/${city.s}/create`
-      : "gulyai.app/create"
-    : city
-      ? `gulyai.app/${city.s}`
-      : startApp.startsWith("event_")
-        ? `gulyai.app/e/${startApp.slice(6)}`
-        : startApp.startsWith("claim_")
-          ? `gulyai.app/c/${startApp.slice(6)}`
-          : startApp
-            ? `gulyai.app/s/${startApp}`
-            : "gulyai.app";
+  const ogTitle = isKindNote
+    ? "Оставь добрую записку к 31 декабря · ГУЛЯЙ! 💌"
+    : isPoll
+      ? "Опрос в ГУЛЯЙ! Беларусь 🇧🇾"
+      : isCreate
+        ? `${heading} · ГУЛЯЙ! 🇧🇾`
+        : city
+          ? `${heading} · Друзья и живые сходки 🇧🇾`
+          : isEvent
+            ? "Тебя зовут на сходку · ГУЛЯЙ! 🇧🇾"
+            : isGame
+              ? "Тебя зовут сыграть · ГУЛЯЙ! 🇧🇾"
+              : "ГУЛЯЙ! Беларусь · Друзья и живые сходки 🇧🇾";
+
+  const subtitle = isKindNote
+    ? "Выбери тёплые слова или напиши своё короткое пожелание незнакомому человеку, а 31 декабря бот случайно раздаст все письма живым людям (и тебе тоже придёт!)."
+    : isPoll
+      ? "Открой опрос прямо в Telegram и посмотри, что выбирают люди рядом."
+      : isCreate
+        ? "Опубликуй встречу, практику или прогулку на карте города. Люди рядом увидят карточку и смогут записаться в один клик!"
+        : isEvent
+          ? "Открой карточку встречи в Telegram, посмотри подробности и присоединяйся. Новичкам тут рады!"
+          : isGame
+            ? "Заходи в партию прямо в Telegram без установки и лишних регистраций."
+            : city
+              ? "Найти друзей, живые сходки и компанию на кофе, прогулку или игры рядом. Новичкам тут рады!"
+              : "Живые сходки, кнопка «Хочу сходить», анкеты людей рядом по вайбу и игры в каждом городе Беларуси.";
+
+  const shortDisplayPath = isKindNote
+    ? "gulyai.app/note"
+    : isPoll
+      ? "gulyai.app/poll"
+      : isCreate
+        ? city
+          ? `gulyai.app/${city.s}/create`
+          : "gulyai.app/create"
+        : city
+          ? `gulyai.app/${city.s}`
+          : startApp.startsWith("event_")
+            ? `gulyai.app/e/${startApp.slice(6)}`
+            : startApp.startsWith("claim_")
+              ? `gulyai.app/c/${startApp.slice(6)}`
+              : startApp
+                ? `gulyai.app/s/${startApp}`
+                : "gulyai.app";
   const canonicalUrl = `https://${shortDisplayPath}`;
 
   return {
     city,
     startApp,
+    isKindNote,
+    isPoll,
     tmeUrl,
     tgDeepUrl,
     badge,
@@ -213,7 +258,17 @@ export function resolveBridgeTarget(rawPath, query = {}) {
 }
 
 export function renderBridgeHtml(target, origin = "https://gulyai.app", disableAutoJump = false) {
-  const ogImage = `${origin}/gulyai-og.png`;
+  const ogImage = target.isKindNote ? `${origin}/kind-note-2026.jpg` : `${origin}/gulyai-og.png`;
+  const ogWidth = target.isKindNote ? "960" : "1200";
+  const ogHeight = target.isKindNote ? "720" : "630";
+  const heroArt = target.isKindNote
+    ? `<div class="art-wrap" style="padding:0"><img src="/kind-note-2026.jpg" alt="Почта добра ГУЛЯЙ! · ТЕБЕ.." style="max-width:none;width:100%;aspect-ratio:4/3;object-fit:cover" /></div>`
+    : `<div class="art-wrap"><img src="/meetup-trails.png" alt="ГУЛЯЙ! Беларусь" width="620" height="214" /></div>`;
+  const ctaText = target.isKindNote
+    ? "Оставить записку в Telegram"
+    : target.isPoll
+      ? "Открыть опрос в Telegram"
+      : "Открыть ГУЛЯЙ! в Telegram";
   const autoJumpJson = JSON.stringify(!disableAutoJump);
   const tgDeepJson = JSON.stringify(target.tgDeepUrl);
   const tmeJson = JSON.stringify(target.tmeUrl);
@@ -234,8 +289,8 @@ export function renderBridgeHtml(target, origin = "https://gulyai.app", disableA
   <meta property="og:title" content="${escapeHtml(target.ogTitle)}" />
   <meta property="og:description" content="${escapeHtml(target.subtitle)}" />
   <meta property="og:image" content="${escapeHtml(ogImage)}" />
-  <meta property="og:image:width" content="1200" />
-  <meta property="og:image:height" content="630" />
+  <meta property="og:image:width" content="${ogWidth}" />
+  <meta property="og:image:height" content="${ogHeight}" />
 
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="${escapeHtml(target.ogTitle)}" />
@@ -499,9 +554,7 @@ export function renderBridgeHtml(target, origin = "https://gulyai.app", disableA
         <span class="age-pill">18+ · Свои люди</span>
       </div>
 
-      <div class="art-wrap">
-        <img src="/meetup-trails.png" alt="ГУЛЯЙ! Беларусь" width="620" height="214" />
-      </div>
+      ${heroArt}
 
       <div>
         <h1>${escapeHtml(target.heading)}</h1>
@@ -521,7 +574,7 @@ export function renderBridgeHtml(target, origin = "https://gulyai.app", disableA
       </div>
 
       <a class="cta" id="open-btn" href="${escapeHtml(target.tmeUrl)}" target="_top" rel="noopener noreferrer">
-        <span>Открыть ГУЛЯЙ! в Telegram</span>
+        <span>${escapeHtml(ctaText)}</span>
       </a>
     </section>
 

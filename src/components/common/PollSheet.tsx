@@ -118,7 +118,7 @@ export const PollSheet: React.FC<{
     const cleanSlug = /^[a-z0-9_]+$/i.test(savedCityId) ? savedCityId.toLowerCase() : '';
     const baseLink = me?.id
       ? `https://gulyai.app/i/${me.id}${cleanSlug ? `_${cleanSlug}` : ''}`
-      : 'https://t.me/yesminsk_app_bot/start';
+      : 'https://gulyai.app/note';
     const trackedLink = withBridgeUtm(baseLink, { src: 'threads', post: 'kind_note_2026' });
     const postText = T.kindNoteThreadsPost(trackedLink);
     telegramService.openLink(`https://www.threads.net/intent/post?text=${encodeURIComponent(postText)}`);

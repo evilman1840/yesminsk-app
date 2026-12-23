@@ -1224,7 +1224,7 @@ export const App: React.FC = () => {
           if (linkCity) {
             if (me.hasAgreedToRules === false) {
               setOnboardingSuggestedCity(linkCity);
-            } else if ((me.cityId || 'minsk') !== linkCity.cityId) {
+            } else if (!launchTargetInitial.poll && (me.cityId || 'minsk') !== linkCity.cityId) {
               setPendingCitySwitch(linkCity);
             }
           }
@@ -1347,8 +1347,17 @@ export const App: React.FC = () => {
         }
       }
 
-      // Открыли по ссылке на сходку или из уведомления бота
+      // Открыли по ссылке на сходку, опрос или из уведомления бота
       const target = telegramService.getLaunchTarget();
+      if (target.poll) {
+        setIsPollOpen(true);
+        api
+          .getPoll()
+          .then((p) => {
+            if (p) setPoll(p);
+          })
+          .catch(() => {});
+      }
       if (target.smartInviteId) {
         setIsNewspaperMode(false);
         setCurrentScreen(prev => (prev === 'main' ? 'events' : prev));
@@ -3404,7 +3413,7 @@ export const App: React.FC = () => {
           )}
 
           {/* Возраст остался по умолчанию: один раз спрашиваем */}
-          {isMeLoaded && isTab && currentScreen !== 'profile_edit' && !currentUser.ageConfirmed && !isAgePromptDismissed && !sharedEvent && !matchPopupUser && (
+          {isMeLoaded && isTab && currentScreen !== 'profile_edit' && !currentUser.ageConfirmed && !isAgePromptDismissed && !sharedEvent && !matchPopupUser && !isPollOpen && (
             <AgePrompt
               onSave={async (age) => {
                 await api.updateProfile({ age, ageConfirmed: true });
@@ -3430,7 +3439,7 @@ export const App: React.FC = () => {
             </BottomSheet>
           )}
 
-          {isPollOpen && poll && (
+          {isPollOpen && isTab && poll && (
             <PollSheet
               poll={poll}
               onClose={() => setIsPollOpen(false)}

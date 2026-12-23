@@ -541,9 +541,21 @@ export const telegramService = {
   /**
    * Что открыть при запуске: сходку по ссылке (?event=<id>) или вкладку (?tab=events)
    */
-  getLaunchTarget(): { citySlug?: string; inviterId?: number; eventId?: string; repeatEventId?: string; claim?: boolean; threads?: boolean; forYou?: boolean; smartInviteId?: string; legacySmartInvite?: boolean; meetupChat?: { kind: 'group' | 'question'; askerId?: number }; meetupQuestion?: { askerId?: number }; nearPing?: string; settings?: string; rsvp?: 'yes' | 'no'; buddy?: boolean; attendance?: boolean; tab?: string; placeId?: string; create?: CreateMeetupLink; want?: { placeId?: string }; userId?: string; together?: boolean; chat?: boolean; hello?: boolean; duel?: boolean; wishGroupId?: string; serial?: number; game?: { id?: string; code?: string; tractor?: boolean; sea?: { id?: string; code?: string }; draw?: { id?: string } } } {
+  getLaunchTarget(): { citySlug?: string; inviterId?: number; poll?: boolean; eventId?: string; repeatEventId?: string; claim?: boolean; threads?: boolean; forYou?: boolean; smartInviteId?: string; legacySmartInvite?: boolean; meetupChat?: { kind: 'group' | 'question'; askerId?: number }; meetupQuestion?: { askerId?: number }; nearPing?: string; settings?: string; rsvp?: 'yes' | 'no'; buddy?: boolean; attendance?: boolean; tab?: string; placeId?: string; create?: CreateMeetupLink; want?: { placeId?: string }; userId?: string; together?: boolean; chat?: boolean; hello?: boolean; duel?: boolean; wishGroupId?: string; serial?: number; game?: { id?: string; code?: string; tractor?: boolean; sea?: { id?: string; code?: string }; draw?: { id?: string } } } {
     const params = new URLSearchParams(window.location.search);
-    const startParam = tg()?.initDataUnsafe?.start_param || params.get('startapp') || '';
+    const rawStartParam = tg()?.initDataUnsafe?.start_param || params.get('startapp') || '';
+    const poll =
+      rawStartParam === 'poll' ||
+      rawStartParam === 'note' ||
+      rawStartParam.endsWith('__poll') ||
+      params.get('poll') === '1' ||
+      params.get('post') === 'kind_note_2026' ||
+      undefined;
+    const startParam = rawStartParam.endsWith('__poll')
+      ? rawStartParam.slice(0, -6)
+      : rawStartParam === 'poll' || rawStartParam === 'note'
+        ? ''
+        : rawStartParam;
     // Прямые ссылки на город и инвайты: startapp=city_grodno или startapp=inv_12345_grodno (а также ?city=grodno&inv=12345)
     let citySlug = params.get('city')?.trim().toLowerCase() || undefined;
     let inviterId = Number(params.get('inv')) || undefined;
@@ -585,6 +597,7 @@ export const telegramService = {
     return {
       citySlug,
       inviterId,
+      poll,
       eventId,
       repeatEventId,
       claim,
