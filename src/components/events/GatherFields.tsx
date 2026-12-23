@@ -15,7 +15,7 @@ export const tones=['bg-zine-mustard/15','bg-zine-sage/15','bg-zine-terracotta/1
 const options=[60,90,120,180,0];
 const time=(n:number)=>[Math.floor(n/60)?Math.floor(n/60)+' ч':'',n%60?n%60+' мин':''].filter(Boolean).join(' ')||'Не знаю';
 const button='min-h-[44px] px-3 rounded-zine-sm font-bold text-cap active:scale-[0.98] transition-transform cursor-pointer ';
-export const cost=(v:Pick<EventPayload,'isPaid'|'payTo'|'price'|'donation'>)=>!v.isPaid?'Бесплатно':v.payTo==='host'&&v.donation?'Донат по желанию':v.price?v.price+' BYN'+(v.payTo==='host'?' организатору':' заведению'):v.payTo==='host'?'Взнос организатору':'По чеку';
+export const cost=(v:Pick<EventPayload,'isPaid'|'payTo'|'price'|'donation'>)=>!v.isPaid?'Бесплатно':v.payTo==='host'&&v.donation?'Донат по желанию':v.price?v.price+' BYN'+(v.payTo==='host'?' организатору':' (каждый сам)'):v.payTo==='host'?'Взнос организатору':'Каждый платит сам';
 
 const HOST_DONATE_TIERS = [
   { kind: 'one', name: 'Пончик', rub: 3 },

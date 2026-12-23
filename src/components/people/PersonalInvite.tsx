@@ -39,7 +39,7 @@ export function PersonalInvite({item,onOpen,onHide,onMore}:{item:ForYouItem;onOp
       <div className="px-4 pt-3 pb-1.5 space-y-2 text-sm2 text-zine-ink">
         <p className="font-hand text-[24px] leading-tight text-zine-terracotta break-words">✨ {name?name+', кажется, тебе сюда':'Кажется, тебе сюда'}</p>
         <h3 className="font-serif font-bold text-xl leading-tight break-words">{e.title}</h3>
-        <p className="font-bold">{new Date(e.dateTime).toLocaleString('ru-RU',{timeZone:'Europe/Minsk',weekday:'short',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})} · {!e.isPaid?'Бесплатно':e.donation?'Донат по желанию':e.price?e.price+' BYN':e.payTo==='host'?'Взнос организатору':'По чеку'}</p>
+        <p className="font-bold">{new Date(e.dateTime).toLocaleString('ru-RU',{timeZone:'Europe/Minsk',weekday:'short',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})} · {!e.isPaid?'Бесплатно':e.donation?'Донат по желанию':e.price?e.price+' BYN':e.payTo==='host'?'Взнос организатору':'Каждый за себя'}</p>
         <p>📍 {e.locationName}</p>
         <p>Собирает {e.creator.name} · {e.participantsCount===1?'Пока только организатор':'Идут '+e.participantsCount}</p>
         <div className="rounded-zine-sm p-3 bg-zine-sage/10 text-sm2">

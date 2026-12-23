@@ -187,7 +187,7 @@ export const MEETUP_TEXTS = {
   gathering: (n: number) => `Компания собирается · уже ${n}`,
   pendingCount: (n: number) => `Ждут подтверждения: ${n}`,
   priceFree: '💚 Бесплатно',
-  priceVenue: '🎟 По чеку',
+  priceVenue: '🧾 Каждый сам',
   priceHost: '🙋 Взнос мне',
   priceAmountPlaceholder: 'Примерно сколько BYN с человека (можно не писать)',
   priceVenueHint: 'Билет в кино, вход в музей, кофе. Каждый платит сам, тебе деньги не идут.',
@@ -296,26 +296,41 @@ export const MEETUP_TEXTS = {
   externalClaimDone: 'Запрос отправлен! Как только Миша подтвердит, бот пришлёт уведомление.'
 };
 
-// Пометка цены сходки: «💚 Бесплатно», «🎟 Билет или чек на месте, ~15 BYN», «🙋 Организатору 10 BYN», «🙋 Донат организатору»
-type PriceEv = { isPaid?: boolean; price?: number; payTo?: string; donation?: boolean; payFor?: string; external?: { priceNote?: string; claimed?: boolean } };
+// Пометка цены сходки: «💚 Бесплатно», «☕️ Каждый платит за себя», «🎟 Билет каждый берёт сам», «🙋 Организатору 10 BYN», «🙋 Донат организатору»
+type PriceEv = { category?: string; isPaid?: boolean; price?: number; payTo?: string; donation?: boolean; payFor?: string; external?: { priceNote?: string; claimed?: boolean } };
 const byn = (n: number) => `${String(n).replace('.', ',')} BYN`;
+const venuePriceLabel = (category?: string, price?: number) => {
+  if (category === 'cafe' || category === 'cafe_bar' || category === 'bar' || category === 'restaurant') {
+    const icon = category === 'bar' ? '🍹' : category === 'restaurant' ? '🍽' : '☕️';
+    return price ? `${icon} Каждый за себя, ~${byn(price)}` : `${icon} Каждый платит за себя`;
+  }
+  if (category === 'cinema' || category === 'museum' || category === 'exhibition' || category === 'expo_cinema') {
+    return price ? `🎟 Билет ~${byn(price)}` : '🎟 Билет каждый берёт сам';
+  }
+  return price ? `🧾 На месте, ~${byn(price)}` : '🧾 Каждый платит сам на месте';
+};
 // withFor — с «за что» в скобках (в подробной карточке; в ленте строка короткая)
 export const priceLabel = (ev: PriceEv, withFor = false) => {
   if (!ev.isPaid && ev.external?.priceNote && !ev.external.claimed) return `💬 ${ev.external.priceNote}`;
   if (!ev.isPaid) return MEETUP_TEXTS.priceFree;
   const base =
     ev.payTo !== 'host'
-      ? ev.price ? `🎟 Билет или чек на месте, ~${byn(ev.price)}` : '🎟 Билет или чек на месте'
+      ? venuePriceLabel(ev.category, ev.price)
       : ev.donation
         ? ev.price ? `🙋 Донат организатору, обычно ${byn(ev.price)}` : '🙋 Донат организатору'
         : ev.price ? `🙋 Организатору ${byn(ev.price)}` : ev.external?.priceNote ? `🎟 ${ev.external.priceNote}` : '🙋 Платят организатору';
   return withFor && ev.payTo === 'host' && ev.payFor ? `${base} (${ev.payFor})` : base;
 };
+const venueShortKind = (category?: string) => {
+  if (category === 'cafe' || category === 'cafe_bar' || category === 'bar' || category === 'restaurant') return 'каждый за себя';
+  if (category === 'cinema' || category === 'museum' || category === 'exhibition' || category === 'expo_cinema') return 'билет';
+  return 'на месте';
+};
 export const priceShort = (ev: PriceEv) => {
   if (!ev.isPaid && ev.external?.priceNote && !ev.external.claimed) return 'условия в посте';
   if (!ev.isPaid) return 'бесплатно';
-  const kind = ev.payTo !== 'host' ? 'на месте' : ev.donation ? 'донат' : 'организатору';
-  return ev.price ? `${kind} ~${byn(ev.price)}` : kind;
+  const kind = ev.payTo !== 'host' ? venueShortKind(ev.category) : ev.donation ? 'донат' : 'организатору';
+  return ev.price ? `${kind}${kind === 'каждый за себя' ? ',' : ''} ~${byn(ev.price)}` : kind;
 };
 
 // Призыв к сходкам в строке подсказок
