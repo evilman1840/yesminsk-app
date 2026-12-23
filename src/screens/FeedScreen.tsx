@@ -340,7 +340,11 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
         {(tab === 'all' || activeGoal) && (
           <div className="mt-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0 flex-1">
-              {tab === 'all' && wantNowSlot}
+              {tab === 'all' && (
+                React.isValidElement<{ compact?: boolean }>(wantNowSlot)
+                  ? React.cloneElement(wantNowSlot, { compact: isMeetupInView || Boolean(activeGoal) || Boolean(hint) })
+                  : wantNowSlot
+              )}
               {tab === 'all' && isMeetupInView ? (
                 <h2 className="min-w-0 flex-1 text-center font-serif text-[clamp(15px,4.6vw,20px)] font-bold leading-[1.05] text-zine-ink">
                   Найди <span className="text-zine-terracotta">ДРУЗЕЙ</span><br />на сходке

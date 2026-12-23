@@ -7,7 +7,6 @@ import { thumb, NO_PHOTO } from '../utils/thumb';
 import { api } from '../services/api';
 import { Pencil, Eye, EyeOff, Loader2, X, MapPin, Map as MapIcon, List, Forward } from 'lucide-react';
 import { ActivityGoal, CityStatus, UserProfile, LiveStatus, AppEvent, JoinOptions, placesForKids, EventWhen, EVENT_WHEN, matchesWhen, isAvailableNow, GoalFilter, matchesGoalFilter, PlaceItem, PlaceMood, PollData } from '../types';
-import { BELARUS_TEXTS as BT } from '../texts/belarus';
 import { CityIgniteCard } from '../components/common/CityIgniteCard';
 import { MoodChips, MoodPicker, MoodFilter } from '../components/places/MoodPicker';
 import { PlaceSheet } from '../components/places/PlaceSheet';
@@ -256,6 +255,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
     }
   };
   const [isDonateOpen, setIsDonateOpen] = useState(false);
+  const [isLocationSheetOpen, setIsLocationSheetOpen] = useState(false);
   const isPollPending = Boolean(poll && !poll.myVote);
   const pollLeader = poll ? pollLeaderText(poll) : null;
   // После голоса строка под счётчиком по очереди: «Донаты → приют» и «⚡ хочет сейчас», по 3 секунды
@@ -324,9 +324,22 @@ export const MapScreen: React.FC<MapScreenProps> = ({
         onUpdateLocation={onUpdateLocation}
         shownCoords={currentUser?.shownCoordinates}
         cityId={cityStatus?.cityId || currentUser?.cityId || 'minsk'}
+        cityName={currentUser?.cityName || cityStatus?.cityName}
         cityCenter={cityStatus?.center}
         expandedRadius={Boolean(cityStatus && !cityStatus.ignited)}
         belarusView={belarusView}
+        onToggleBelarusView={!isEventsList ? onToggleBelarusView : undefined}
+        locationManual={Boolean(currentUser?.locationManual)}
+        onStartPickLocation={
+          onSetShownLocation
+            ? () => {
+                if (belarusView) onToggleBelarusView?.();
+                setPickError(null);
+                setIsPicking(true);
+              }
+            : undefined
+        }
+        onLocationSheetChange={setIsLocationSheetOpen}
         totalPeople={peopleCount}
         picking={isPicking}
         onPickCenter={(fn) => (getMapCenter.current = fn)}
@@ -635,37 +648,18 @@ export const MapScreen: React.FC<MapScreenProps> = ({
         )
       )}
 
-      {/* Кнопка переключения масштаба «🇧🇾 Вся Беларусь» / «📍 Мой город» в одном ряду между Донатом и GPS */}
+      {/* Рейтинг городов в режиме обзора всей Беларуси */}
       {rankingOpen && <CityRanking ownName={cityStatus?.cityName} ownId={cityStatus?.cityId} onClose={() => showRanking(false)} />}
       {belarusView && !isPicking && !isEventsList && (
-        <button type="button" className="absolute right-[64px] bottom-20 z-20 min-h-11 rounded-full px-3 bg-zine-mustard text-zine-ink dark:text-zine-paper shadow-zine font-bold text-sm2 active:scale-[0.98]"
+        <button type="button" className="absolute right-[74px] bottom-[84px] z-20 min-h-11 rounded-full px-3 bg-zine-mustard text-zine-ink dark:text-zine-paper shadow-zine font-bold text-sm2 active:scale-[0.98] cursor-pointer"
           onClick={() => { telegramService.haptic('selection'); showRanking(true); }}>
           🔥 Зажигаем Беларусь!
         </button>
       )}
-      {onToggleBelarusView && !isPicking && !isEventsList && (
-        <div className="absolute right-[64px] bottom-7 z-20">
-          <button
-            type="button"
-            onClick={() => {
-              telegramService.haptic('selection');
-              onToggleBelarusView();
-            }}
-            aria-pressed={belarusView}
-            className={`min-h-11 px-3.5 rounded-full border text-sm2 font-bold shadow-zine flex items-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-95 transition-transform ${
-              belarusView
-                ? 'bg-zine-terracotta text-white border-zine-terracotta'
-                : 'bg-zine-cardElevated text-zine-ink border-zine-border'
-            }`}
-          >
-            <span>{belarusView ? BT.myCityBtn(currentUser?.cityName || cityStatus?.cityName) : BT.belarusBtn}</span>
-          </button>
-        </div>
-      )}
 
       {/* Живая Искра (НЕ)Сводник: вылезает из-за кнопки Доната */}
       <IskraCompanion
-        hidden={isPicking || isEventsList || Boolean(selectedUser) || Boolean(selectedEvent) || Boolean(selectedPlace) || isDonateOpen || isStatusEditorOpen || isMySheetOpen || isFiltersOpen}
+        hidden={isPicking || isEventsList || Boolean(selectedUser) || Boolean(selectedEvent) || Boolean(selectedPlace) || isDonateOpen || isLocationSheetOpen || isStatusEditorOpen || isMySheetOpen || isFiltersOpen}
         quietStart={Boolean(isPlaces && (places.length === 0 || isMoodPickerOpen)) || Boolean((mapMode === 'people' || mapMode === 'all') && !belarusView && fewPeople && !isFewHintClosed)}
         onOpenDonate={() => setIsDonateOpen(true)}
         onAction={(action: IskraAction, targetId?: string) => {

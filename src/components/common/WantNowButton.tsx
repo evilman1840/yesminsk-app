@@ -25,7 +25,8 @@ export const WantNowButton: React.FC<{
   onSet: (hours: number) => Promise<void>;
   onOpenProfile: () => void;
   look: 'map' | 'people';
-}> = ({ availableUntil, isVisible, onSet, onOpenProfile, look }) => {
+  compact?: boolean; // в «Людях» скрываем текстовую подсказку, когда место занято заголовком открытки сходок или фильтром цели
+}> = ({ availableUntil, isVisible, onSet, onOpenProfile, look, compact = false }) => {
   const until = availableUntil ? new Date(availableUntil).getTime() : 0;
   const [, tick] = useState(0);
   const isOn = until > Date.now();
@@ -51,28 +52,74 @@ export const WantNowButton: React.FC<{
     }
   };
 
+  const openSheet = () => {
+    telegramService.haptic('selection');
+    setSheet(isOn ? 'on' : isVisible ? 'info' : 'hidden');
+  };
+
+  const showInlineHint = look === 'people' && !compact;
   const size = look === 'map' ? 'w-14 h-14' : 'w-11 h-11';
-  const offLook = look === 'map' ? 'bg-zine-cardElevated border border-zine-border shadow-zine-float dark:bg-[#433C36] dark:border-white/25' : 'bg-zine-card';
+  const offLook =
+    look === 'map'
+      ? 'bg-zine-cardElevated border border-zine-border shadow-zine-float dark:bg-[#433C36] dark:border-white/25'
+      : 'bg-zine-cardElevated border border-zine-border shadow-zine-sm';
 
   return (
     <>
-      <button
-        onClick={() => {
-          telegramService.haptic('selection');
-          setSheet(isOn ? 'on' : isVisible ? 'info' : 'hidden');
-        }}
-        aria-label={isOn ? T.onLabel(formatTime(availableUntil)) : T.label}
-        className={`relative ${size} shrink-0 rounded-full flex items-center justify-center active:scale-90 transition-transform cursor-pointer ${
-          isOn ? 'bg-[#2FA36B] shadow-zine-float' : offLook
-        }`}
-      >
-        <span className={`${look === 'map' ? 'text-[26px]' : 'text-[22px]'} leading-none`}>⚡</span>
-        {isOn && (
-          <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 h-5 px-1.5 rounded-full bg-white text-[#1F7A4D] text-[12px] font-bold leading-5 tabular-nums shadow-zine-sm">
-            {leftText(until)}
+      {showInlineHint ? (
+        <button
+          type="button"
+          onClick={openSheet}
+          aria-label={isOn ? T.onLabel(formatTime(availableUntil)) : `${T.hintTitle}, ${T.hintSub}`}
+          className="group flex min-h-[44px] min-w-0 max-w-full items-center gap-2.5 rounded-full py-0.5 pr-2 text-left active:scale-[0.98] transition-transform motion-reduce:transition-none cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-zine-terracotta"
+        >
+          <span
+            className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-transform group-active:scale-95 ${
+              isOn ? 'bg-[#2FA36B] shadow-zine-float' : offLook
+            }`}
+          >
+            <span className="text-[21px] leading-none">⚡</span>
           </span>
-        )}
-      </button>
+          <span className="min-w-0 leading-tight">
+            {isOn ? (
+              <>
+                <span className="block truncate text-[13.5px] font-bold text-[#2FA36B] dark:text-[#4CD08D]">
+                  {T.activeHintTitle}
+                </span>
+                <span className="mt-0.5 block truncate text-xs font-medium tabular-nums text-zine-inkMuted">
+                  {T.activeHintSub(leftText(until), formatTime(availableUntil))}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="flex items-center gap-1 text-[13.5px] font-bold text-zine-ink">
+                  <span aria-hidden="true" className="shrink-0 font-extrabold text-zine-terracotta">←</span>
+                  <span className="truncate">{T.hintTitle}</span>
+                </span>
+                <span className="mt-0.5 block truncate text-xs font-medium text-zine-inkMuted">
+                  {T.hintSub}
+                </span>
+              </>
+            )}
+          </span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={openSheet}
+          aria-label={isOn ? T.onLabel(formatTime(availableUntil)) : T.label}
+          className={`relative ${size} shrink-0 rounded-full flex items-center justify-center active:scale-90 transition-transform cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-zine-terracotta ${
+            isOn ? 'bg-[#2FA36B] shadow-zine-float' : offLook
+          }`}
+        >
+          <span className={`${look === 'map' ? 'text-[26px]' : 'text-[22px]'} leading-none`}>⚡</span>
+          {isOn && (
+            <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 h-5 px-1.5 rounded-full bg-white text-[#1F7A4D] text-[12px] font-bold leading-5 tabular-nums shadow-zine-sm">
+              {leftText(until)}
+            </span>
+          )}
+        </button>
+      )}
 
       {sheet === 'info' && (
         <BottomSheet title={T.infoTitle} onClose={() => setSheet(null)}>

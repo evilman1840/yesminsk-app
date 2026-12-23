@@ -1,8 +1,11 @@
 import React, { useRef, useMemo, useState, useEffect, useCallback } from 'react';
+import { LocateFixed, MapPin } from 'lucide-react';
+import { toast } from 'sonner';
 import { thumb, NO_PHOTO } from '../../utils/thumb';
 import { Map, Clusterer, Placemark, useYMaps } from '@pbe/react-yandex-maps';
 import type { IProjection, MapEvent, Map as YandexMap } from 'yandex-maps';
 import { MapQuickControls } from './MapControls';
+import { MAP_LOCATION_TEXTS as LT } from '../../texts/nearby';
 import { UserProfile, AppEvent, LiveStatus, EVENT_CATEGORIES_CONFIG, eventCategoryOf, isAvailableNow, PlaceItem, PLACE_MOODS, BelarusCityCluster } from '../../types';
 import { api, serverUrl } from '../../services/api';
 import { BottomSheet } from '../ui/BottomSheet';
@@ -124,11 +127,23 @@ export interface MinskMapProps {
   pickHint?: React.ReactNode;            // панель снизу в этом режиме, получает центр карты
   onPickCenter?: (getCenter: () => [number, number] | null) => void;
   cityId?: string;
+  cityName?: string;
   cityCenter?: [number, number];
   expandedRadius?: boolean;
   belarusView?: boolean;
+  onToggleBelarusView?: () => void;
+  locationManual?: boolean;
+  onStartPickLocation?: () => void;
+  onLocationSheetChange?: (open: boolean) => void;
   totalPeople?: number;
 }
+
+const LOCATION_EXPLAINED_KEY = 'yesminsk_location_explained_v1';
+const locationToastStyle = {
+  background: 'rgb(var(--c-card-elevated))',
+  color: 'rgb(var(--c-ink))',
+  borderColor: 'rgb(var(--c-border))',
+};
 
 const MINSK_CENTER: [number, number] = [53.9045, 27.5615];
 // Минск в пределах МКАД — так карта открывается по умолчанию
@@ -997,12 +1012,18 @@ export const MinskMap: React.FC<MinskMapProps> = ({
   pickHint,
   onPickCenter,
   cityId = 'minsk',
+  cityName,
   cityCenter,
   expandedRadius = false,
   belarusView = false,
+  onToggleBelarusView,
+  locationManual = false,
+  onStartPickLocation,
+  onLocationSheetChange,
   totalPeople = 0
 }) => {
   const mapRef = useRef<any>(null);
+  const pendingFocusCoordsRef = useRef<[number, number] | null>(null);
   // Приближена ли карта — от этого зависит размер меток сходок
   const [isZoomedIn, setIsZoomedIn] = useState(false);
   // Общий масштаб страны (zoom <= 9.5): показываем кружки городов и сёл Беларуси
@@ -1014,8 +1035,20 @@ export const MinskMap: React.FC<MinskMapProps> = ({
   // Список «Здесь несколько» для меток в одной точке
   const [clusterItems, setClusterItems] = useState<ClusterItem[] | null>(null);
   const [isGpsLoading, setIsGpsLoading] = useState(false);
+  const [locationExplained, setLocationExplained] = useState(() => {
+    try {
+      return localStorage.getItem(LOCATION_EXPLAINED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [locationSheet, setLocationSheet] = useState<'intro' | 'denied' | 'outside' | null>(null);
   const [selectedPartner, setSelectedPartner] = useState<Partner | null>(null);
   const [emptyCitySheet, setEmptyCitySheet] = useState<BelarusCityCluster | null>(null);
+
+  useEffect(() => {
+    onLocationSheetChange?.(Boolean(locationSheet));
+  }, [locationSheet, onLocationSheetChange]);
 
   useEffect(() => {
     if (!belarusView) return;
@@ -1126,11 +1159,20 @@ export const MinskMap: React.FC<MinskMapProps> = ({
     onSelectEvent?.(ev);
   };
 
-  const handleLocateGPS = () => {
-    telegramService.haptic('light');
+  const markLocationExplained = () => {
+    setLocationExplained(true);
+    try {
+      localStorage.setItem(LOCATION_EXPLAINED_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const runLocateGPS = () => {
+    markLocationExplained();
 
     if (!navigator.geolocation) {
-      if (mapRef.current) mapRef.current.panTo(currentCoords, { flying: true, duration: 500 });
+      setLocationSheet('denied');
       return;
     }
 
@@ -1145,8 +1187,8 @@ export const MinskMap: React.FC<MinskMapProps> = ({
         const isInBelarus = inBelarusBounds(lat, lng);
 
         if (!isInBelarus) {
-          telegramService.alert('GPS указывает за пределы Беларуси (возможно, включен VPN). Центрируем по текущей точке.', 'info');
-          if (mapRef.current) mapRef.current.panTo(currentCoords, { flying: true, duration: 500 });
+          telegramService.haptic('warning');
+          setLocationSheet('outside');
           return;
         }
 
@@ -1156,16 +1198,37 @@ export const MinskMap: React.FC<MinskMapProps> = ({
         try { localStorage.setItem('yesminsk_user_coords', JSON.stringify(newCoords)); } catch (e) {}
         setCurrentCoords(newCoords);
 
-        if (mapRef.current) mapRef.current.panTo(newCoords, { flying: true, duration: 500 });
+        if (belarusView && onToggleBelarusView) {
+          pendingFocusCoordsRef.current = newCoords;
+          onToggleBelarusView();
+        } else if (mapRef.current) {
+          const z = typeof mapRef.current.getZoom === 'function' ? mapRef.current.getZoom() : 12;
+          if (z < 13.5 && typeof mapRef.current.setCenter === 'function') {
+            mapRef.current.setCenter(newCoords, 14, { duration: 400 });
+          } else {
+            mapRef.current.panTo(newCoords, { duration: 400 });
+          }
+        }
         if (handleUpdate) handleUpdate(newCoords);
+        toast.success(LT.successToast, { style: locationToastStyle });
       },
       (err) => {
         setIsGpsLoading(false);
         console.warn('GPS error in map:', err);
-        if (mapRef.current) mapRef.current.panTo(currentCoords, { flying: true, duration: 500 });
+        telegramService.haptic('warning');
+        setLocationSheet('denied');
       },
       { enableHighAccuracy: true, timeout: 8000 }
     );
+  };
+
+  const handleLocateClick = () => {
+    telegramService.haptic('light');
+    if (!locationExplained && !locationManual) {
+      setLocationSheet('intro');
+      return;
+    }
+    runLocateGPS();
   };
 
   // Плавное переключение масштаба: «Вся Беларусь» или выбранный город/село
@@ -1174,6 +1237,12 @@ export const MinskMap: React.FC<MinskMapProps> = ({
     if (!ref || picking) return;
     if (belarusView) {
       ref.setCenter(BELARUS_CENTER, 5.55, { duration: 350 });
+      return;
+    }
+    if (pendingFocusCoordsRef.current) {
+      const focusCoords = pendingFocusCoordsRef.current;
+      pendingFocusCoordsRef.current = null;
+      ref.setCenter(focusCoords, 14, { duration: 400 });
       return;
     }
     if (!cityId || cityId === 'minsk') {
@@ -1390,7 +1459,104 @@ export const MinskMap: React.FC<MinskMapProps> = ({
         </>
       )}
 
-      {!picking && <MapQuickControls onDonate={onOpenDonate} onLocate={handleLocateGPS} locating={isGpsLoading} />}
+      {locationSheet === 'intro' && (
+        <BottomSheet title={LT.sheetTitle} onClose={() => setLocationSheet(null)}>
+          <div className="space-y-3.5">
+            {LT.steps.map((item) => (
+              <div key={item.title} className="flex gap-3.5">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-zine-sm bg-zine-card text-[24px]">
+                  {item.emoji}
+                </span>
+                <div className="min-w-0">
+                  <p className="text-body font-bold text-zine-ink">{item.title}</p>
+                  <p className="mt-0.5 text-sm2 text-zine-inkMuted">{item.text}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-6 space-y-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setLocationSheet(null);
+                runLocateGPS();
+              }}
+              className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-zine-sm bg-zine-terracotta px-4 text-body font-bold text-white transition-transform active:scale-[0.98] cursor-pointer"
+            >
+              <LocateFixed size={20} />
+              <span>{LT.detectGps}</span>
+            </button>
+            {onStartPickLocation && (
+              <button
+                type="button"
+                onClick={() => {
+                  telegramService.haptic('selection');
+                  markLocationExplained();
+                  setLocationSheet(null);
+                  onStartPickLocation();
+                }}
+                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-zine-sm border border-zine-border bg-zine-card px-4 text-body font-semibold text-zine-ink transition-transform active:scale-[0.98] cursor-pointer"
+              >
+                <MapPin size={19} className="text-zine-terracotta" />
+                <span>{LT.pickManual}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setLocationSheet(null)}
+              className="min-h-[44px] w-full rounded-zine-sm text-sm2 font-semibold text-zine-inkMuted cursor-pointer"
+            >
+              {LT.notNow}
+            </button>
+          </div>
+        </BottomSheet>
+      )}
+
+      {(locationSheet === 'denied' || locationSheet === 'outside') && (
+        <BottomSheet
+          title={locationSheet === 'outside' ? LT.outsideTitle : LT.deniedTitle}
+          onClose={() => setLocationSheet(null)}
+        >
+          <p className="text-body leading-relaxed text-zine-inkMuted">
+            {locationSheet === 'outside' ? LT.outsideText : LT.deniedText}
+          </p>
+          <div className="mt-5 space-y-2.5">
+            {onStartPickLocation && (
+              <button
+                type="button"
+                onClick={() => {
+                  telegramService.haptic('selection');
+                  setLocationSheet(null);
+                  onStartPickLocation();
+                }}
+                className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-zine-sm bg-zine-terracotta px-4 text-body font-bold text-white transition-transform active:scale-[0.98] cursor-pointer"
+              >
+                <MapPin size={20} />
+                <span>{LT.pickManual}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setLocationSheet(null)}
+              className="min-h-[46px] w-full rounded-zine-sm border border-zine-border bg-zine-card text-body font-semibold text-zine-ink transition-transform active:scale-[0.98] cursor-pointer"
+            >
+              {LT.close}
+            </button>
+          </div>
+        </BottomSheet>
+      )}
+
+      {!picking && (
+        <MapQuickControls
+          onDonate={onOpenDonate}
+          onLocate={handleLocateClick}
+          locating={isGpsLoading}
+          showLocateDot={!locationExplained && !locationManual}
+          belarusView={belarusView}
+          onToggleBelarusView={onToggleBelarusView}
+          cityName={cityName}
+        />
+      )}
     </div>
   );
 };

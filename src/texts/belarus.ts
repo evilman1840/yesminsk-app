@@ -51,7 +51,7 @@ export const BELARUS_TEXTS = {
   changeCityBtn: 'Сменить',
 
   // Карта: вся Беларусь / мой город
-  belarusBtn: '🇧🇾 Вся Беларусь',
+  belarusBtn: '🇧🇾 Беларусь',
   myCityBtn: (cityName?: string) => `📍 ${cityName || 'Мой город'}`,
 
   // Карточка «Зажги свой город» (пока меньше 15 человек)
