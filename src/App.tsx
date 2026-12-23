@@ -56,6 +56,7 @@ import { ServerWakingBanner } from './components/common/ServerWakingBanner';
 import { TabBar, TabId } from './components/ui/TabBar';
 import { BottomSheet } from './components/ui/BottomSheet';
 import { MeetupDetailsSheet } from './components/common/MeetupDetailsSheet';
+import { GatherSuccess } from './components/events/GatherFields';
 import { ForYouSheet } from './components/common/SmartGatherBlock';
 import { SmartInviteSheet } from './components/common/SmartInviteSheet';
 import { WarmNewspaperScreen } from './components/common/WarmNewspaperScreen';
@@ -360,6 +361,7 @@ export const App: React.FC = () => {
   const [sharedEventAttendance, setSharedEventAttendance] = useState(false); // «Нет, отмечу» от бота: сразу к «Кто пришёл»
   const [sharedEventBuddy, setSharedEventBuddy] = useState(false); // «Позвать ещё» от бота: открыть сходку сразу с «👯 Позвать с собой»
   const [sharedEventClaim, setSharedEventClaim] = useState(false); // startapp=claim_<id>: сразу открыть «Забрать встречу себе»
+  const [publishedEventFromBot, setPublishedEventFromBot] = useState<AppEvent | null>(null); // ?event=<id>&threads=1 из сообщения бота после публикации
   const [forYouItems, setForYouItems] = useState<ForYouItem[]>([]);
   const [forYouLoading, setForYouLoading] = useState(false);
   const [forYouError, setForYouError] = useState(false);
@@ -1361,7 +1363,8 @@ export const App: React.FC = () => {
           loadedEvents.find((e) => String(e.id) === target.eventId) ||
           (await api.getEventById(target.eventId).catch(() => null));
         if (found) {
-          if (target.legacySmartInvite) openSmartInviteEvent(found, true);
+          if (target.threads) setPublishedEventFromBot(found);
+          else if (target.legacySmartInvite) openSmartInviteEvent(found, true);
           else setSharedEvent(found);
           if (target.buddy) setSharedEventBuddy(true);
           if (target.attendance) setSharedEventAttendance(true);
@@ -2667,6 +2670,18 @@ export const App: React.FC = () => {
                 closeSmartInvite();
                 setIsNewspaperMode(false);
                 handleNavigate('events');
+              }}
+            />
+          )}
+
+          {publishedEventFromBot && isTab && !matchPopupUser && (
+            <GatherSuccess
+              event={publishedEventFromBot}
+              done={() => setPublishedEventFromBot(null)}
+              open={() => {
+                const ev = publishedEventFromBot;
+                setPublishedEventFromBot(null);
+                setSharedEvent(ev);
               }}
             />
           )}

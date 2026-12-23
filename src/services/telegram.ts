@@ -541,7 +541,7 @@ export const telegramService = {
   /**
    * Что открыть при запуске: сходку по ссылке (?event=<id>) или вкладку (?tab=events)
    */
-  getLaunchTarget(): { citySlug?: string; inviterId?: number; eventId?: string; repeatEventId?: string; claim?: boolean; forYou?: boolean; smartInviteId?: string; legacySmartInvite?: boolean; meetupChat?: { kind: 'group' | 'question'; askerId?: number }; meetupQuestion?: { askerId?: number }; nearPing?: string; settings?: string; rsvp?: 'yes' | 'no'; buddy?: boolean; attendance?: boolean; tab?: string; placeId?: string; create?: CreateMeetupLink; want?: { placeId?: string }; userId?: string; together?: boolean; chat?: boolean; hello?: boolean; duel?: boolean; wishGroupId?: string; serial?: number; game?: { id?: string; code?: string; tractor?: boolean; sea?: { id?: string; code?: string }; draw?: { id?: string } } } {
+  getLaunchTarget(): { citySlug?: string; inviterId?: number; eventId?: string; repeatEventId?: string; claim?: boolean; threads?: boolean; forYou?: boolean; smartInviteId?: string; legacySmartInvite?: boolean; meetupChat?: { kind: 'group' | 'question'; askerId?: number }; meetupQuestion?: { askerId?: number }; nearPing?: string; settings?: string; rsvp?: 'yes' | 'no'; buddy?: boolean; attendance?: boolean; tab?: string; placeId?: string; create?: CreateMeetupLink; want?: { placeId?: string }; userId?: string; together?: boolean; chat?: boolean; hello?: boolean; duel?: boolean; wishGroupId?: string; serial?: number; game?: { id?: string; code?: string; tractor?: boolean; sea?: { id?: string; code?: string }; draw?: { id?: string } } } {
     const params = new URLSearchParams(window.location.search);
     const startParam = tg()?.initDataUnsafe?.start_param || params.get('startapp') || '';
     // Прямые ссылки на город и инвайты: startapp=city_grodno или startapp=inv_12345_grodno (а также ?city=grodno&inv=12345)
@@ -588,6 +588,7 @@ export const telegramService = {
       eventId,
       repeatEventId,
       claim,
+      threads: params.get('threads') === '1',
       forYou,
       smartInviteId: params.get('sgBatch') || (/^sg_[a-f\d]{24}$/i.test(startParam) ? startParam.slice(3) : undefined),
       legacySmartInvite: Boolean(eventId && params.get('sg') === '1'),
