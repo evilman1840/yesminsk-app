@@ -28,7 +28,7 @@ import { HelpSheet } from './components/common/HelpSheet';
 import { OpenUserContext } from './context/openUser';
 import { GoTogetherContext } from './context/connect';
 import { DuelSheet, markCoinSeen } from './components/common/ConnectSheets';
-import { DirectChatSheet, DirectChatToast, DirectChatToastData } from './components/common/DirectChatSheet';
+import { DirectChatSheet, DirectChatsListSheet, DirectChatToast, DirectChatToastData } from './components/common/DirectChatSheet';
 import { askBotAccess, setBotAccessKnown, botAccessOk, onBotAccessChange } from './services/botAccess';
 import { PeopleFilters, loadFilters, saveFilters, filterQuery } from './components/people/PeopleFilters';
 import { WantNowButton } from './components/common/WantNowButton';
@@ -63,7 +63,7 @@ import { WarmNewspaperScreen } from './components/common/WarmNewspaperScreen';
 import { HolidayMoodOverlay } from './components/common/HolidayMoodOverlay';
 import { AppPinchZoom } from './components/common/AppPinchZoom';
 import type { ForYouItem } from './types';
-import { MeetupChatSheet, MeetupChatsListSheet, MeetupChatToast, MeetupChatToastData } from './components/common/MeetupChatSheet';
+import { HostJoinItem, HostJoinsSheet, HostJoinToast, MeetupChatSheet, MeetupChatsListSheet, MeetupChatToast, MeetupChatToastData } from './components/common/MeetupChatSheet';
 import { DonateSheet } from './components/common/DonateSheet';
 import { DonationFeedbackSheet } from './components/common/DonationFeedbackSheet';
 import { HostDonateSheet } from './components/common/HostDonateSheet';
@@ -343,6 +343,12 @@ export const App: React.FC = () => {
   linkedMeetupChatRef.current = linkedMeetupChat;
   const [meetupChatsSummary, setMeetupChatsSummary] = useState<import('./types').MeetupChatsSummary>({ totalUnread: 0, threads: {} });
   const [isMeetupChatsOpen, setIsMeetupChatsOpen] = useState(false);
+  const [isDirectChatsOpen, setIsDirectChatsOpen] = useState(false);
+  const [isHostJoinsOpen, setIsHostJoinsOpen] = useState(false);
+  const [hostJoinToast, setHostJoinToast] = useState<HostJoinItem | null>(null);
+  const [seenHostJoins, setSeenHostJoins] = useState<Set<string>>(new Set());
+  const hostJoinsLoadedRef = useRef(false);
+  const toastedHostJoinsRef = useRef<Set<string>>(new Set());
   const [meetupChatToast, setMeetupChatToast] = useState<MeetupChatToastData | null>(null);
   const knownMeetupChatTimesRef = useRef<Record<string, string> | null>(null);
   const markMeetupChatReadLocal = useCallback((eventId: string) => {
@@ -899,11 +905,12 @@ export const App: React.FC = () => {
           for (const [key, thread] of Object.entries(summary.threads || {})) {
             next[key] = thread.lastMessageAt;
             const peerId = Number(key);
+            const isFreshDirect = Boolean(prev && prev[key] !== thread.lastMessageAt);
+            const isInitialDirect = prev === null;
             if (
-              prev &&
+              (isFreshDirect || isInitialDirect) &&
               thread.unreadCount > 0 &&
               !thread.lastMessageMine &&
-              prev[key] !== thread.lastMessageAt &&
               directChatWithRef.current?.id !== peerId
             ) {
               const ts = new Date(thread.lastMessageAt).getTime() || 0;
@@ -984,6 +991,109 @@ export const App: React.FC = () => {
     const t = window.setTimeout(() => setMeetupChatToast(null), 9000);
     return () => window.clearTimeout(t);
   }, [meetupChatToast]);
+
+  useEffect(() => {
+    if (!hostJoinToast) return;
+    const t = window.setTimeout(() => setHostJoinToast(null), 9000);
+    return () => window.clearTimeout(t);
+  }, [hostJoinToast]);
+
+  // Запоминаем просмотренные записи участников на мои сходки
+  const hostJoinsStorageKey = currentUser.telegramId ? `yesminsk_host_joins_seen_${currentUser.telegramId}` : '';
+  useEffect(() => {
+    if (!hostJoinsStorageKey) return;
+    try {
+      const raw = JSON.parse(localStorage.getItem(hostJoinsStorageKey) || '[]');
+      if (Array.isArray(raw)) setSeenHostJoins(new Set(raw.map(String)));
+    } catch {}
+    hostJoinsLoadedRef.current = true;
+  }, [hostJoinsStorageKey]);
+
+  const markHostJoinKeysSeen = useCallback((keys: string[]) => {
+    if (!keys.length || !hostJoinsStorageKey) return;
+    setSeenHostJoins((prev) => {
+      if (keys.every((k) => prev.has(k))) return prev;
+      const next = new Set(prev);
+      for (const k of keys) next.add(k);
+      try {
+        localStorage.setItem(hostJoinsStorageKey, JSON.stringify([...next].slice(-400)));
+      } catch {}
+      return next;
+    });
+  }, [hostJoinsStorageKey]);
+
+  const hostJoinItems = useMemo<HostJoinItem[]>(() => {
+    if (!currentUser.telegramId) return [];
+    const now = Date.now();
+    const recentCutoff = now - 48 * 3600 * 1000;
+    const list: HostJoinItem[] = [];
+    for (const ev of events) {
+      if (Number(ev.creator?.telegramId) !== Number(currentUser.telegramId)) continue;
+      if (new Date(ev.dateTime).getTime() <= now - 2 * 3600 * 1000) continue;
+      for (const p of ev.participants || []) {
+        if (Number(p.telegramId) === Number(currentUser.telegramId)) continue;
+        const key = `${ev.id}:${p.telegramId}:${p.pending ? 'req' : 'ok'}`;
+        const joinedMs = p.joinedAt ? new Date(p.joinedAt).getTime() : 0;
+        const isRecent = joinedMs > 0 ? joinedMs >= recentCutoff : Boolean(p.pending);
+        const isUnseen = isRecent && !seenHostJoins.has(key);
+        if (!isRecent && !isUnseen) continue;
+        list.push({
+          key,
+          eventId: String(ev.id),
+          eventTitle: ev.title,
+          participantId: p.telegramId,
+          participantName: p.name || 'Участник',
+          participantAvatar: p.avatarUrl,
+          guests: p.guests || 0,
+          pending: Boolean(p.pending),
+          joinedAt: p.joinedAt,
+          isUnseen
+        });
+      }
+    }
+    return list.sort((a, b) => {
+      if (a.isUnseen !== b.isUnseen) return a.isUnseen ? -1 : 1;
+      return (b.joinedAt ? new Date(b.joinedAt).getTime() : 0) - (a.joinedAt ? new Date(a.joinedAt).getTime() : 0);
+    });
+  }, [events, currentUser.telegramId, seenHostJoins]);
+
+  const unseenHostJoins = useMemo(() => hostJoinItems.filter((x) => x.isUnseen), [hostJoinItems]);
+
+  // Если организатор открыл карточку своей сходки, считаем новых участников на ней просмотренными
+  useEffect(() => {
+    if (!sharedEvent) return;
+    const keys = unseenHostJoins.filter((x) => x.eventId === String(sharedEvent.id)).map((x) => x.key);
+    if (keys.length) markHostJoinKeysSeen(keys);
+  }, [sharedEvent, unseenHostJoins, markHostJoinKeysSeen]);
+
+  // Всплывающее уведомление сверху, когда появляется новый участник на моей сходке
+  useEffect(() => {
+    if (!isMeLoaded || !hostJoinsLoadedRef.current || !unseenHostJoins.length) return;
+    const fresh = unseenHostJoins.find(
+      (item) => !toastedHostJoinsRef.current.has(item.key) && String(sharedEvent?.id || '') !== item.eventId
+    );
+    if (!fresh) return;
+    for (const item of unseenHostJoins) toastedHostJoinsRef.current.add(item.key);
+    telegramService.haptic('light');
+    setHostJoinToast(fresh);
+  }, [isMeLoaded, unseenHostJoins, sharedEvent?.id]);
+
+  // Если у меня есть будущие собственные сходки — раз в 30 секунд тихо обновляем список участников
+  const hasUpcomingHostedMeetup = useMemo(() => {
+    if (!currentUser.telegramId) return false;
+    const now = Date.now();
+    return events.some(
+      (e) => Number(e.creator?.telegramId) === Number(currentUser.telegramId) && new Date(e.dateTime).getTime() > now
+    );
+  }, [events, currentUser.telegramId]);
+
+  useEffect(() => {
+    if (!isMeLoaded || !hasUpcomingHostedMeetup) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) fetchEvents();
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [isMeLoaded, hasUpcomingHostedMeetup, fetchEvents]);
 
   // Инициализация один раз при старте приложения
   useEffect(() => {
@@ -2015,7 +2125,15 @@ export const App: React.FC = () => {
   const latestUnreadMeetupChat = meetupChatThreads
     .filter((t) => t.unreadCount > 0)
     .sort((a, b) => (new Date(b.lastMessageAt).getTime() || 0) - (new Date(a.lastMessageAt).getTime() || 0))[0];
-  const drawerBadgeCount = likedMe.length + unreadChatsCount + unreadMeetupChatsCount + unreadNews;
+  const latestUnreadDirectChat = Object.entries(directChatsSummary?.threads || {})
+    .filter(([, t]) => t.unreadCount > 0)
+    .sort(([, a], [, b]) => (new Date(b.lastMessageAt).getTime() || 0) - (new Date(a.lastMessageAt).getTime() || 0))[0];
+  const latestDirectPeerName = latestUnreadDirectChat
+    ? latestUnreadDirectChat[1].peerName ||
+      matches.find((m) => m.telegramId === Number(latestUnreadDirectChat[0]))?.firstName ||
+      'Собеседник'
+    : '';
+  const drawerBadgeCount = likedMe.length + unreadChatsCount + unreadMeetupChatsCount + unseenHostJoins.length + unreadNews;
 
   const myUpcomingEventsCount = useMemo(() => {
     const now = Date.now() - 30 * 60 * 1000;
@@ -2654,7 +2772,7 @@ export const App: React.FC = () => {
                 <TabBar
                   current={currentScreen as TabId}
                   onNavigate={handleNavigate}
-                  badges={{ feed: likedMe.length + unreadChatsCount, events: currentScreen === 'events' ? meetupChatsSummary.totalUnread : newEventsCount + meetupChatsSummary.totalUnread, news: currentScreen === 'news' ? 0 : unreadNews }}
+                  badges={{ feed: likedMe.length + unreadChatsCount, events: currentScreen === 'events' ? meetupChatsSummary.totalUnread + unseenHostJoins.length : newEventsCount + meetupChatsSummary.totalUnread + unseenHostJoins.length, news: currentScreen === 'news' ? 0 : unreadNews }}
                   highlight="events"
                   nudge={gamesNudge ? 'games' : undefined}
                   hidden={gamesOpen ? [] : ['games']}
@@ -2740,6 +2858,45 @@ export const App: React.FC = () => {
                 handleNavigate('events');
               }}
               onClose={() => setIsMeetupChatsOpen(false)}
+            />
+          )}
+
+          {isDirectChatsOpen && isTab && (
+            <DirectChatsListSheet
+              summary={directChatsSummary}
+              matches={matches}
+              onOpenChat={(peer) => setDirectChatWith(peer)}
+              onOpenProfiles={() => {
+                setFeedOpenTab({ tab: 'matches', at: Date.now() });
+                handleNavigate('feed');
+              }}
+              onOpenFeed={() => {
+                setFeedOpenTab({ tab: 'all', at: Date.now() });
+                handleNavigate('feed');
+              }}
+              onClose={() => setIsDirectChatsOpen(false)}
+            />
+          )}
+
+          {isHostJoinsOpen && isTab && (
+            <HostJoinsSheet
+              items={hostJoinItems}
+              onOpenEvent={(eventId) => {
+                const keys = unseenHostJoins.filter((x) => x.eventId === eventId).map((x) => x.key);
+                if (keys.length) markHostJoinKeysSeen(keys);
+                const found = events.find((e) => String(e.id) === eventId);
+                if (found) setSharedEvent(found);
+                else void api.getEventById(eventId).then((ev) => ev && setSharedEvent(ev)).catch(() => {});
+              }}
+              onOpenChat={(eventId) => {
+                const keys = unseenHostJoins.filter((x) => x.eventId === eventId).map((x) => x.key);
+                if (keys.length) markHostJoinKeysSeen(keys);
+                setLinkedMeetupChat({ eventId, kind: 'group' });
+              }}
+              onClose={() => {
+                markHostJoinKeysSeen(unseenHostJoins.map((x) => x.key));
+                setIsHostJoinsOpen(false);
+              }}
             />
           )}
 
@@ -2861,6 +3018,21 @@ export const App: React.FC = () => {
             }}
           />
 
+          <HostJoinToast
+            join={chatToast || meetupChatToast ? null : hostJoinToast}
+            onDismiss={() => {
+              if (hostJoinToast) markHostJoinKeysSeen([hostJoinToast.key]);
+              setHostJoinToast(null);
+            }}
+            onOpen={(j) => {
+              markHostJoinKeysSeen([j.key]);
+              setHostJoinToast(null);
+              const found = events.find((e) => String(e.id) === j.eventId);
+              if (found) setSharedEvent(found);
+              else void api.getEventById(j.eventId).then((ev) => ev && setSharedEvent(ev)).catch(() => {});
+            }}
+          />
+
           {duelWith && (
             <DuelSheet
               friendId={duelWith.id}
@@ -2936,11 +3108,22 @@ export const App: React.FC = () => {
             likesCount={likedMe.length}
             matchesCount={matches.length}
             unreadChatsCount={unreadChatsCount}
+            latestDirectChatSubtitle={
+              latestUnreadDirectChat
+                ? `${latestDirectPeerName}: ${latestUnreadDirectChat[1].lastMessagePreview}`
+                : undefined
+            }
             unreadMeetupChatsCount={unreadMeetupChatsCount}
             meetupChatsCount={meetupChatThreads.length}
             latestMeetupChatSubtitle={
               latestUnreadMeetupChat
                 ? `${latestUnreadMeetupChat.eventTitle} · ${latestUnreadMeetupChat.lastMessageSenderName}: ${latestUnreadMeetupChat.lastMessagePreview}`
+                : undefined
+            }
+            hostJoinsUnseenCount={unseenHostJoins.length}
+            latestHostJoinSubtitle={
+              unseenHostJoins[0]
+                ? `${unseenHostJoins[0].participantName}${unseenHostJoins[0].guests > 0 ? ` +${unseenHostJoins[0].guests}` : ''} · ${unseenHostJoins[0].eventTitle}`
                 : undefined
             }
             unreadNewsCount={unreadNews}
@@ -2958,10 +3141,11 @@ export const App: React.FC = () => {
               handleNavigate('feed');
             }}
             onOpenMatches={() => {
-              setFeedOpenTab({ tab: 'matches', at: Date.now() });
-              handleNavigate('feed');
+              fetchInbox();
+              setIsDirectChatsOpen(true);
             }}
             onOpenMeetupChats={() => setIsMeetupChatsOpen(true)}
+            onOpenHostJoins={() => setIsHostJoinsOpen(true)}
             onOpenNews={() => handleNavigate('news')}
             onOpenMyEvents={() => {
               setIsNewspaperMode(false);

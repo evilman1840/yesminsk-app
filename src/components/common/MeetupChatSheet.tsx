@@ -1081,3 +1081,187 @@ export const MeetupChatsListSheet: React.FC<{
     </BottomSheet>
   );
 };
+
+export interface HostJoinItem {
+  key: string;
+  eventId: string;
+  eventTitle: string;
+  participantId: number;
+  participantName: string;
+  participantAvatar?: string;
+  guests: number;
+  pending: boolean;
+  joinedAt?: string;
+  isUnseen: boolean;
+}
+
+export const HostJoinToast: React.FC<{
+  join: HostJoinItem | null;
+  onOpen: (join: HostJoinItem) => void;
+  onDismiss: () => void;
+}> = ({ join, onOpen, onDismiss }) => (
+  <AnimatePresence>
+    {join && (
+      <motion.div
+        key={join.key}
+        initial={{ y: -96, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: -96, opacity: 0 }}
+        transition={{ type: 'spring', stiffness: 360, damping: 30 }}
+        drag="y"
+        dragConstraints={{ top: -120, bottom: 0 }}
+        dragElastic={0.15}
+        onDragEnd={(_, info) => {
+          if (info.offset.y < -36 || info.velocity.y < -250) {
+            telegramService.haptic('light');
+            onDismiss();
+          }
+        }}
+        className="fixed inset-x-3 top-[calc(env(safe-area-inset-top,0px)+12px)] z-[85] mx-auto max-w-[400px]"
+      >
+        <div className="flex items-center gap-2.5 rounded-zine border-2 border-zine-terracotta/60 bg-zine-cardElevated p-2.5 shadow-zine-float">
+          <button
+            type="button"
+            onClick={() => {
+              telegramService.haptic('medium');
+              onOpen(join);
+            }}
+            className="flex min-w-0 flex-1 items-center gap-2.5 text-left active:opacity-80 cursor-pointer"
+          >
+            {join.participantAvatar ? (
+              <img
+                src={thumb(join.participantAvatar)}
+                alt={join.participantName}
+                className="h-11 w-11 shrink-0 rounded-full object-cover border border-zine-border"
+              />
+            ) : (
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-zine-terracotta/15 text-[18px]">
+                {join.pending ? '📝' : '🙌'}
+              </span>
+            )}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm2 font-bold text-zine-ink">
+                {join.pending
+                  ? `📝 Заявка от ${join.participantName}`
+                  : `🙌 ${join.participantName}${join.guests > 0 ? ` +${join.guests}` : ''} идёт на твою сходку`}
+              </span>
+              <span className="block truncate text-cap text-zine-inkMuted">
+                «{join.eventTitle}» · нажми, чтобы открыть
+              </span>
+            </span>
+          </button>
+          <button
+            type="button"
+            aria-label="Закрыть уведомление"
+            onClick={() => {
+              telegramService.haptic('light');
+              onDismiss();
+            }}
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-zine-inkMuted active:bg-zine-card cursor-pointer"
+          >
+            <X size={18} />
+          </button>
+        </div>
+      </motion.div>
+    )}
+  </AnimatePresence>
+);
+
+export const HostJoinsSheet: React.FC<{
+  items: HostJoinItem[];
+  onOpenEvent: (eventId: string) => void;
+  onOpenChat: (eventId: string) => void;
+  onClose: () => void;
+}> = ({ items, onOpenEvent, onOpenChat, onClose }) => (
+  <BottomSheet title="Новые участники на сходках" onClose={onClose}>
+    {items.length === 0 ? (
+      <div className="py-7 text-center space-y-2">
+        <div className="text-[42px] leading-none" aria-hidden>🙌</div>
+        <p className="font-serif font-bold text-lead text-zine-ink">Пока новых записей нет</p>
+        <p className="text-sm2 text-zine-inkMuted">
+          Когда кто-то присоединится к твоей сходке, здесь появится уведомление.
+        </p>
+      </div>
+    ) : (
+      <div className="space-y-2">
+        {items.map((item) => (
+          <div
+            key={item.key}
+            className={`p-3 rounded-zine-sm border flex items-center justify-between gap-2.5 ${
+              item.isUnseen
+                ? 'bg-zine-terracotta/10 border-zine-terracotta/40'
+                : 'bg-zine-card border-zine-border'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                telegramService.haptic('light');
+                onClose();
+                onOpenEvent(item.eventId);
+              }}
+              className="min-w-0 flex-1 flex items-center gap-2.5 text-left active:scale-[0.98] transition-transform cursor-pointer"
+            >
+              {item.participantAvatar ? (
+                <img
+                  src={thumb(item.participantAvatar)}
+                  alt={item.participantName}
+                  className="h-11 w-11 shrink-0 rounded-full object-cover border border-zine-border"
+                />
+              ) : (
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-zine-terracotta/15 text-[18px]">
+                  {item.pending ? '📝' : '🙌'}
+                </span>
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5">
+                  <span className="truncate text-sm2 font-bold text-zine-ink">
+                    {item.participantName}{item.guests > 0 ? ` +${item.guests}` : ''}
+                  </span>
+                  {item.isUnseen && (
+                    <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-zine-terracotta text-white text-[10px] font-extrabold leading-none">
+                      нов.
+                    </span>
+                  )}
+                </span>
+                <span className="block truncate text-xs text-zine-inkMuted">
+                  {item.pending ? '📝 Ждёт подтверждения · ' : '🙌 Идёт · '}«{item.eventTitle}»
+                </span>
+                {item.joinedAt && (
+                  <span className="block text-[11px] text-zine-inkMuted/80">
+                    {formatChatTime(item.joinedAt)}
+                  </span>
+                )}
+              </span>
+            </button>
+            {!item.pending ? (
+              <button
+                type="button"
+                onClick={() => {
+                  telegramService.haptic('light');
+                  onClose();
+                  onOpenChat(item.eventId);
+                }}
+                className="shrink-0 min-h-[44px] px-3 rounded-zine-sm bg-zine-paper border border-zine-border text-xs font-bold text-zine-ink active:scale-[0.98] transition-transform cursor-pointer"
+              >
+                💬 Чат
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  telegramService.haptic('light');
+                  onClose();
+                  onOpenEvent(item.eventId);
+                }}
+                className="shrink-0 min-h-[44px] px-3 rounded-zine-sm bg-zine-terracotta text-white text-xs font-bold active:scale-[0.98] transition-transform cursor-pointer"
+              >
+                Открыть
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    )}
+  </BottomSheet>
+);

@@ -131,9 +131,12 @@ export const AppSideDrawer: React.FC<{
   likesCount: number;
   matchesCount: number;
   unreadChatsCount: number;
+  latestDirectChatSubtitle?: string;
   unreadMeetupChatsCount?: number;
   meetupChatsCount?: number;
   latestMeetupChatSubtitle?: string;
+  hostJoinsUnseenCount?: number;
+  latestHostJoinSubtitle?: string;
   unreadNewsCount: number;
   latestNews?: string;
   myEventsCount: number;
@@ -144,6 +147,7 @@ export const AppSideDrawer: React.FC<{
   onOpenLikes: () => void;
   onOpenMatches: () => void;
   onOpenMeetupChats?: () => void;
+  onOpenHostJoins?: () => void;
   onOpenNews: () => void;
   onOpenMyEvents: () => void;
   onOpenMyAuthors: () => void;
@@ -163,9 +167,12 @@ export const AppSideDrawer: React.FC<{
   likesCount,
   matchesCount,
   unreadChatsCount,
+  latestDirectChatSubtitle,
   unreadMeetupChatsCount = 0,
   meetupChatsCount = 0,
   latestMeetupChatSubtitle,
+  hostJoinsUnseenCount = 0,
+  latestHostJoinSubtitle,
   unreadNewsCount,
   myEventsCount,
   followingCount,
@@ -175,6 +182,7 @@ export const AppSideDrawer: React.FC<{
   onOpenLikes,
   onOpenMatches,
   onOpenMeetupChats,
+  onOpenHostJoins,
   onOpenNews,
   onOpenMyEvents,
   onOpenMyAuthors,
@@ -306,8 +314,12 @@ export const AppSideDrawer: React.FC<{
                 <DrawerInboxRow
                   emoji="🤝"
                   element="menu_matches"
-                  title="На связи и чаты"
-                  subtitle={unreadChatsCount > 0 ? 'Новые сообщения' : 'Переписки и знакомые'}
+                  title="Личные чаты"
+                  subtitle={
+                    unreadChatsCount > 0
+                      ? latestDirectChatSubtitle || 'Новые личные сообщения'
+                      : 'Переписки 1 на 1 и люди На связи'
+                  }
                   pill={unreadChatsCount > 0 ? `${unreadChatsCount} нов.` : undefined}
                   pillTone="sage"
                   mutedCount={unreadChatsCount === 0 && matchesCount > 0 ? matchesCount : undefined}
@@ -328,6 +340,18 @@ export const AppSideDrawer: React.FC<{
                     pillTone="terracotta"
                     mutedCount={unreadMeetupChatsCount === 0 && meetupChatsCount > 0 ? meetupChatsCount : undefined}
                     onClick={() => pick(onOpenMeetupChats)}
+                  />
+                )}
+
+                {onOpenHostJoins && hostJoinsUnseenCount > 0 && (
+                  <DrawerInboxRow
+                    emoji="🙌"
+                    element="menu_my_events"
+                    title="Записались на сходку"
+                    subtitle={latestHostJoinSubtitle || 'Новые участники на твоей встрече'}
+                    pill={`${hostJoinsUnseenCount} нов.`}
+                    pillTone="terracotta"
+                    onClick={() => pick(onOpenHostJoins)}
                   />
                 )}
 

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, CheckCheck, Clock, Flag, Loader2, Reply, Send, Shield, UserX, X } from 'lucide-react';
-import type { AnyaVibeChoice, DirectChatData, DirectChatMessage, MeetupChatReaction } from '../../types';
+import type { AnyaVibeChoice, DirectChatData, DirectChatMessage, DirectChatsSummary, DirectChatThreadSummary, MeetupChatReaction, UserProfile } from '../../types';
 import { CASUAL_PACE_INFO } from '../../types';
 import { api } from '../../services/api';
 import { askBotAccess } from '../../services/botAccess';
@@ -1256,5 +1256,185 @@ export const ChatComfortAnnouncementSheet: React.FC<{
     </div>
   </BottomSheet>
 );
+
+function formatDirectTime(iso: string): string {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return '';
+  const now = new Date();
+  const sameDay =
+    date.toLocaleDateString('ru-RU', { timeZone: MINSK_TZ }) ===
+    now.toLocaleDateString('ru-RU', { timeZone: MINSK_TZ });
+  if (sameDay) {
+    return date.toLocaleTimeString('ru-RU', { timeZone: MINSK_TZ, hour: '2-digit', minute: '2-digit' });
+  }
+  return date.toLocaleDateString('ru-RU', { timeZone: MINSK_TZ, day: 'numeric', month: 'short' });
+}
+
+export const DirectChatsListSheet: React.FC<{
+  summary: DirectChatsSummary;
+  matches: UserProfile[];
+  onOpenChat: (peer: { id: number; name: string; avatarUrl?: string }) => void;
+  onOpenProfiles: () => void;
+  onOpenFeed: () => void;
+  onClose: () => void;
+}> = ({ summary, matches, onOpenChat, onOpenProfiles, onOpenFeed, onClose }) => {
+  const matchById = new Map<number, UserProfile>(matches.map((m) => [Number(m.telegramId), m]));
+  const threadEntries: Array<{
+    peerId: number;
+    name: string;
+    avatarUrl?: string;
+    thread: DirectChatThreadSummary;
+  }> = Object.entries(summary.threads || {})
+    .map(([key, thread]) => {
+      const peerId = Number(key);
+      const matched = matchById.get(peerId);
+      return {
+        peerId,
+        name: thread.peerName || matched?.firstName || 'Собеседник',
+        avatarUrl: thread.peerAvatarUrl || matched?.avatarUrl,
+        thread
+      };
+    })
+    .filter((item) => Number.isFinite(item.peerId) && item.peerId > 0)
+    .sort((a, b) => {
+      if ((a.thread.unreadCount > 0) !== (b.thread.unreadCount > 0)) {
+        return a.thread.unreadCount > 0 ? -1 : 1;
+      }
+      return (new Date(b.thread.lastMessageAt).getTime() || 0) - (new Date(a.thread.lastMessageAt).getTime() || 0);
+    });
+
+  const activePeerIds = new Set(threadEntries.map((x) => x.peerId));
+  const waitingMatches = matches.filter((m) => !activePeerIds.has(Number(m.telegramId)));
+  const isEmpty = threadEntries.length === 0 && waitingMatches.length === 0;
+
+  return (
+    <BottomSheet title="Личные чаты" onClose={onClose}>
+      {isEmpty ? (
+        <div className="py-7 text-center space-y-2.5">
+          <div className="text-[42px] leading-none" aria-hidden>🤝</div>
+          <p className="font-serif font-bold text-lead text-zine-ink">Пока нет личных переписок</p>
+          <p className="text-sm2 text-zine-inkMuted">
+            Передай привет 👋 тем, кто близок по духу в разделе «Люди». При взаимности здесь сразу откроется личный чат.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              telegramService.haptic('light');
+              onClose();
+              onOpenFeed();
+            }}
+            className="mt-2 w-full min-h-[48px] px-5 rounded-zine-sm bg-zine-terracotta text-white text-body font-bold active:scale-[0.98] transition-transform cursor-pointer"
+          >
+            Найти людей рядом
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {threadEntries.length > 0 && (
+            <div className="space-y-2">
+              {threadEntries.map(({ peerId, name, avatarUrl, thread }) => {
+                const unread = thread.unreadCount > 0;
+                return (
+                  <button
+                    key={peerId}
+                    type="button"
+                    onClick={() => {
+                      telegramService.haptic('light');
+                      onClose();
+                      onOpenChat({ id: peerId, name, avatarUrl });
+                    }}
+                    className={`w-full min-h-[64px] p-3 rounded-zine-sm border flex items-center gap-3 text-left active:scale-[0.98] transition-transform cursor-pointer ${
+                      unread
+                        ? 'bg-zine-terracotta/10 border-zine-terracotta/40'
+                        : 'bg-zine-card border-zine-border'
+                    }`}
+                  >
+                    <ChatAvatar src={avatarUrl} name={name} userId={peerId} size="w-11 h-11 text-sm2" />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="truncate text-sm2 font-bold text-zine-ink">{name}</span>
+                        <span className="shrink-0 text-xs text-zine-inkMuted tabular-nums">
+                          {formatDirectTime(thread.lastMessageAt)}
+                        </span>
+                      </span>
+                      <span className="mt-0.5 flex items-center justify-between gap-2">
+                        <span className="min-w-0 flex-1 flex items-center gap-1 text-xs text-zine-inkMuted">
+                          {thread.lastMessageMine && (
+                            thread.lastMessageRead ? (
+                              <CheckCheck size={14} className="shrink-0 text-zine-sage" />
+                            ) : (
+                              <Check size={14} className="shrink-0 text-zine-inkMuted" />
+                            )
+                          )}
+                          <span className="truncate">
+                            {thread.lastMessageMine ? `Ты: ${thread.lastMessagePreview}` : thread.lastMessagePreview}
+                          </span>
+                        </span>
+                        {unread && (
+                          <span className="shrink-0 min-w-5 px-1.5 py-0.5 rounded-full bg-zine-terracotta text-white text-xs font-extrabold text-center tabular-nums leading-none">
+                            {thread.unreadCount > 99 ? '99+' : thread.unreadCount}
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {waitingMatches.length > 0 && (
+            <div className="space-y-2">
+              <p className="px-1 text-xs font-bold uppercase tracking-wider text-zine-inkMuted">
+                На связи · ещё не списались
+              </p>
+              <div className="space-y-1.5">
+                {waitingMatches.map((m) => (
+                  <button
+                    key={m.telegramId}
+                    type="button"
+                    onClick={() => {
+                      telegramService.haptic('light');
+                      onClose();
+                      onOpenChat({ id: m.telegramId, name: m.firstName, avatarUrl: m.avatarUrl });
+                    }}
+                    className="w-full min-h-[56px] p-2.5 rounded-zine-sm bg-zine-card border border-zine-border flex items-center justify-between gap-3 text-left active:scale-[0.98] transition-transform cursor-pointer"
+                  >
+                    <span className="min-w-0 flex items-center gap-2.5">
+                      <ChatAvatar src={m.avatarUrl} name={m.firstName} userId={m.telegramId} size="w-10 h-10 text-sm2" />
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm2 font-bold text-zine-ink">
+                          {m.firstName}{m.age ? `, ${m.age}` : ''}
+                        </span>
+                        <span className="block truncate text-xs text-zine-inkMuted">Взаимный привет</span>
+                      </span>
+                    </span>
+                    <span className="shrink-0 px-3 py-1.5 rounded-full bg-zine-terracotta/12 text-zine-terracotta text-xs font-bold">
+                      Написать 👋
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {matches.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                telegramService.haptic('light');
+                onClose();
+                onOpenProfiles();
+              }}
+              className="w-full min-h-[44px] px-4 rounded-zine-sm bg-zine-paper border border-zine-border text-xs font-bold text-zine-inkMuted active:scale-[0.98] transition-transform cursor-pointer"
+            >
+              Посмотреть анкеты «На связи» ({matches.length})
+            </button>
+          )}
+        </div>
+      )}
+    </BottomSheet>
+  );
+};
 
 
