@@ -28,6 +28,7 @@ import { WishReel, pickReelWishes, reelSlotAfter } from '../components/common/Wi
 import { WISH_TEXTS } from '../texts/wishes';
 import { PactReel, pactPlan, isPactSlot } from '../components/people/PactReel';
 import { peopleMeetupsAllowed, notePeopleMeetupHidden } from '../components/people/MeetupSlot';
+import { PersonalInvite, shownToday, noteShown } from "../components/people/PersonalInvite";
 import { MeetupPostcard } from '../components/people/MeetupPostcard';
 import { SharedPeopleAnswers } from '../components/people/SharedPeopleAnswers';
 import { GameReel, GameLaunch, gameReelAllowed, gameReelOrder } from '../components/people/GameReel';
@@ -140,22 +141,33 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   const [hiddenMeetupGroups, setHiddenMeetupGroups] = useState<Set<number>>(new Set());
   const [isMeetupInView, setIsMeetupInView] = useState(false);
   const [now] = useState(Date.now);
-  const feedMeetups = personalMeetups.filter(({ event, personal }) => {
+  // Keep the slots stable when a heart removes an item from the live recommendation list.
+  const [shown] = useState(shownToday);
+  const [pinned,setPinned]=useState<ForYouItem[]>([]);
+  const control = Number(telegramService.getUser()?.id)%10===0;
+  const candidates = personalMeetups.filter(({ event, personal }) => {
     const time = new Date(event.dateTime).getTime();
-    return personal && !event.isJoined && !event.notForMe && event.category !== 'support'
+    return personal && !event.isLiked && !shown.includes(event.id) && !event.isJoined && !event.notForMe && event.category !== 'support'
       && (event.tags || []).every(tag => tag !== 'empaths')
       && (!event.maxParticipants || event.participantsCount < event.maxParticipants)
       && time > now && time <= now + 7 * 24 * 60 * 60 * 1000;
   }).sort((a, b) => Number(Boolean(b.wishId)) - Number(Boolean(a.wishId)));
 
+  useEffect(()=>{
+    if (!pinned.length && candidates.length && meetupsOn) setPinned(candidates.slice(0,3-shown.length));
+  },[personalMeetups,meetupsOn,shown.length,pinned.length]);
+  const feedMeetups = pinned.map(saved=>personalMeetups.find(x=>x.event.id===saved.event.id) || saved);
+  const canShowMore=peopleMeetupsAllowed();
   const meetupSlotAt = (i: number) => {
     if (tab !== 'all' || !meetupsOn || !onOpenEvent || i < 6 || i > filteredUsers.length - 2) return null;
-    const group = Math.floor((i - 6) / 10);
-    const start = 6 + group * 10;
+    const group = Math.floor((i - 6) / 17);
+    if (group + shown.length >= 3 || (!canShowMore && !hiddenMeetupGroups.has(group))) return null;
+    const start = 6 + group * 17;
     const taken = (index: number) => wishSlotAt(index) !== null || isPactAt(index);
     const slot = [start, start + 1, start + 2].find(index => !taken(index - 1) && !taken(index) && !taken(index + 1));
     if (slot !== i) return null;
-    const items = feedMeetups.slice(group * 3, group * 3 + 3);
+    const size = control ? 2 : 1;
+    const items = feedMeetups.slice(group * size,group * size + size).filter(x=>hiddenMeetupGroups.has(group) || candidates.some(c=>c.event.id===x.event.id));
     return items.length ? { group, items, wishId: items.find(item => item.wishId)?.wishId } : null;
   };
   // «Сыграем?» — один раз за ленту, примерно после 7-й анкеты: первое свободное место после 7–10-й
@@ -256,14 +268,18 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
     const visible = new Set<Element>();
     const observer = new IntersectionObserver(entries => {
       entries.forEach(entry => {
-        if (entry.intersectionRatio >= 0.6) visible.add(entry.target);
+        if (entry.intersectionRatio >= 0.6) {
+          visible.add(entry.target);
+          const ids=entry.target.getAttribute('data-bundle')?.split(',').filter(id=>!shownToday().includes(id));
+          if(ids?.length)noteShown(ids);
+        }
         else visible.delete(entry.target);
       });
       setIsMeetupInView(visible.size > 0);
     }, { root, threshold: 0.6 });
     postcards.forEach(postcard => observer.observe(postcard));
     return () => observer.disconnect();
-  }, [tab, selectedGoal, filteredUsers.length, personalMeetups, hiddenMeetupGroups, loadingNearby, pactAgreedAt]);
+  }, [tab, selectedGoal, filteredUsers.length, personalMeetups, pinned, hiddenMeetupGroups, loadingNearby, pactAgreedAt]);
   const hasIntroRef = useRef(hasIntro);
   hasIntroRef.current = hasIntro;
   const hint =
@@ -489,12 +505,25 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
             )}
             {meetup && (
               <section className="h-full snap-start snap-always" aria-label="Подборка сходок"
+                data-bundle={control&&!hiddenMeetupGroups.has(meetup.group)?meetup.items.map(item=>item.event.id).join(','):undefined}
                 data-meetup-reel={hiddenMeetupGroups.has(meetup.group) ? undefined : ''}>
                 {hiddenMeetupGroups.has(meetup.group) ? (
                   <p className="grid h-full place-items-center p-4 text-center text-body text-zine-inkMuted">Листай дальше, чтобы вернуться к анкетам.</p>
+                ) : !control ? (
+                  <PersonalInvite key={meetup.items[0].event.id} item={meetup.items[0]} onOpen={()=>{
+                    const {event,wishId}=meetup.items[0];
+                    if(wishId) api.markWishMeetupOpened(wishId,event.id);
+                    onOpenEvent?.(event);
+                  }} onHide={()=>{
+                    telegramService.haptic('light');
+                    notePeopleMeetupHidden();
+                    void api.hideEvent(meetup.items[0].event.id).catch(()=>{});
+                    setHiddenMeetupGroups(previous=>new Set([...previous,meetup.group]));
+                  }}/>
                 ) : (
                   <MeetupPostcard items={meetup.items}
                     onOpen={({ event, wishId }) => {
+                      void api.meetupInterest(event.id,'open').catch(()=>{});
                       if (wishId) api.markWishMeetupOpened(wishId, event.id);
                       onOpenEvent?.(event);
                     }}

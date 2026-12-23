@@ -621,8 +621,8 @@ export const EventsDayListView: React.FC<{
                         type="button"
                         data-analytics="meetup_join"
                         data-analytics-meetup-id={ev.isJoined ? undefined : ev.id}
-                        disabled={isJoining || isFull || Boolean(notForMe)}
-                        onClick={() => (ev.myApproved ? onOpenDetails(ev) : onJoin(ev))}
+                        disabled={isJoining || Boolean(notForMe)}
+                        onClick={() => (ev.myApproved || isFull ? onOpenDetails(ev) : onJoin(ev))}
                         className={`min-h-[44px] px-4 shrink-0 rounded-full text-sm2 font-bold flex items-center gap-1.5 active:scale-[0.98] transition-transform cursor-pointer ${
                           isPending
                             ? 'bg-zine-card border border-zine-border text-zine-ink'
@@ -634,7 +634,7 @@ export const EventsDayListView: React.FC<{
                         }`}
                       >
                         {isFull ? (
-                          'Мест нет'
+                          'В очередь'
                         ) : notForMe ? (
                           <span className="truncate max-w-[110px]">{M.notForMe}</span>
                         ) : isJoining ? (

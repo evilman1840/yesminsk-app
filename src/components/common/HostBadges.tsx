@@ -148,14 +148,22 @@ export const HostBadges: React.FC<{ host?: Partial<HostInfo> | null; className?:
 /**
  * «Прошедшие» — карточка в конце «⭐ Мои»: свои сходки за три месяца, каждую можно собрать ещё раз
  */
-export const PastReel: React.FC<{ events: AppEvent[]; emojiOf: (ev: AppEvent) => string; dateOf: (iso: string) => string; onRepeat: (ev: AppEvent) => void }> = ({ events, emojiOf, dateOf, onRepeat }) => (
+export const PastReel: React.FC<{ onSupport:()=>void; events: AppEvent[]; emojiOf: (ev: AppEvent) => string; dateOf: (iso: string) => string; onRepeat: (ev: AppEvent) => void }> = ({ events, emojiOf, dateOf, onRepeat, onSupport }) => (
   <section className="h-full w-full snap-start snap-always p-3">
     <div className="h-full rounded-zine bg-zine-card border border-zine-border flex flex-col px-4 pt-5 pb-2 text-zine-ink">
       <p className="shrink-0 font-serif font-bold text-title">{M.pastTitle}</p>
       <p className="shrink-0 mt-1 text-sm2 text-zine-inkMuted">{M.pastText}</p>
       <ul className="mt-3 flex-1 min-h-0 overflow-y-auto no-scrollbar divide-y divide-zine-border">
+        {(() => {
+          const paid=events.filter(e=>e.isPaid && e.payTo==='host' && e.hostStats?.attended!=null && Date.parse(e.dateTime)>Date.now()-30*86400000);
+          const n=paid.reduce((total,e)=>total+(e.hostStats?.attended||0),0);
+          return n>0 && <li className="p-3 bg-zine-mustard/15 rounded-zine text-sm2">
+            <p>За 30 дней по твоим отметкам на встречах со взносами число посещений без гостей и тебя составило {n}. Учитываем последние 10 встреч.</p>
+            <button type="button" className="min-h-[44px] text-zine-terracotta font-bold active:scale-[0.98] transition-transform" onClick={onSupport}>💛 Поддержать ГУЛЯЙ!</button>
+          </li>;
+        })()}
         {events.map((ev) => {
-          const came = (ev.participants || []).filter((p) => !p.noShow).length;
+          const came = ev.hostStats?.attended==null ? 0 : ev.hostStats.attended+1;
           return (
             <li key={ev.id} className="py-2.5 flex items-center gap-3">
               <span className="w-11 h-11 shrink-0 rounded-full bg-zine-paper flex items-center justify-center text-[22px] leading-none" aria-hidden>

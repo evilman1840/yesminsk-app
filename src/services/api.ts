@@ -758,6 +758,11 @@ class ApiService {
     return this.request<AppEvent[]>('/events/liked', {}, true);
   }
 
+  async meetupInterest(id:string, action:'off'|'remind'|'seat'|'view'|'open') {
+    return this.request<{watch:AppEvent['watch'];at:number}>(`/events/${encodeURIComponent(id)}/interest`,
+      {method:'POST',body:JSON.stringify({action})},true);
+  }
+
   async setEventLike(eventId: string, liked: boolean): Promise<{ isLiked: boolean; likesCount: number }> {
     return this.request(`/events/${eventId}/like`, { method: 'POST', body: JSON.stringify({ liked }) }, true);
   }

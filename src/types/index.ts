@@ -337,6 +337,9 @@ export interface ForYouItem {
 }
 
 export interface AppEvent {
+  welcome?: string;
+  watch?: 'remind'|'seat'|null;
+  hostStats?: {seen:number;opened:number;joined:number;confirmed:number;attended:number|null};
   id: string;
   external?: EventExternal;
   smartGather?: EventSmartGather;
@@ -440,6 +443,7 @@ export type PayTo = 'venue' | 'host';
 
 // Что уходит на сервер при создании и изменении сходки
 export interface EventPayload {
+  welcome?: string;
   title: string;
   description: string;
   category: string;

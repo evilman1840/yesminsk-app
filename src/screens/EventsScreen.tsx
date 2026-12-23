@@ -1,3 +1,4 @@
+import { Duration, GatherPreview, GatherSuccess, cost, tones } from '../components/events/GatherFields';
 import { NavDrawerSlot } from '../components/common/AppNavOverlays';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { thumb, NO_PHOTO } from '../utils/thumb';
@@ -10,7 +11,7 @@ import { HostDonateSheet } from '../components/common/HostDonateSheet';
 import { HostBadges, HostsReel, HostsSheet, PastReel, loadMonthHosts } from '../components/common/HostBadges';
 import { useOpenUser } from '../context/openUser';
 import type { MonthHost } from '../types';
-import { markHostDonateSeen, takeHostDonateTurn } from '../utils/hostDonate';
+import { markHostDonateSeen } from '../utils/hostDonate';
 import { formatEventDate } from './MapScreen';
 import { SwipeReel } from '../components/ui/SwipeReel';
 import { MapPicker } from '../components/common/MapPicker';
@@ -223,7 +224,7 @@ export interface EventsScreenProps {
 
 // 🏆 «Организаторы месяца»: открывал ли хоть раз (пока нет — кубок мигает)
 const HOSTS_SEEN_KEY = 'yesminsk_hosts_seen';
-const CREATE_HOW_HIDDEN_KEY = 'yesminsk_create_how_hidden';
+
 const EVENTS_VIEW_MODE_KEY = 'yesminsk_events_view_mode';
 
 function buildDevPreviewEvents(): AppEvent[] {
@@ -338,7 +339,6 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   places = [],
   myCoords,
   myGender,
-  myHostedCount,
   initialWish,
   onInitialWishUsed,
   onOpenWishPeople,
@@ -455,6 +455,10 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   const [formStep, setFormStep] = useState<'pick' | 'form'>('pick');
   const [templateKey, setTemplateKey] = useState<string | null>(null);
   const [extras, setExtras] = useState<Record<string, string>>({});
+  const [preview,setPreview]=useState<EventPayload|null>(null);
+  const [published,setPublished]=useState<AppEvent|null>(null);
+  const [welcome,setWelcome]=useState('');
+  const [windows,setWindows]=useState<NonNullable<Awaited<ReturnType<typeof api.getWishes>>['windowCounts']>>([]);
   const [durationMinutes, setDurationMinutes] = useState(0);
   const [pickPlaceType, setPickPlaceType] = useState<string | undefined>(undefined);
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
@@ -531,6 +535,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
       .getWishes()
       .then((r) => {
         setWishSummary(r.summary || []);
+        setWindows(r.windowCounts||[]);
         setWishKindCounts(r.kindCounts || {});
         setMyWishCount((r.mine || []).length);
         setTotalWishes(typeof r.totalActive === 'number' ? r.totalActive : null);
@@ -562,13 +567,6 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   const [isCustomMoreCatsOpen, setIsCustomMoreCatsOpen] = useState(false);
   const [isCustomSeatsInput, setIsCustomSeatsInput] = useState(false);
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
-  const [howHidden, setHowHidden] = useState(() => {
-    try {
-      return localStorage.getItem(CREATE_HOW_HIDDEN_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
   // Последние название и описание, которые заполнил шаблон: пока человек их не правил, обновляем вместе с полями
   const autoText = useRef<{ title: string; description: string }>({ title: '', description: '' });
   const template = templates?.find((t) => t.key === templateKey) || null;
@@ -583,8 +581,8 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
 
   // «Опубликовать» — нативная MainButton; requestSubmit запускает и проверку required-полей
   const hasNativeSubmit = useMainButton({
-    text: editingEventId ? 'Сохранить' : 'Опубликовать',
-    onClick: () => formRef.current?.requestSubmit(),
+    text: editingEventId ? 'Сохранить' : preview || isRepeat ? 'Опубликовать' : 'Предпросмотр',
+    onClick: () => preview ? void publish(preview) : formRef.current?.requestSubmit(),
     loading: isSubmitting,
     active: isModalOpen && !isMapPickerOpen && formStep === 'form'
   });
@@ -845,6 +843,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   };
 
   const closeModal = () => {
+    setPreview(null);
     // Закрыли новую сходку, не опубликовав: где именно и на каком шаблоне
     if (!editingEventId && formSession.current && !formSession.current.done) {
       track('closed', {
@@ -864,6 +863,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     setPickPlaceType(place?.placeType);
     setTemplateKey(null);
     setExtras({});
+    setWelcome('');
     setDurationMinutes(0);
     setPhotos([]);
     setIsPhotoUploading(false);
@@ -975,6 +975,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     setAgeMax(ev.ageMax ? String(ev.ageMax) : '');
     setTemplateKey(ev.templateId || null);
     setExtras(ev.extras || {});
+    setWelcome(ev.welcome||'');
     setDurationMinutes(ev.durationMinutes || 0);
     setPhotos((ev.photos || []).map(photoFromUrl));
     setIsPaid(Boolean(ev.isPaid));
@@ -1061,7 +1062,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
       setTags(tpl.tags || []);
       setMaxParticipants(String(tpl.seats || 0));
       setDurationMinutes(tpl.durationMinutes || 0);
-      setIsPaid(Boolean(tpl.paid));
+      setIsPaid(tpl.key==='coffee'||(tpl.key!=='walk' && Boolean(tpl.paid)));
       setPayTo('venue');
       setDonation(false);
       setPayFor('');
@@ -1261,6 +1262,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
         photos: photos.map((p) => p.id).filter(Boolean),
         isPaid,
         byRequest,
+        welcome,
         welcomesSolo,
         weekly: isWeekly,
         ...(isWeekly && weeklySeriesId && !editingEventId ? { weeklySeriesId } : {}),
@@ -1273,6 +1275,17 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
         ...(template?.fields.length ? { extras: Object.fromEntries(Object.entries(extras).filter(([, v]) => v && v !== 'split')) } : {})
       };
 
+      setFormError(null);
+      if (!editingEventId && !isRepeat) setPreview(payload);
+      else await publish(payload);
+    } catch (err:any) {
+      failForm(err.message || M.saveFailed,'server');
+    } finally {setIsSubmitting(false);}
+  };
+  const publish=async(payload:EventPayload)=>{
+    setIsSubmitting(true);
+    setFormError(null);
+    try {
       let createdEvent: AppEvent | null = null;
       if (editingEventId) {
         if (onUpdateEvent) {
@@ -1295,9 +1308,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
       closeModal();
       telegramService.haptic('success');
       onRefreshEvents?.();
-      const bannerQueued = createdEvent ? onCreatedDonateBanner?.(createdEvent) : false;
-      // Новая сходка со взносом организатору — попросить поддержать приложение (не чаще раза в неделю)
-      if (!bannerQueued && !editingEventId && isPaid && payTo === 'host' && takeHostDonateTurn()) setHostDonateOpen(true);
+      if (createdEvent && !onCreatedDonateBanner?.(createdEvent)) setPublished(createdEvent);
     } catch (err: any) {
       failForm(err.message || M.saveFailed, 'server');
     } finally {
@@ -1676,7 +1687,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
               );
             }
             if (item.type === 'past') {
-              return <PastReel key="past" events={pastMine} emojiOf={(e) => eventTemplateEmoji(e, templates) || eventCategoryOf(e).emoji} dateOf={formatEventDate} onRepeat={handleOpenRepeatModal} />;
+              return <PastReel key="past" events={pastMine} emojiOf={(e) => eventTemplateEmoji(e, templates) || eventCategoryOf(e).emoji} dateOf={formatEventDate} onRepeat={handleOpenRepeatModal} onSupport={()=>setHostDonateOpen(true)} />;
             }
             if (item.type === 'hosts') {
               return (
@@ -1892,55 +1903,22 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
               return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
             })
           : rawRegular;
-        const topTemplates = regularTemplates.slice(0, 6);
-        const extraTemplates = regularTemplates.slice(6);
+        regularTemplates.sort((a,b)=>wishKindCount(b.key)-wishKindCount(a.key));
+        const count = Math.max(6,regularTemplates.filter(t=>wishKindCount(t.key)>0).length);
+        const topTemplates = regularTemplates.slice(0,count);
+        const extraTemplates = regularTemplates.slice(count);
         const customTpl = templates.find((t) => t.key === CUSTOM_TEMPLATE) || null;
-        const isExperiencedHost = Boolean(
-          (myHostedCount && myHostedCount > 0) ||
-          pastMine.length > 0 ||
-          events.some((e) => Number(e.creator?.telegramId) === Number(currentUserId))
-        );
-        const showNoviceCard = !howHidden && !isExperiencedHost;
-
         return (
           <BottomSheet key="create-pick" title={M.pickTitle} onClose={closeModal}>
             <div className="space-y-3.5">
               {placeLabel && <p className="text-sm2 font-semibold text-zine-ink truncate">📍 {M.pickForPlace(placeLabel)}</p>}
-
-              {showNoviceCard && (
-                <div className="relative p-3.5 pr-11 rounded-zine bg-zine-card border border-zine-border">
-                  <button
-                    type="button"
-                    aria-label="Скрыть подсказку"
-                    onClick={() => {
-                      telegramService.haptic('light');
-                      setHowHidden(true);
-                      try {
-                        localStorage.setItem(CREATE_HOW_HIDDEN_KEY, '1');
-                      } catch {}
-                    }}
-                    className="absolute top-1.5 right-1.5 w-11 h-11 rounded-full text-zine-inkMuted flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
-                  >
-                    <X size={18} />
-                  </button>
-                  <p className="font-hand text-[22px] leading-none text-zine-terracotta mb-1.5">{M.howItWorksTitle}</p>
-                  <ol className="space-y-1 text-cap text-zine-ink">
-                    {M.howItWorksSteps.map((stepText, idx) => (
-                      <li key={idx} className="flex items-start gap-2">
-                        <span className="font-extrabold text-zine-terracotta tabular-nums">{idx + 1}.</span>
-                        <span>{stepText}</span>
-                      </li>
-                    ))}
-                  </ol>
-                </div>
-              )}
 
               {/* Карточка-герой «Своя идея» наверху (выбирают 36% организаторов) */}
               {customTpl && (
                 <button
                   type="button"
                   onClick={() => applyTemplate(customTpl)}
-                  className="w-full p-4 rounded-zine border-2 border-zine-terracotta/35 bg-zine-terracotta/10 flex items-center gap-3.5 text-left active:scale-[0.98] transition-transform cursor-pointer"
+                  className="w-full p-3 rounded-zine border-2 border-zine-terracotta/35 bg-zine-terracotta/10 flex items-center gap-3.5 text-left active:scale-[0.98] transition-transform cursor-pointer"
                 >
                   <span className="w-12 h-12 shrink-0 rounded-zine-sm bg-zine-terracotta text-white text-[26px] leading-none flex items-center justify-center shadow-zine-sm" aria-hidden>
                     ✨
@@ -1948,11 +1926,8 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                   <span className="flex-1 min-w-0">
                     <span className="flex items-center gap-2">
                       <span className="font-serif font-bold text-lead text-zine-ink leading-tight">{customTpl.name}</span>
-                      <span className="px-2 py-0.5 rounded-full bg-zine-terracotta text-white text-xs font-extrabold leading-tight">
-                        {M.customBadge}
-                      </span>
                     </span>
-                    <span className="block mt-1 text-cap text-zine-inkMuted leading-snug">{M.customHint}</span>
+                    <span className="text-cap text-zine-inkMuted">Караоке, квиз или что угодно</span>
                   </span>
                   <ChevronRight size={20} className="shrink-0 text-zine-terracotta" />
                 </button>
@@ -1961,20 +1936,17 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
               {/* Топ-6 шаблонов по реальному спросу — помещаются на экран без скролла */}
               {topTemplates.length > 0 && (
                 <div>
-                  <p className="mb-2 px-0.5 text-cap font-bold text-zine-inkMuted">{M.templatesSubtitle}</p>
+                  <p className="mb-2 px-0.5 text-cap font-bold text-zine-inkMuted">{topTemplates.some(t=>wishKindCount(t.key))?'Уже хотят · выбери повод':'Готовые идеи'}</p>
                   <div className="grid grid-cols-2 gap-2">
-                    {topTemplates.map((t) => {
-                      const shortMeta = t.seats
-                        ? `${t.seats} ${plural(t.seats, 'место', 'места', 'мест')}`
-                        : t.durationMinutes
-                          ? M.duration(t.durationMinutes)
-                          : '';
+                    {topTemplates.map((t,i) => {
+                      const n=wishKindCount(t.key);
+                      const shortMeta=n?n+' '+plural(n,'хочет','хотят','хотят'):'';
                       return (
                         <button
                           type="button"
                           key={t.key}
                           onClick={() => applyTemplate(t)}
-                          className="min-h-[88px] p-3 rounded-zine-sm bg-zine-card border border-zine-border text-left flex flex-col justify-between gap-2 active:scale-[0.98] transition-transform cursor-pointer"
+                          className={tones[i%tones.length]+" min-h-[82px] p-3 rounded-zine-sm text-left flex flex-col justify-between gap-2 active:scale-[0.98] transition-transform cursor-pointer"}
                         >
                           <span className="w-full flex items-center justify-between gap-1">
                             <span className="text-[26px] leading-none">{t.emoji}</span>
@@ -2021,11 +1993,18 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                 </div>
               )}
             </div>
+            <details className="mt-2 text-sm2"><summary className="min-h-[44px] py-3 font-bold">Как это работает?</summary>
+              {M.howItWorksSteps.map(step=><p key={step} className="pb-2">{step}</p>)}
+            </details>
           </BottomSheet>
         );
       })()}
 
-      {isModalOpen && formStep === 'form' && (() => {
+      {preview && <GatherPreview value={preview} photo={photos[0]?.url?photoSrc(photos[0].url):undefined} back={()=>{if(!isSubmitting){setPreview(null);setFormError(null);}}}
+        submit={()=>void publish(preview)} busy={isSubmitting} error={formError} native={hasNativeSubmit}/>}
+      {published && !hostDonateOpen && <GatherSuccess event={published} done={()=>setPublished(null)} support={()=>setHostDonateOpen(true)}
+        open={()=>{setPublished(null);if(onOpenWishMeetup)onOpenWishMeetup(published);else setDetailsEventId(published.id);}}/>}
+      {isModalOpen && !preview && formStep === 'form' && (() => {
         const hasPairSeatsHint = Boolean(template?.fields.some((f) => f.options?.some((o) => o.seatsHint && o.value === extras[f.key])));
         const quickSeatValues = hasPairSeatsHint ? ['2', '4', '6', '0'] : ['4', '6', '8', '0'];
         const isCustomSeatValue = !quickSeatValues.includes(maxParticipants);
@@ -2069,7 +2048,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                   onClick={() => formRef.current?.requestSubmit()}
                   className="w-full h-12 rounded-zine-sm bg-zine-terracotta active:bg-zine-terracottaHover text-white text-body font-bold flex items-center justify-center gap-2 shadow-zine-sm active:scale-[0.98] transition-transform cursor-pointer"
                 >
-                  {isSubmitting ? <Loader2 size={20} className="animate-spin" /> : editingEventId ? 'Сохранить' : 'Опубликовать сходку'}
+                  {isSubmitting ? <Loader2 size={20} className="animate-spin" /> : editingEventId ? 'Сохранить' : isRepeat ? 'Опубликовать сходку' : 'Предпросмотр'}
                 </button>
               ) : undefined
             }
@@ -2181,6 +2160,8 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                     </div>
                   )}
 
+                  <details open={photos.length>0}>
+                    <summary className="min-h-[44px] py-3 text-cap font-bold text-zine-terracotta">Добавить фото</summary>
                   <PhotoPicker
                     value={photos}
                     onChange={setPhotos}
@@ -2188,6 +2169,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                     compactEmptyLabel={M.addCoverBtnShort}
                     compactEmptySub={M.addCoverOptional}
                   />
+                  </details>
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -2216,15 +2198,20 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                       <input
                         type="text"
                         value={title}
-                        onChange={(e) => setTitle(e.target.value)}
+                        onChange={(e) => {
+                          const value=e.target.value;
+                          const guess=(v:string)=>[/караоке/i,/квиз/i,/йог/i,/теннис/i,/спорт/i,/танц/i].map((r,i)=>r.test(v)?['Караоке','Квиз','Йога','Теннис','Спорт','Танцы'][i]:'').find(Boolean)||'';
+                          if(!editingEventId && category==='other' && (!customCategory || customCategory===guess(title)))setCustomCategory(guess(value));
+                          setTitle(value);
+                        }}
                         placeholder={M.customTitlePlaceholder}
                         className={`field ${formError && !title.trim() ? 'ring-2 ring-zine-danger/60' : ''}`}
                         required
                       />
                     </div>
 
-                    <div>
-                      <p className="mb-1.5 text-cap font-semibold text-zine-inkMuted">{M.customTopicLabel}</p>
+                    <details open={Boolean(formError && category==='other' && !customCategory.trim())}>
+                      <summary className="min-h-[44px] py-3 text-sm2 font-semibold">{M.customTopicLabel} · {category==='other'?customCategory||'Указать тему':EVENT_CATEGORIES_CONFIG[category].label}</summary>
                       <div className="flex flex-wrap gap-1.5">
                         <button
                           type="button"
@@ -2313,7 +2300,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                           </div>
                         </div>
                       )}
-                    </div>
+                    </details>
 
                     <div>
                       <textarea
@@ -2377,6 +2364,10 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                     );
                   })}
                 </div>
+                {templateKey && !DELICATE_KINDS.includes(templateKey) && <div className="flex flex-wrap gap-1">
+                  {windows.filter(w=>w.kind===templateKey && (w.sport||'')===(extras.sport||'') && w.count>0).map(w=>
+                    <span key={w.timeWindow} className="rounded-full bg-zine-sage/10 px-2 py-1 text-cap text-zine-sage">🙋 {w.count} {WISH_TEXTS.whenPhrase[w.timeWindow]}</span>)}
+                </div>}
                 <input
                   type="datetime-local"
                   value={dateTime}
@@ -2384,6 +2375,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                   className="field"
                   required
                 />
+                <Duration start={dateTime} minutes={durationMinutes} onChange={setDurationMinutes}/>
               </div>
 
               {/* ================= БЛОК 3: ГДЕ ВСТРЕЧАЕМСЯ ================= */}
@@ -2444,6 +2436,8 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                   </>
                 )}
 
+                <details open={Boolean(placeNotFound || (formError && !locationName))}>
+                  <summary className="min-h-[44px] py-3 font-semibold text-sm2 text-zine-terracotta truncate">{locationName||'Ввести адрес, карта или GPS'}</summary>
                 <input
                   type="text"
                   value={locationName}
@@ -2488,6 +2482,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                   </button>
                 </div>
 
+                </details>
                 {placeChips.length === 0 && !customCoords && (
                   <button
                     type="button"
@@ -2541,7 +2536,8 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
               </div>
 
               {/* ================= БЛОК 4: КОМПАНИЯ И УЧАСТИЕ (в одной компактной карточке) ================= */}
-              <div className="p-3.5 rounded-zine bg-zine-card border border-zine-border space-y-3.5">
+              <details open={Boolean(formError && payTo==='host')} className="px-4 py-1 rounded-zine bg-zine-card border border-zine-border space-y-3.5">
+                <summary className="min-h-[48px] py-3 text-sm2 font-bold">{maxParticipants==='0'?'Без лимита мест':'Мест: '+maxParticipants} · {cost({isPaid,payTo,price:Number(price.replace(',','.')),donation})}</summary>
                 <div>
                   <label className="block mb-2 text-sm2 font-bold text-zine-ink">{M.seatsLabel}</label>
                   <div className="flex items-center gap-1.5">
@@ -2618,6 +2614,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                           onClick={() => {
                             telegramService.haptic('selection');
                             setIsPaid(kind !== 'free');
+                            if(kind!=='host')setDonation(false);
                             if (kind !== 'free') setPayTo(kind);
                           }}
                           className={`min-h-[52px] py-1.5 px-1 rounded-zine-sm border flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-[0.98] cursor-pointer ${
@@ -2679,7 +2676,14 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                     </>
                   )}
                 </div>
-              </div>
+                {isPaid && payTo==='host' && <p className="pb-3 text-cap text-zine-inkMuted">После публикации можно поддержать ГУЛЯЙ! частью взносов. Это по желанию.</p>}
+              </details>
+              <label className="block text-sm2 font-bold">Что сказать тем, кто идёт впервые?
+                <select className="field mt-2" value={welcome} onChange={e=>setWelcome(e.target.value)}>
+                  <option value="">Без приветствия</option>
+                  {['Встречу у входа','Познакомлю со всеми','Объясню правила на месте','Можно прийти без компании'].map(v=><option key={v}>{v}</option>)}
+                </select>
+              </label>
 
               {/* ================= БЛОК 6: ДОПОЛНИТЕЛЬНЫЕ НАСТРОЙКИ (свёрнуты по умолчанию) ================= */}
               <div className="rounded-zine bg-zine-card border border-zine-border overflow-hidden">
@@ -3362,14 +3366,14 @@ export const EventReel: React.FC<{
               <button
                 data-analytics="meetup_join"
                 data-analytics-meetup-id={ev.isJoined ? undefined : ev.id}
-                onClick={onJoin}
-                disabled={isJoining || isFull || Boolean(notForMe)}
+                onClick={isFull?onOpenDetails:onJoin}
+                disabled={isJoining || Boolean(notForMe)}
                 className={`flex-1 min-w-0 h-12 px-4 rounded-full text-body font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer ${
                   isPending ? 'bg-zine-card text-zine-ink' : ev.isJoined ? 'bg-zine-sage text-white' : isFull || notForMe ? 'bg-zine-card text-zine-inkMuted cursor-default' : 'bg-zine-terracotta text-white'
                 }`}
               >
                 {isFull ? (
-                  'Мест нет'
+                  'В очередь'
                 ) : notForMe ? (
                   <span className="truncate">{M.notForMe}</span>
                 ) : isJoining ? (

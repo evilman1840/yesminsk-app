@@ -1,3 +1,4 @@
+import { MeetupInterest } from './MeetupInterest';
 import { useAnalyticsView } from '../../analytics/hooks';
 import React, { useEffect, useRef, useState } from 'react';
 import { thumb } from '../../utils/thumb';
@@ -410,6 +411,8 @@ export const EventDetails: React.FC<{
         </div>
       )}
 
+      {event.welcome && <p className="font-bold text-sm2 text-zine-sage">🤝 {event.creator.name} · «{event.welcome}»</p>}
+      <MeetupInterest event={event} host={isCreator} full={isFull}/>
       {event.description && (
         <section className="mt-5">
           <SectionTitle>О сходке</SectionTitle>

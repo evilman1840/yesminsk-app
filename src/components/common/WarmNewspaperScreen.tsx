@@ -1,3 +1,4 @@
+import { offerReminder } from './MeetupInterest';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, EyeOff, Heart, Plus, SlidersHorizontal, Star } from 'lucide-react';
 import { toast } from 'sonner';
@@ -387,6 +388,7 @@ export const WarmNewspaperScreen: React.FC<{
     api
       .sendForYouFeedback(id, 'like')
       .then((res) => {
+        offerReminder(item.event);
         const likesCount = res.likesCount ?? (item.event.likesCount || 0) + 1;
         window.dispatchEvent(
           new CustomEvent(EVENT_UPDATED, {

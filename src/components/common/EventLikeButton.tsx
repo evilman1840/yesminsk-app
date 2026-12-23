@@ -1,3 +1,4 @@
+import { offerReminder } from './MeetupInterest';
 import React, { useEffect, useRef, useState } from 'react';
 import { Heart } from 'lucide-react';
 import { toast } from 'sonner';
@@ -33,7 +34,8 @@ export const EventLikeButton: React.FC<{ event: AppEvent }> = ({ event }) => {
     telegramService.haptic('light');
     try {
       const result = await api.setEventLike(event.id, !state.isLiked);
-      window.dispatchEvent(new CustomEvent<LikeState>(EVENT_UPDATED, { detail: { id: event.id, ...result } }));
+      window.dispatchEvent(new CustomEvent<LikeState>(EVENT_UPDATED, { detail: { id: event.id, ...result, ...(!result.isLiked && event.watch==='remind'?{watch:null}:{}) } }));
+      if (result.isLiked) offerReminder(event);
       if (mounted.current && result.isLiked) setBurst(n => n + 1);
       telegramService.haptic('success');
     } catch {

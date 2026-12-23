@@ -1,3 +1,4 @@
+import { offerReminder } from './MeetupInterest';
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Check, ChevronDown, ChevronRight, EyeOff, Heart, Loader2, MapPin, RefreshCw, RotateCcw, Sparkles } from 'lucide-react';
@@ -699,6 +700,7 @@ export const ForYouSheet: React.FC<{
     api
       .sendForYouFeedback(id, 'like')
       .then((res) => {
+        offerReminder(item.event);
         const likesCount = res.likesCount ?? (item.event.likesCount || 0) + 1;
         window.dispatchEvent(
           new CustomEvent(EVENT_UPDATED, {
