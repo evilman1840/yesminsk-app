@@ -96,7 +96,7 @@ export const WantNowButton: React.FC<{
                   <span aria-hidden="true" className="shrink-0 font-extrabold text-zine-terracotta">←</span>
                   <span className="truncate">{T.hintTitle}</span>
                 </span>
-                <span className="mt-0.5 block text-xs leading-[15px] font-medium text-zine-inkMuted">
+                <span className="mt-0.5 block truncate text-xs font-medium text-zine-inkMuted">
                   {T.hintSub}
                 </span>
               </>

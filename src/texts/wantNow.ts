@@ -2,7 +2,7 @@
 export const WANT_NOW_TEXTS = {
   label: 'Хочу встретиться сейчас',
   hintTitle: 'Могу встретиться сейчас',
-  hintSub: 'нажми тут, поднимет твою анкету на 3ч',
+  hintSub: 'жми: поднимет твою анкету',
   activeHintTitle: 'Могу сейчас · включено',
   activeHintSub: (left: string, untilTime: string) => `ещё ${left} · до ${untilTime}`,
   onLabel: (time: string) => `Могу сейчас, до ${time}`,
