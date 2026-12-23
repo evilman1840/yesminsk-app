@@ -1,22 +1,26 @@
-import React, { useState } from 'react';
-import { Check, ChevronRight, Loader2, Pencil } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { AtSign, Check, ChevronRight, ImageDown, Loader2, Pencil } from 'lucide-react';
 import { BottomSheet } from '../ui/BottomSheet';
 import { api } from '../../services/api';
-import { telegramService } from '../../services/telegram';
+import { telegramService, withBridgeUtm } from '../../services/telegram';
 import { PollData, POLL_CUSTOM } from '../../types';
 import { POLL_TEXTS as T } from '../../texts/poll';
 import { PARTNERS, type Partner } from '../partners/partners';
 
 const CUSTOM_MAX = 200;
 const PARTNER_REFERENCE = /\[\[partner_([a-z0-9]+)\]\]/g;
+const KIND_NOTE_REFERENCE = /\[\[kind_note\]\]/gi;
+const KIND_NOTE_IMAGE = '/kind-note-2026.jpg';
 
-// Строка в шапке после голоса: «🗳 Отдам даром · 54%»; ничья — «🗳 Пока поровну»
+export const isKindNotePoll = (poll: Pick<PollData, 'note'>) => Boolean(poll.note && /\[\[kind_note\]\]/i.test(poll.note));
+
+// Строка в шапке после голоса: «🗳 Отдам даром · 54%»; ничья - «🗳 Пока поровну»
 export const pollLeaderText = (poll: PollData) => {
   if (!poll.results?.length) return null;
   const top = Math.max(...poll.results.map((r) => r.percent));
   const leaders = poll.results.filter((r) => r.percent === top);
   if (leaders.length > 1 || top === 0) return T.leaderTie;
-  if (leaders[0].key === POLL_CUSTOM) return T.leader(T.leaderIdeas, Math.round(top));
+  if (leaders[0].key === POLL_CUSTOM) return T.leader(isKindNotePoll(poll) ? T.kindNoteOwn : T.leaderIdeas, Math.round(top));
   const o = poll.options.find((x) => x.key === leaders[0].key);
   if (!o) return null;
   const short = o.short || o.label.split(/\s+/)[0];
@@ -25,7 +29,7 @@ export const pollLeaderText = (poll: PollData) => {
 
 /**
  * Опрос автора: можно отметить несколько вариантов и отправить, «Свой вариант» раскрывает поле.
- * После голоса — итоги полосками (доля проголосовавших за каждый) и мягкий призыв к донату
+ * После голоса - итоги полосками (доля проголосовавших за каждый) и мягкий призыв к донату
  */
 export const PollSheet: React.FC<{
   poll: PollData;
@@ -40,11 +44,23 @@ export const PollSheet: React.FC<{
   const [custom, setCustom] = useState(poll.myVote?.custom || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [imgLoaded, setImgLoaded] = useState(false);
+  const [photoState, setPhotoState] = useState<'idle' | 'sending' | 'sent'>('idle');
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const resultsTopRef = useRef<HTMLDivElement | null>(null);
   const isCustomOpen = picked.includes(POLL_CUSTOM);
+  const isKindNote = isKindNotePoll(poll);
+  const showResults = Boolean(poll.myVote && poll.results) && !isRevoting;
 
-  // Команда /poll передаёт ссылки в пояснении, например [[partner_remarka]].
+  useEffect(() => {
+    if (showResults) {
+      resultsTopRef.current?.scrollIntoView({ block: 'start' });
+    }
+  }, [showResults]);
+
+  // Команда /poll передаёт ссылки и метки в пояснении, например [[partner_remarka]] или [[kind_note]].
   const rawNote = poll.note || '';
-  const note = rawNote.replace(PARTNER_REFERENCE, '').trim();
+  const note = rawNote.replace(PARTNER_REFERENCE, '').replace(KIND_NOTE_REFERENCE, '').trim();
   const partnerIds = new Set(Array.from(rawNote.matchAll(PARTNER_REFERENCE), (match) => match[1]));
   const partners = Array.from(partnerIds).flatMap((id) => PARTNERS.filter((partner) => partner.id === id));
   const partnerLinks = partners.length > 0 && (
@@ -80,7 +96,7 @@ export const PollSheet: React.FC<{
   const vote = async () => {
     if (busy) return;
     if (!picked.length) return setError(T.pickFirst);
-    if (isCustomOpen && !custom.trim()) return setError('Напиши свой вариант');
+    if (isCustomOpen && !custom.trim()) return setError(isKindNote ? 'Напиши свою добрую записку' : 'Напиши свой вариант');
     setError(null);
     setBusy(true);
     try {
@@ -95,9 +111,51 @@ export const PollSheet: React.FC<{
     }
   };
 
-  const showResults = Boolean(poll.myVote && poll.results) && !isRevoting;
+  const handleShareToThreads = () => {
+    telegramService.haptic('medium');
+    const me = telegramService.getUser();
+    const savedCityId = typeof localStorage !== 'undefined' ? localStorage.getItem('yesminsk_city_id') || 'minsk' : 'minsk';
+    const cleanSlug = /^[a-z0-9_]+$/i.test(savedCityId) ? savedCityId.toLowerCase() : '';
+    const baseLink = me?.id
+      ? `https://gulyai.app/i/${me.id}${cleanSlug ? `_${cleanSlug}` : ''}`
+      : 'https://t.me/yesminsk_app_bot/start';
+    const trackedLink = withBridgeUtm(baseLink, { src: 'threads', post: 'kind_note_2026' });
+    const postText = T.kindNoteThreadsPost(trackedLink);
+    telegramService.openLink(`https://www.threads.net/intent/post?text=${encodeURIComponent(postText)}`);
+  };
+
+  const handleSendPhotoToBot = async () => {
+    if (photoState === 'sending') return;
+    setPhotoState('sending');
+    setPhotoError(null);
+    telegramService.haptic('medium');
+    try {
+      const res = await fetch(KIND_NOTE_IMAGE);
+      if (!res.ok) throw new Error('Не получилось загрузить картинку');
+      const blob = await res.blob();
+      const imageDataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => (typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('read_failed')));
+        reader.onerror = () => reject(new Error('read_failed'));
+        reader.readAsDataURL(blob);
+      });
+      await api.sendPostcardToBot({
+        imageDataUrl,
+        cityName: 'Тайная почта добра'
+      });
+      telegramService.haptic('success');
+      setPhotoState('sent');
+    } catch (err: any) {
+      telegramService.haptic('error');
+      setPhotoState('idle');
+      setPhotoError(err?.message || 'Не получилось прислать фото в бота, попробуй ещё раз');
+    }
+  };
+
   const labelOf = (key: string) =>
-    key === POLL_CUSTOM ? { emoji: '✏️', label: T.ownIdeas } : poll.options.find((o) => o.key === key) || { emoji: '', label: key };
+    key === POLL_CUSTOM
+      ? { emoji: '✏️', label: isKindNote ? T.kindNoteOwn : T.ownIdeas }
+      : poll.options.find((o) => o.key === key) || { emoji: '', label: key };
 
   if (showResults) {
     const mine = poll.myVote!.options;
@@ -108,7 +166,7 @@ export const PollSheet: React.FC<{
         footer={
           <div className="space-y-2">
             {poll.action && onAction ? (
-              // Опрос с призывом: главная кнопка — само действие (например, сыграть партию)
+              // Опрос с призывом: главная кнопка - само действие (например, сыграть партию)
               <button
                 onClick={() => {
                   telegramService.haptic('medium');
@@ -120,27 +178,94 @@ export const PollSheet: React.FC<{
               </button>
             ) : (
               <button
-                onClick={onDonate}
-                className="w-full h-12 rounded-zine-sm bg-zine-terracotta text-white text-body font-bold flex items-center justify-center gap-2 cursor-pointer"
+                onClick={() => {
+                  telegramService.haptic('medium');
+                  onDonate();
+                }}
+                className="w-full h-12 rounded-zine-sm bg-zine-terracotta text-white text-body font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-transform"
               >
                 <span className="heartbeat block">❤️</span>
                 {T.donate}
               </button>
             )}
-            <button onClick={onClose} className="w-full h-11 rounded-zine-sm bg-zine-card text-zine-ink text-sm2 font-bold cursor-pointer">
+            <button onClick={onClose} className="w-full h-11 rounded-zine-sm bg-zine-card text-zine-ink text-sm2 font-bold cursor-pointer active:scale-[0.98] transition-transform">
               {T.done}
             </button>
           </div>
         }
       >
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-lead font-bold text-zine-ink">{T.thanks}</p>
+        <div ref={resultsTopRef} className="flex items-center justify-between gap-3">
+          <p className="text-lead font-bold text-zine-ink">{isKindNote ? T.kindNoteThanks : T.thanks}</p>
           <span className="shrink-0 h-6 px-2.5 rounded-full bg-zine-sage/15 text-zine-sage text-cap font-bold leading-6">{T.counted}</span>
         </div>
         <p className="mt-1 text-sm2 text-zine-inkMuted">{poll.question}</p>
         {partnerLinks}
 
-        <div className="mt-4 space-y-3.5">
+        {isKindNote && (
+          <div className="mt-3.5 rounded-zine-sm bg-zine-card border border-zine-border overflow-hidden">
+            <div className="relative w-full aspect-[4/3] bg-zine-border/40 overflow-hidden">
+              {!imgLoaded && <div className="absolute inset-0 animate-pulse bg-zine-border/60" aria-hidden="true" />}
+              <img
+                src={KIND_NOTE_IMAGE}
+                alt="Тёплое письмо «ТЕБЕ..» с печатью крыла, горячий чай и мандарины у зимнего окна"
+                onLoad={() => setImgLoaded(true)}
+                className={`w-full h-full object-cover block transition-opacity duration-300 ${imgLoaded ? 'opacity-100' : 'opacity-0'}`}
+              />
+            </div>
+            <div className="p-4 space-y-3">
+              <p className="text-sm2 text-zine-ink leading-relaxed">{T.kindNoteCardText}</p>
+              <button
+                type="button"
+                onClick={handleShareToThreads}
+                className="w-full min-h-[48px] px-4 rounded-zine-sm bg-zine-ink text-zine-paper text-body font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-transform"
+              >
+                <AtSign size={19} />
+                <span>{T.kindNoteThreadsBtn}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleSendPhotoToBot}
+                disabled={photoState === 'sending'}
+                className={`w-full min-h-[44px] px-3 rounded-zine-sm text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-all disabled:opacity-60 ${
+                  photoState === 'sent'
+                    ? 'bg-zine-sage text-white'
+                    : 'bg-zine-paper border border-zine-border text-zine-ink'
+                }`}
+              >
+                {photoState === 'sent' ? <Check size={16} strokeWidth={3} /> : <ImageDown size={16} />}
+                <span>
+                  {photoState === 'sending'
+                    ? T.kindNoteSendingPhoto
+                    : photoState === 'sent'
+                      ? T.kindNoteSentPhoto
+                      : T.kindNoteSendPhotoBtn}
+                </span>
+              </button>
+              {photoState === 'sent' && (
+                <div className="p-3 rounded-zine-sm bg-zine-sage/12 border border-zine-sage/30 text-xs text-zine-ink leading-snug">
+                  {T.kindNoteSentPhotoHint}
+                </div>
+              )}
+              {photoError && (
+                <div role="alert" className="p-3 rounded-zine-sm bg-zine-danger/10 border border-zine-danger/25 text-xs text-zine-ink leading-snug">
+                  {photoError}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {mine.includes(POLL_CUSTOM) && poll.myVote!.custom && (
+          <p className="mt-3.5 p-3 rounded-zine-sm bg-zine-card text-sm2 text-zine-ink">
+            {isKindNote ? T.kindNoteMine(poll.myVote!.custom) : T.myIdea(poll.myVote!.custom)}
+          </p>
+        )}
+
+        {isKindNote && (
+          <p className="mt-4 text-xs font-bold uppercase tracking-wide text-zine-inkMuted">{T.kindNoteResultsTitle}</p>
+        )}
+
+        <div className={`${isKindNote ? 'mt-2.5' : 'mt-4'} space-y-3.5`}>
           {poll.results!.map(({ key, percent }) => {
             const o = labelOf(key);
             const isMine = mine.includes(key);
@@ -161,19 +286,21 @@ export const PollSheet: React.FC<{
             );
           })}
         </div>
-        {mine.includes(POLL_CUSTOM) && poll.myVote!.custom && <p className="mt-3 text-sm2 text-zine-inkMuted">{T.myIdea(poll.myVote!.custom)}</p>}
-        <p className="mt-3 text-cap text-zine-inkMuted">{T.votes(poll.total)}</p>
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <p className="text-cap text-zine-inkMuted">{T.votes(poll.total)}</p>
+          <button
+            onClick={() => {
+              telegramService.haptic('selection');
+              setPicked(mine);
+              setIsRevoting(true);
+            }}
+            className="min-h-[44px] px-1 text-sm2 font-semibold text-zine-inkMuted underline underline-offset-2 cursor-pointer"
+          >
+            {T.revote}
+          </button>
+        </div>
 
-        {!poll.action && <div className="mt-4 p-3.5 rounded-zine-sm bg-zine-card text-sm2 text-zine-ink">{T.donateNote}</div>}
-        <button
-          onClick={() => {
-            setPicked(mine);
-            setIsRevoting(true);
-          }}
-          className="mt-3 h-10 text-sm2 font-semibold text-zine-inkMuted underline underline-offset-2 cursor-pointer"
-        >
-          {T.revote}
-        </button>
+        {!poll.action && !isKindNote && <div className="mt-2 p-3.5 rounded-zine-sm bg-zine-card text-sm2 text-zine-ink">{T.donateNote}</div>}
       </BottomSheet>
     );
   }
@@ -204,7 +331,7 @@ export const PollSheet: React.FC<{
         <button
           onClick={vote}
           disabled={busy}
-          className={`w-full h-12 rounded-zine-sm text-body font-bold flex items-center justify-center gap-2 cursor-pointer ${
+          className={`w-full h-12 rounded-zine-sm text-body font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-transform ${
             picked.length ? 'bg-zine-terracotta text-white' : 'bg-zine-card text-zine-inkMuted'
           }`}
         >
@@ -232,9 +359,9 @@ export const PollSheet: React.FC<{
 
         {poll.allowCustom && (
           <div className={`${optionClass(isCustomOpen)} flex-col !items-stretch`}>
-            <button type="button" role="checkbox" aria-checked={isCustomOpen} onClick={() => toggle(POLL_CUSTOM)} className="flex items-center gap-3 text-left cursor-pointer">
+            <button type="button" role="checkbox" aria-checked={isCustomOpen} onClick={() => toggle(POLL_CUSTOM)} className="min-h-[44px] flex items-center gap-3 text-left cursor-pointer">
               {icon(<Pencil size={18} className="text-zine-ink" />)}
-              <span className="flex-1 min-w-0 text-body font-semibold text-zine-ink">{T.custom}</span>
+              <span className="flex-1 min-w-0 text-body font-semibold text-zine-ink">{isKindNote ? T.kindNoteCustom : T.custom}</span>
               {check(isCustomOpen)}
             </button>
             {isCustomOpen && (
@@ -245,7 +372,7 @@ export const PollSheet: React.FC<{
                     setCustom(e.target.value.slice(0, CUSTOM_MAX));
                     setError(null);
                   }}
-                  placeholder={T.customPlaceholder}
+                  placeholder={isKindNote ? T.kindNotePlaceholder : T.customPlaceholder}
                   rows={3}
                   autoFocus
                   className="field mt-3 resize-none"
