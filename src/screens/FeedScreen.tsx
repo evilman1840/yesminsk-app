@@ -80,6 +80,7 @@ export interface FeedScreenProps {
   onWishesChanged?: () => void;
   personalMeetups?: ForYouItem[];
   onOpenEvent?: (event: AppEvent) => void;
+  onOpenMoreMeetups?: () => void;
   onPlayGame?: (launch: GameLaunch) => void; // «Сыграем?» между анкетами; нет — игры закрыты
   openTab?: { tab: 'all' | 'likes' | 'matches'; at: number }; // открыть вкладку снаружи (бот: «Посмотреть» → «Хотят»)
 }
@@ -125,6 +126,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   onWishesChanged,
   personalMeetups = [],
   onOpenEvent,
+  onOpenMoreMeetups,
   onPlayGame,
   openTab
 }) => {
@@ -514,7 +516,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
                     const {event,wishId}=meetup.items[0];
                     if(wishId) api.markWishMeetupOpened(wishId,event.id);
                     onOpenEvent?.(event);
-                  }} onHide={()=>{
+                  }} onMore={onOpenMoreMeetups} onHide={()=>{
                     telegramService.haptic('light');
                     notePeopleMeetupHidden();
                     void api.hideEvent(meetup.items[0].event.id).catch(()=>{});

@@ -915,6 +915,17 @@ export const ForYouSheet: React.FC<{
               {loadingMore ? <Loader2 size={18} className="animate-spin" /> : <Sparkles size={17} className="text-zine-terracotta" />}
               <span>Подобрать мне ещё</span>
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                telegramService.haptic('selection');
+                onClose();
+                onBrowseAll();
+              }}
+              className="w-full min-h-[44px] px-4 rounded-zine-sm bg-zine-paper border border-zine-border text-sm2 font-bold text-zine-inkMuted active:scale-[0.98] transition-transform cursor-pointer"
+            >
+              Посмотреть все сходки
+            </button>
           </div>
         </div>
       )}

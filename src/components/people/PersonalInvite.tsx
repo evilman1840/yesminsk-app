@@ -19,7 +19,7 @@ export function noteShown(ids:string[]) {
   try {localStorage.setItem(key(),JSON.stringify({day:today(),ids:[...prior,...fresh]}));}catch{}
   fresh.forEach(id=>void api.meetupInterest(id,'view').catch(()=>{}));
 }
-export function PersonalInvite({item,onOpen,onHide}:{item:ForYouItem;onOpen:()=>void;onHide:()=>void}) {
+export function PersonalInvite({item,onOpen,onHide,onMore}:{item:ForYouItem;onOpen:()=>void;onHide:()=>void;onMore?:()=>void}) {
   const {event:e,reason}=item;
   const ref=useRef<HTMLDivElement>(null);
   const name=telegramService.getUser()?.first_name?.trim().split(' ')[0];
@@ -36,7 +36,7 @@ export function PersonalInvite({item,onOpen,onHide}:{item:ForYouItem;onOpen:()=>
   return <div ref={ref} className="h-full overflow-y-auto p-3 flex flex-col">
     <div className="my-auto rounded-zine bg-zine-card border border-zine-border overflow-hidden shrink-0">
       <img alt="" className="w-full h-[16vh] object-cover" src={e.photos?.[0]?photoSrc(e.photos[0]):'/meetup-trails.png'}/>
-      <div className="px-4 pt-3 space-y-2 text-sm2 text-zine-ink">
+      <div className="px-4 pt-3 pb-1.5 space-y-2 text-sm2 text-zine-ink">
         <p className="font-hand text-[24px] leading-tight text-zine-terracotta break-words">✨ {name?name+', кажется, тебе сюда':'Кажется, тебе сюда'}</p>
         <h3 className="font-serif font-bold text-xl leading-tight break-words">{e.title}</h3>
         <p className="font-bold">{new Date(e.dateTime).toLocaleString('ru-RU',{timeZone:'Europe/Minsk',weekday:'short',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})} · {!e.isPaid?'Бесплатно':e.donation?'Донат по желанию':e.price?e.price+' BYN':e.payTo==='host'?'Взнос организатору':'По чеку'}</p>
@@ -47,11 +47,31 @@ export function PersonalInvite({item,onOpen,onHide}:{item:ForYouItem;onOpen:()=>
           {(e.welcome||e.welcomesSolo) && <p className="mt-1 font-bold">«{e.welcome||'Встречу новичков на месте'}»</p>}
         </div>
         <div className="flex items-center gap-3">
-          <button className="flex-1 min-h-[48px] bg-zine-terracotta rounded-zine-sm text-white font-bold active:scale-[0.98] transition-transform"
+          <button type="button" className="flex-1 min-h-[48px] bg-zine-terracotta rounded-zine-sm text-white font-bold active:scale-[0.98] transition-transform cursor-pointer"
             onClick={()=>{telegramService.haptic('light');void api.meetupInterest(e.id,'open').catch(()=>{});onOpen();}}>Хочу с ними!</button>
           <EventLikeButton event={e}/>
         </div>
-        <button className="w-full min-h-[44px] text-zine-inkMuted font-semibold active:scale-[0.98] transition-transform" onClick={onHide}>Не подходит</button>
+        <div className="flex items-center justify-between gap-2">
+          {onMore && (
+            <button
+              type="button"
+              className="min-h-[44px] text-left text-sm2 font-bold text-zine-terracotta underline decoration-zine-terracotta/45 underline-offset-4 active:scale-[0.98] transition-transform cursor-pointer"
+              onClick={() => {
+                telegramService.haptic('light');
+                onMore();
+              }}
+            >
+              Покажи мне ещё сходки
+            </button>
+          )}
+          <button
+            type="button"
+            className={`${onMore ? 'px-2 shrink-0' : 'w-full'} min-h-[44px] text-zine-inkMuted font-semibold active:scale-[0.98] transition-transform cursor-pointer`}
+            onClick={onHide}
+          >
+            Не подходит
+          </button>
+        </div>
       </div>
     </div>
   </div>;

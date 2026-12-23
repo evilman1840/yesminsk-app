@@ -2500,6 +2500,10 @@ export const App: React.FC = () => {
                 onWishesChanged={fetchWishes}
                 personalMeetups={forYouItems}
                 onOpenEvent={(ev) => setSharedEvent(ev)}
+                onOpenMoreMeetups={() => {
+                  fetchForYou();
+                  setIsForYouOpen(true);
+                }}
                 wantNowSlot={
                   <WantNowButton
                     availableUntil={currentUser.availableUntil}
@@ -3059,7 +3063,10 @@ export const App: React.FC = () => {
                 if (id) forYouActedRef.current.delete(id);
                 fetchEvents();
               }}
-              onBrowseAll={() => handleNavigate('events')}
+              onBrowseAll={() => {
+                setIsNewspaperMode(false);
+                handleNavigate('events');
+              }}
             />
           )}
 
