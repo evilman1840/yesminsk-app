@@ -34,7 +34,7 @@ import { MeetupPostcard } from '../components/people/MeetupPostcard';
 import { SharedPeopleAnswers } from '../components/people/SharedPeopleAnswers';
 import { GameReel, GameLaunch, gameReelAllowed, gameReelOrder } from '../components/people/GameReel';
 import { AnyaPlasterOverlay, PhoenixWingButton } from '../components/plaster/AnyaPlasterOverlay';
-import { AnyaSynergySheet, buildQuickSynergyPreview } from '../components/plaster/AnyaPlasterSheet';
+import { AnyaSynergySheet, buildFeedSynergyMap, buildQuickSynergyPreview, type PairSynergyPreview } from '../components/plaster/AnyaPlasterSheet';
 import { PlasterInFeedCard } from '../components/plaster/AnyaOwnerSheets';
 import type { PlasterTabKey } from '../types';
 import { api } from '../services/api';
@@ -247,6 +247,10 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   })();
   const tabUsers = tab === 'likes' ? likedMe : tab === 'matches' ? sortedMatches : nearbyFiltered;
   const filteredUsers = tabUsers.filter((u) => matchesGoalFilter(u, selectedGoal));
+  const feedSynergyMap = React.useMemo(
+    () => (anyaPlasterOpen ? buildFeedSynergyMap(filteredUsers, myGoals, viewer as Partial<UserProfile>) : new Map<number, PairSynergyPreview>()),
+    [anyaPlasterOpen, filteredUsers, myGoals, viewer]
+  );
   // «Сыграем?» после 12-й анкеты (подальше от рекомендованных сходок), потом после 23-й и 37-й
   const gameSlots = (() => {
     if (tab !== 'all' || !gameOn) return [];
@@ -521,6 +525,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
               anyaPlasterOpen={anyaPlasterOpen}
               viewerProfile={viewer as Partial<UserProfile>}
               viewerAvatarUrl={(viewer as UserProfile)?.avatarUrl}
+              synergyPreview={feedSynergyMap.get(user.telegramId)}
               onOpen={() => {
                 telegramService.haptic('selection');
                 onSelectUser(user);
@@ -656,6 +661,7 @@ export const PersonReel: React.FC<{
   anyaPlasterOpen?: boolean;
   viewerProfile?: Partial<UserProfile>;
   viewerAvatarUrl?: string;
+  synergyPreview?: PairSynergyPreview;
   onOpen: () => void;
   onReact: (user: UserProfile, type: ReactionType) => Promise<unknown> | void;
   onSkip: () => void;
@@ -670,7 +676,7 @@ export const PersonReel: React.FC<{
   onOpenWingInfo?: () => void;
   showFirstPlasterCoach?: boolean;
   onDismissPlasterCoach?: () => void;
-}> = ({ user, tab, isFirst, myGoals, anyaPlasterOpen = false, viewerProfile, viewerAvatarUrl, onOpen, onReact, onSkip, onDeclineWave, onUnmatch, onGoTogether, onHello, onDuel, chatThread, onOpenWishKind, onOpenPlaster, onOpenWingInfo, showFirstPlasterCoach, onDismissPlasterCoach }) => {
+}> = ({ user, tab, isFirst, myGoals, anyaPlasterOpen = false, viewerProfile, viewerAvatarUrl, synergyPreview, onOpen, onReact, onSkip, onDeclineWave, onUnmatch, onGoTogether, onHello, onDuel, chatThread, onOpenWishKind, onOpenPlaster, onOpenWingInfo, showFirstPlasterCoach, onDismissPlasterCoach }) => {
   const [busy, setBusy] = useState<ReactionType | 'unmatch' | 'decline' | null>(null);
   const [isConfirmingHide, setIsConfirmingHide] = useState(false);
   const [isConfirmingUnmatch, setIsConfirmingUnmatch] = useState(false);
@@ -1012,6 +1018,7 @@ export const PersonReel: React.FC<{
           viewer={viewerProfile}
           viewerAvatarUrl={viewerAvatarUrl}
           myGoals={myGoals}
+          preview={synergyPreview}
           onClose={() => setSynergyOpen(false)}
           onWave={canLike ? () => void react('like') : undefined}
           onOpenFullProfile={() => {
@@ -1137,7 +1144,7 @@ export const PersonReel: React.FC<{
                 </span>
               </span>
               <span className="flex-1 min-w-0 font-serif font-bold text-[13.6px] leading-[1.2] text-zine-ink line-clamp-2">
-                {buildQuickSynergyPreview(user, myGoals, viewerProfile).line}
+                {(synergyPreview ?? buildQuickSynergyPreview(user, myGoals, viewerProfile)).line}
               </span>
               <span className="text-zine-terracotta font-extrabold text-[17px] leading-none shrink-0">›</span>
             </button>
