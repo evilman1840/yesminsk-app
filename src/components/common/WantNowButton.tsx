@@ -69,6 +69,7 @@ export const WantNowButton: React.FC<{
       {showInlineHint ? (
         <button
           type="button"
+          data-analytics="people_want_now"
           onClick={openSheet}
           aria-label={isOn ? T.onLabel(formatTime(availableUntil)) : `${T.hintTitle}, ${T.hintSub}`}
           className="group flex min-h-[44px] min-w-0 max-w-full items-center gap-2.5 rounded-full py-0.5 pr-2 text-left active:scale-[0.98] transition-transform motion-reduce:transition-none cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-zine-terracotta"
@@ -106,6 +107,7 @@ export const WantNowButton: React.FC<{
       ) : (
         <button
           type="button"
+          data-analytics="people_want_now"
           onClick={openSheet}
           aria-label={isOn ? T.onLabel(formatTime(availableUntil)) : T.label}
           className={`relative ${size} shrink-0 rounded-full flex items-center justify-center active:scale-90 transition-transform cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-zine-terracotta ${

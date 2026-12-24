@@ -1172,6 +1172,7 @@ export const MinskMap: React.FC<MinskMapProps> = ({
     markLocationExplained();
 
     if (!navigator.geolocation) {
+      track('gulyai_map_locate_gps_denied', { screen: 'map' });
       setLocationSheet('denied');
       return;
     }
@@ -1188,11 +1189,13 @@ export const MinskMap: React.FC<MinskMapProps> = ({
 
         if (!isInBelarus) {
           telegramService.haptic('warning');
+          track('gulyai_map_locate_gps_denied', { screen: 'map' });
           setLocationSheet('outside');
           return;
         }
 
         telegramService.haptic('success');
+        track('gulyai_map_locate_gps_ok', { screen: 'map' });
         const newCoords: [number, number] = [Number(lat.toFixed(6)), Number(lng.toFixed(6))];
 
         try { localStorage.setItem('yesminsk_user_coords', JSON.stringify(newCoords)); } catch (e) {}
@@ -1216,6 +1219,7 @@ export const MinskMap: React.FC<MinskMapProps> = ({
         setIsGpsLoading(false);
         console.warn('GPS error in map:', err);
         telegramService.haptic('warning');
+        track('gulyai_map_locate_gps_denied', { screen: 'map' });
         setLocationSheet('denied');
       },
       { enableHighAccuracy: true, timeout: 8000 }
@@ -1491,6 +1495,7 @@ export const MinskMap: React.FC<MinskMapProps> = ({
                 type="button"
                 onClick={() => {
                   telegramService.haptic('selection');
+                  track('gulyai_map_locate_manual', { screen: 'map' });
                   markLocationExplained();
                   setLocationSheet(null);
                   onStartPickLocation();
@@ -1526,6 +1531,7 @@ export const MinskMap: React.FC<MinskMapProps> = ({
                 type="button"
                 onClick={() => {
                   telegramService.haptic('selection');
+                  track('gulyai_map_locate_manual', { screen: 'map' });
                   setLocationSheet(null);
                   onStartPickLocation();
                 }}
