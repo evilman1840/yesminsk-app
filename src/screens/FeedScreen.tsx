@@ -616,6 +616,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
           goal={selectedGoal}
           onGoalChange={onSelectGoal}
           openToSerious={myPrefs.openToSerious}
+          anyaPlasterOpen={anyaPlasterOpen}
           // На сервере подходит больше, чем уже загружено; «Покажут город» и «Эмпаты» — только на месте
           resultCount={
             selectedGoal === 'guides' || selectedGoal === 'empaths' || selectedGoal === 'venting' || peopleTotal == null

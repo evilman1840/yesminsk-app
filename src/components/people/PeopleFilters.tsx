@@ -1,7 +1,16 @@
 import { track } from '../../analytics/runtime';
 import { useAnalyticsView } from '../../analytics/hooks';
 import React from 'react';
-import { UserProfile, PreferredGender, AgeRange, isAvailableNow, GoesWith, GOES_WITH, GoalFilter } from '../../types';
+import {
+  UserProfile,
+  PreferredGender,
+  AgeRange,
+  isAvailableNow,
+  GoesWith,
+  GOES_WITH,
+  GoalFilter,
+  PlasterTabKey
+} from '../../types';
 import { telegramService } from '../../services/telegram';
 import { getSavedUserCity } from '../../config/belarusCities';
 import { BottomSheet } from '../ui/BottomSheet';
@@ -9,22 +18,31 @@ import { GoalChips } from '../ui/GoalChips';
 import { currentLiveStatus } from '../common/LiveStatus';
 
 /**
- * Фильтры в «Людях»: цель встречи, пол, возраст, расстояние, «Могу сейчас», местные/туристы, «были недавно»
- * и учёт моих предпочтений из анкеты. Выбор запоминается на устройстве.
+ * Фильтры в «Людях»: цель встречи, пластырь и закладки, пол, возраст, расстояние,
+ * «Могу сейчас», местные/туристы, «были недавно» и учёт моих предпочтений из анкеты.
+ * Выбор запоминается на устройстве.
  */
 
 export type AgeBucket = '18-25' | '26-35' | '36-50' | '50+';
 
+const PLASTER_TABS_META: { id: PlasterTabKey; label: string; dot: string }[] = [
+  { id: 'vibe', label: 'Мой вайб', dot: '#EF7E5A' },
+  { id: 'unmasked', label: 'Я без маски', dot: '#8EB693' },
+  { id: 'key', label: 'Ключ ко мне', dot: '#F9CE69' }
+];
+
 export interface PeopleFilters {
   gender: 'all' | 'male' | 'female';
-  ages: AgeBucket[];          // пусто — любой возраст
-  maxKm: 0 | 1 | 3 | 10;      // 0 — весь Минск
+  ages: AgeBucket[];          // пусто - любой возраст
+  maxKm: 0 | 1 | 3 | 10;      // 0 - весь Минск
   availableOnly: boolean;
   liveStatusOnly: boolean;
   seriousOnly: boolean;
   who: 'all' | 'locals' | 'tourists';
   recentOnly: boolean;
-  goesWith: GoesWith[];       // «Обычно ходит»; пусто — любые
+  goesWith: GoesWith[];       // «Обычно ходит»; пусто - любые
+  plasterOnly: boolean;       // «С пластырем»
+  plasterTabs: PlasterTabKey[]; // отмеченные закладки (одна, несколько или все три)
   useMyPrefs: boolean;
 }
 
@@ -38,6 +56,8 @@ export const DEFAULT_FILTERS: PeopleFilters = {
   who: 'all',
   recentOnly: false,
   goesWith: [],
+  plasterOnly: false,
+  plasterTabs: [],
   useMyPrefs: true
 };
 
@@ -46,7 +66,18 @@ const STORAGE_KEY = 'yesminsk_people_filters';
 export const loadFilters = (): PeopleFilters => {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-    return saved ? { ...DEFAULT_FILTERS, ...saved } : DEFAULT_FILTERS;
+    if (!saved) return DEFAULT_FILTERS;
+    const rawTabs = Array.isArray(saved.plasterTabs)
+      ? saved.plasterTabs.filter((t: string): t is PlasterTabKey =>
+          t === 'vibe' || t === 'unmasked' || t === 'key'
+        )
+      : [];
+    return {
+      ...DEFAULT_FILTERS,
+      ...saved,
+      plasterOnly: Boolean(saved.plasterOnly),
+      plasterTabs: rawTabs
+    };
   } catch {
     return DEFAULT_FILTERS;
   }
@@ -64,6 +95,8 @@ export const filterQuery = (f: PeopleFilters): Record<string, string> => {
   if (f.seriousOnly) q.serious = '1';
   if (f.recentOnly) q.recent = '1';
   if (f.goesWith.length) q.goesWith = f.goesWith.join(',');
+  if (f.plasterOnly || (f.plasterTabs && f.plasterTabs.length > 0)) q.plaster = '1';
+  if (f.plasterTabs && f.plasterTabs.length > 0) q.plasterTabs = f.plasterTabs.join(',');
   if (f.useMyPrefs) q.myPrefs = '1';
   return q;
 };
@@ -76,7 +109,7 @@ export const saveFilters = (f: PeopleFilters) => {
   }
 };
 
-// Сколько фильтров отличается от «по умолчанию» — число на кнопке
+// Сколько фильтров отличается от «по умолчанию» - число на кнопке
 export const countActiveFilters = (f: PeopleFilters) =>
   Number(f.gender !== 'all') +
   Number(f.ages.length > 0) +
@@ -87,6 +120,7 @@ export const countActiveFilters = (f: PeopleFilters) =>
   Number(f.who !== 'all') +
   Number(f.recentOnly) +
   Number(f.goesWith.length > 0) +
+  Number(Boolean(f.plasterOnly) || (f.plasterTabs?.length ?? 0) > 0) +
   Number(!f.useMyPrefs);
 
 const AGE_BUCKETS: { id: AgeBucket; min: number; max: number }[] = [
@@ -96,7 +130,7 @@ const AGE_BUCKETS: { id: AgeBucket; min: number; max: number }[] = [
   { id: '50+', min: 51, max: 200 }
 ];
 
-// «Возраст компании 18–45» раньше сохранялся сам — считаем, что человек его не задавал
+// «Возраст компании 18-45» раньше сохранялся сам - считаем, что человек его не задавал
 const isLegacyAgeRange = (r?: AgeRange) => !r || (r.min === 18 && r.max === 45);
 
 export interface MyPrefs {
@@ -120,6 +154,13 @@ export const applyPeopleFilters = (users: UserProfile[], f: PeopleFilters, my: M
     if (f.who === 'tourists' && !u.isTourist) return false;
     if (f.recentOnly && !u.activeRecently) return false;
     if (f.goesWith.length > 0 && (!u.goesWith || !f.goesWith.includes(u.goesWith))) return false;
+    const pTabs = f.plasterTabs || [];
+    if (f.plasterOnly || pTabs.length > 0) {
+      if (!u.anyaPlaster?.plasterPhrase) return false;
+      if (pTabs.includes('vibe') && (!u.anyaPlaster.vibe || u.anyaPlaster.vibe.visible === false)) return false;
+      if (pTabs.includes('unmasked') && (!u.anyaPlaster.unmasked?.include || u.anyaPlaster.unmasked.visible === false)) return false;
+      if (pTabs.includes('key') && (!u.anyaPlaster.key || u.anyaPlaster.key.visible === false)) return false;
+    }
     if (f.useMyPrefs) {
       if (my.preferredGender && my.preferredGender !== 'all' && u.gender !== my.preferredGender) return false;
       const r = my.preferredAgeRange;
@@ -137,7 +178,7 @@ const Chip: React.FC<{ active: boolean; onClick: () => void; children: React.Rea
       telegramService.haptic('selection');
       onClick();
     }}
-    className={`h-11 px-4 rounded-full text-sm2 font-semibold border transition-colors cursor-pointer ${
+    className={`h-11 px-4 rounded-full text-sm2 font-semibold border transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
       active ? 'bg-zine-ink text-zine-paper border-zine-ink' : 'bg-zine-cardElevated text-zine-ink border-zine-border'
     }`}
   >
@@ -164,25 +205,39 @@ const Toggle: React.FC<{ title: string; hint: string; value: boolean; onChange: 
   </button>
 );
 
-const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
+const Section: React.FC<{ title: string; hint?: string; children: React.ReactNode }> = ({ title, hint, children }) => (
   <div className="py-3">
-    <p className="mb-2.5 text-body font-bold text-zine-ink">{title}</p>
-    <div className="flex flex-wrap gap-2">{children}</div>
+    <p className="text-body font-bold text-zine-ink">{title}</p>
+    {hint && <p className="mt-0.5 text-cap text-zine-inkMuted">{hint}</p>}
+    <div className="mt-2.5 flex flex-wrap gap-2">{children}</div>
   </div>
 );
 
 export const PeopleFiltersSheet: React.FC<{
   value: PeopleFilters;
   onChange: (f: PeopleFilters) => void;
-  goal?: GoalFilter;           // цель встречи хранится в App; на карте у неё свои чипы — там не передают
+  goal?: GoalFilter;           // цель встречи хранится в App; на карте у неё свои чипы - там не передают
   onGoalChange?: (goal: GoalFilter) => void;
   openToSerious?: boolean;     // фильтр «Только серьёзные отношения» виден только тем, у кого это включено
+  anyaPlasterOpen?: boolean;   // секция фильтрации по пластырю и закладкам
   resultCount: number;
   onClose: () => void;
-}> = ({ value: f, onChange, goal, onGoalChange, openToSerious, resultCount, onClose }) => {
+}> = ({ value: f, onChange, goal, onGoalChange, openToSerious, anyaPlasterOpen = false, resultCount, onClose }) => {
   useAnalyticsView('gulyai_filters_opened', undefined);
+  const pTabs = f.plasterTabs || [];
   const set = (patch: Partial<PeopleFilters>) => onChange({ ...f, ...patch });
   const toggleAge = (id: AgeBucket) => set({ ages: f.ages.includes(id) ? f.ages.filter((a) => a !== id) : [...f.ages, id] });
+
+  const togglePlasterTab = (tabId: PlasterTabKey) => {
+    const exists = pTabs.includes(tabId);
+    const nextTabs = exists ? pTabs.filter((t) => t !== tabId) : [...pTabs, tabId];
+    set({
+      plasterTabs: nextTabs,
+      plasterOnly: nextTabs.length > 0 ? true : false
+    });
+  };
+
+  const allThreeSelected = pTabs.length === PLASTER_TABS_META.length;
 
   return (
     <BottomSheet title="Фильтры" onClose={onClose}>
@@ -192,6 +247,61 @@ export const PeopleFiltersSheet: React.FC<{
             <p className="mb-2.5 text-body font-bold text-zine-ink">Чем заняться</p>
             <GoalChips value={goal} onChange={onGoalChange} wrapperClassName="flex flex-wrap gap-2" />
           </div>
+        )}
+
+        {anyaPlasterOpen && (
+          <Section
+            title="Пластырь и закладки"
+            hint="Можно выбрать всех с пластырем или отметить нужные закладки (каждую по отдельности или все сразу)"
+          >
+            <Chip
+              active={!f.plasterOnly && pTabs.length === 0}
+              onClick={() => set({ plasterOnly: false, plasterTabs: [] })}
+            >
+              Любые
+            </Chip>
+            <Chip
+              active={f.plasterOnly && pTabs.length === 0}
+              onClick={() =>
+                set(
+                  f.plasterOnly && pTabs.length === 0
+                    ? { plasterOnly: false, plasterTabs: [] }
+                    : { plasterOnly: true, plasterTabs: [] }
+                )
+              }
+            >
+              🩹 С пластырем
+            </Chip>
+            {PLASTER_TABS_META.map((tab) => {
+              const isSelected = pTabs.includes(tab.id);
+              return (
+                <Chip
+                  key={tab.id}
+                  active={isSelected}
+                  onClick={() => togglePlasterTab(tab.id)}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ background: tab.dot }}
+                  />
+                  <span>{tab.label}</span>
+                </Chip>
+              );
+            })}
+            <Chip
+              active={allThreeSelected}
+              onClick={() =>
+                set(
+                  allThreeSelected
+                    ? { plasterOnly: false, plasterTabs: [] }
+                    : { plasterOnly: true, plasterTabs: ['vibe', 'unmasked', 'key'] }
+                )
+              }
+            >
+              ✨ Все 3 закладки
+            </Chip>
+          </Section>
         )}
 
         <Section title="Пол">

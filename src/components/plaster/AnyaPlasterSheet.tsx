@@ -32,14 +32,137 @@ export interface PairSynergyPreview {
   line: string;
   note: string;
   starter: string;
+  sharedChips: string[];
 }
 
+const ACTIVITY_HUMAN_LINES: Record<string, { chip: string; lines: string[] }> = {
+  'Кофе и разговоры': {
+    chip: '☕ Кофе и разговоры',
+    lines: [
+      'Оба любите посидеть за кофе и поболтать',
+      'У вас общее: оба любите кофе и живой разговор'
+    ]
+  },
+  'Прогулки по городу': {
+    chip: '🚶 Прогулки по городу',
+    lines: [
+      'Оба любите просто погулять пешком по городу',
+      'Обоим нравятся неспешные прогулки по городу'
+    ]
+  },
+  'Кафе и рестораны': {
+    chip: '🍽️ Кафе и рестораны',
+    lines: ['Оба любите сходить в уютное кафе или ресторан']
+  },
+  'Настольные игры': {
+    chip: '🎲 Настолки',
+    lines: [
+      'Оба любите настолки - есть во что собраться',
+      'У вас общее: оба любите поиграть в настолки'
+    ]
+  },
+  'Кино': {
+    chip: '🎬 Кино',
+    lines: ['Оба любите ходить в кино и обсуждать фильмы']
+  },
+  'Выставки и музеи': {
+    chip: '🖼️ Выставки и музеи',
+    lines: ['У вас общее: обоим интересны выставки и музеи']
+  },
+  'Театр и выступления': {
+    chip: '🎭 Театр',
+    lines: ['У вас общее: оба любите театр и выступления']
+  },
+  'Концерты': {
+    chip: '🎵 Концерты',
+    lines: ['У вас общее: оба любите ходить на концерты']
+  },
+  'Бары': {
+    chip: '🍹 Бары',
+    lines: ['Оба не против заглянуть вечером в хороший бар']
+  },
+  'Вечеринки и танцы': {
+    chip: '🪩 Вечеринки и танцы',
+    lines: ['Оба любите выбраться потанцевать и повеселиться']
+  },
+  'Спорт и тренировки': {
+    chip: '🏃 Спорт',
+    lines: ['Оба за спорт и тренировки, а не сидеть дома']
+  },
+  'Горнолыжка': {
+    chip: '⛷️ Горнолыжка',
+    lines: ['Оба катаетесь - можно вместе съездить на склон']
+  },
+  'Велосипед': {
+    chip: '🚲 Велосипед',
+    lines: ['У вас общее: оба любите кататься на велике']
+  },
+  'Походы и прогулки на природе': {
+    chip: '🌲 Прогулки на природе',
+    lines: ['Оба любите выбираться погулять на природу']
+  },
+  'Поездки за город': {
+    chip: '🚌 Поездки за город',
+    lines: ['Обоим нравится выбираться в поездки за город']
+  },
+  'Прогулки с собаками': {
+    chip: '🐾 Прогулки с собаками',
+    lines: ['У вас общее: оба любите гулять с собаками']
+  },
+  'Творческие занятия и мастер-классы': {
+    chip: '🎨 Мастер-классы',
+    lines: ['Обоим интересны творчество и мастер-классы']
+  },
+  'Новые и необычные занятия': {
+    chip: '✨ Попробовать новое',
+    lines: ['Оба любите пробовать в городе что-то новое']
+  }
+};
+
+const TOPIC_HUMAN_LINES: Record<string, { chip: string; line: string }> = {
+  'Смешные истории и повседневная жизнь': {
+    chip: '💬 Юмор и истории из жизни',
+    line: 'Оба любите посмеяться и простые разговоры о жизни'
+  },
+  'Кино, сериалы, музыка и книги': {
+    chip: '💬 Фильмы, музыка и книги',
+    line: 'У обоих есть что обсудить из кино, музыки и книг'
+  },
+  'Путешествия и новые места': {
+    chip: '💬 Поездки и новые места',
+    line: 'Обоим нравится говорить про поездки и новые места'
+  },
+  'Увлечения и творчество': {
+    chip: '💬 Хобби и творчество',
+    line: 'Обоим интересно поболтать про хобби и увлечения'
+  },
+  'Работа, бизнес и проекты': {
+    chip: '💬 Работа и свои проекты',
+    line: 'Обоим интересно поболтать про работу и проекты'
+  },
+  'Технологии и наука': {
+    chip: '💬 Технологии и наука',
+    line: 'У вас общее: обоим интересны технологии и наука'
+  },
+  'Отношения, чувства и личный опыт': {
+    chip: '💬 Разговоры по душам',
+    line: 'Оба любите тёплые и честные разговоры по душам'
+  },
+  'Жизнь, ценности и философские вопросы': {
+    chip: '💬 Разговоры о жизни и смысле',
+    line: 'Обоим близки глубокие разговоры о жизни'
+  },
+  'Понемногу обо всём': {
+    chip: '💬 Обо всём понемногу',
+    line: 'Оба легко поддержите разговор на любую живую тему'
+  }
+};
+
 /**
- * Разнообразный разговорный генератор «Ты ✦ Фото» с лёгким дружеским юмором:
- * - Берёт конкретные живые крючки обоих (падел, каток, бильярд, собаки, квизы, вело, баня,
- *   районы Минска, кино, выставки, штамп вайба, сходки) вместо однообразного «кофе по пути».
- * - Детерминированно чередует десятки разных простых формулировок по паре (viewerId + targetId),
- *   без пафосных «мудростей» и без ИИ-канцелярита.
+ * Честный и простой разговорный блок «Ты ✦ Фото»:
+ * - Пишет СТРОГО про то, что реально совпало у ОБОИХ (никаких собак, настолок или термосов,
+ *   если они отмечены только у одного человека!).
+ * - Только простой человеческий язык, как говорят обычные люди в жизни, без копирайтерских штампов.
  */
 export function buildQuickSynergyPreview(
   user: UserProfile,
@@ -48,95 +171,82 @@ export function buildQuickSynergyPreview(
 ): PairSynergyPreview {
   const name = user.firstName || 'собеседник';
   const seed = pairSeed(viewer?.telegramId, user.telegramId);
-  const commonIds = new Set(commonGoalIds(user, myGoals));
-  const sharedGoals = goalsOf(user).filter((g) => commonIds.has(g.id));
+  const starterTip =
+    (user.anyaPlaster?.key?.starterTip || '').trim() ||
+    (user.questionnaire?.activities?.length
+      ? `Предложи выбраться вместе: ${user.questionnaire.activities.slice(0, 2).join(' или ').toLowerCase()}.`
+      : 'Напиши пару простых слов и предложи встретиться.');
 
-  const theme = user.anyaPlaster?.key?.illustrationTheme || '';
-  const starterTip = (user.anyaPlaster?.key?.starterTip || '').trim();
-  const stamp = (user.anyaPlaster?.vibe?.ticketStamp || '').trim();
-  const area =
-    user.areaName && user.areaName !== user.cityName
-      ? user.areaName
-      : user.cityName || 'центру';
-  const viewerArea =
-    viewer?.areaName && viewer.areaName !== viewer?.cityName ? viewer.areaName : '';
+  const sharedChips: string[] = [];
+  const linePool: string[] = [];
 
-  const theirText = [
-    user.anyaPlaster?.plasterPhrase,
-    user.anyaPlaster?.vibe?.title,
-    user.anyaPlaster?.vibe?.ticketStamp,
-    user.anyaPlaster?.key?.title,
-    user.anyaPlaster?.key?.starterTip,
-    user.bio,
-    user.questionnaire?.favouriteActivity,
-    ...(user.questionnaire?.activities || []),
-    ...(user.questionnaire?.topics || []),
-    user.areaName
-  ]
-    .filter(Boolean)
-    .join(' ')
-    .toLowerCase();
-
-  const myText = [
-    viewer?.bio,
-    viewer?.questionnaire?.favouriteActivity,
-    ...(viewer?.questionnaire?.activities || []),
-    ...(viewer?.questionnaire?.topics || []),
-    viewer?.areaName
-  ]
-    .filter(Boolean)
-    .join(' ')
-    .toLowerCase();
-
-  const myLikesActive =
-    myText.includes('каток') ||
-    myText.includes('бильярд') ||
-    myText.includes('спорт') ||
-    myText.includes('вело') ||
-    (myGoals || []).includes('sport');
-
-  const candidates: PairSynergyPreview[] = [];
-
-  // 1. Падел, пинг-понг, теннис
-  if (/(падел|пинг-понг|настольный теннис|теннис|корт|ракетк)/i.test(theirText) || theme === 'tennis_pingpong') {
-    candidates.push(
+  // 1. Один и тот же район города
+  const myArea = viewer?.areaName && viewer.areaName !== viewer?.cityName ? viewer.areaName.trim() : '';
+  const theirArea = user.areaName && user.areaName !== user.cityName ? user.areaName.trim() : '';
+  if (myArea && theirArea && myArea === theirArea) {
+    sharedChips.push(`📍 Один район: ${myArea}`);
+    linePool.push(
       pickBySeed(
         [
-          {
-            line: 'Выясните у стола, кто угощает кофе',
-            note: myLikesActive
-              ? `Оба за живое движение вместо трёх часов за меню: тебе близки активные вылазки, а ${name} всегда за ракетку и прогулку после партии.`
-              : `${name} легко разрядит обстановку за партией в пинг-понг или падел - даже если давно не держал ракетку в руках.`,
-            starter: starterTip || 'Предложи дружескую партию в пинг-понг или падел на вечер.'
-          },
-          {
-            line: 'Партия с ракеткой заменит час переписки',
-            note: `За игрой неловкость исчезает на второй подаче, а после корта с ${name} легко пройтись пешком и поболтать.`,
-            starter: starterTip || 'Спроси, где удобнее сыграть партию на этой неделе.'
-          }
+          `Живёте в одном районе (${myArea}) - легко пересечься`,
+          `Вы соседи по району (${myArea}) - далеко ехать не надо`
         ],
         seed
       )
     );
   }
 
-  // 2. Каток, коньки, лыжи, сноуборд
-  if (/(каток|коньк|хокке|лыж|сноуборд|склон)/i.test(theirText) || theme === 'ice_rink_lights' || theme === 'ski_snowboard') {
-    candidates.push(
+  // 2. Редкие конкретные хобби в тексте ОБОИХ (строго когда упоминают ОБА!)
+  const myFreeText = [viewer?.bio, ...(viewer?.questionnaire?.activities || [])]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+  const theirFreeText = [
+    user.bio,
+    user.anyaPlaster?.plasterPhrase,
+    user.anyaPlaster?.vibe?.title,
+    user.anyaPlaster?.key?.title,
+    user.anyaPlaster?.key?.starterTip,
+    ...(user.questionnaire?.activities || [])
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+
+  if (/(каток|коньк|хокке)/i.test(myFreeText) && /(каток|коньк|хокке)/i.test(theirFreeText)) {
+    sharedChips.push('⛸️ Каток');
+    linePool.push('У вас общее: оба любите выбраться на каток');
+  }
+  if (/(баня|баню|саун)/i.test(myFreeText) && /(баня|баню|саун)/i.test(theirFreeText)) {
+    sharedChips.push('🌿 Баня');
+    linePool.push('У вас общее: оба любите хорошую баню');
+  }
+  if (/(бильярд|боулинг)/i.test(myFreeText) && /(бильярд|боулинг)/i.test(theirFreeText)) {
+    sharedChips.push('🎱 Бильярд');
+    linePool.push('У вас общее: оба любите поиграть в бильярд');
+  }
+  if (
+    /(падел|пинг-понг|теннис)/i.test(myFreeText) &&
+    /(падел|пинг-понг|теннис)/i.test(theirFreeText)
+  ) {
+    sharedChips.push('🎾 Теннис / падел');
+    linePool.push('У вас общее: оба любите поиграть с ракеткой');
+  }
+  if (/(квиз|мозгобойн|чгк)/i.test(myFreeText) && /(квиз|мозгобойн|чгк)/i.test(theirFreeText)) {
+    sharedChips.push('🧠 Квизы');
+    linePool.push('Оба ходите на квизы - можно в одну команду');
+  }
+
+  // 3. Точные совпадения занятий из подробной анкеты (activities у ОБОИХ)
+  const myActs = new Set<string>(viewer?.questionnaire?.activities || []);
+  const sharedActs = (user.questionnaire?.activities || []).filter((a) => myActs.has(a));
+
+  if (sharedActs.includes('Кофе и разговоры') && sharedActs.includes('Прогулки по городу')) {
+    linePool.push(
       pickBySeed(
         [
-          {
-            line: 'На льду разговоритесь быстрее, чем в чате',
-            note: myText.includes('каток')
-              ? `У вас прямое попадание по катку: оба лучше отдыхаете в движении, а горячий чай после льда сам соберёт разговор.`
-              : `${name} любит зимний движ - отличный повод выбраться на каток вместо очередного стандартного вечера.`,
-            starter: starterTip || 'Позови на вечерний сеанс на катке и чай после льда.'
-          },
-          {
-            line: 'С тебя горячий чай, лёд уже ждёт',
-            note: `С активными людьми проще всего: договорились на сеанс, посмеялись на бортике и уже свои люди.`,
-            starter: starterTip || 'Предложи выбраться покататься в ближайший вечер.'
-          }
+          'Оба любите взять кофе и просто пойти погулять',
+          'У вас общее: прогулки пешком и кофе за разговором'
         ],
         seed,
         1
@@ -144,336 +254,179 @@ export function buildQuickSynergyPreview(
     );
   }
 
-  // 3. Бильярд, боулинг
-  if (/(бильярд|боулинг|пул|кий)/i.test(theirText) || theme === 'billiards_bowling') {
-    candidates.push({
-      line: 'Партия в бильярд снимет любую неловкость',
-      note: `Пока целишься по шарам, разговор идёт сам собой без ощущения «собеседования» за столиком.`,
-      starter: starterTip || 'Предложи закатить пару партий в бильярд или боулинг вечером.'
-    });
-  }
-
-  // 4. Квизы, шахматы, интеллектуальный азарт
-  if (/(квиз|мозгобойн|чгк|шахмат)/i.test(theirText) || theme === 'quiz_pub' || theme === 'chess_park') {
-    candidates.push(
-      pickBySeed(
-        [
-          {
-            line: 'Соберёте команду, где не страшно тупить',
-            note: `${name} любит живой командный азарт и юмор, так что даже неправильные версии на квизе станут поводом посмеяться.`,
-            starter: starterTip || 'Позови за один столик на ближайший вечерний квиз.'
-          },
-          {
-            line: 'Две головы на квизе - уже почти победа',
-            note: `Отличный формат, когда не нужно придумывать темы: вопросы на экране сами разгоняют весёлый спор.`,
-            starter: starterTip || 'Спроси, на какой квиз в городе больше нравится ходить.'
-          }
-        ],
-        seed,
-        2
-      )
-    );
-  }
-
-  // 5. Баня, спа, бассейн
-  if (/(баня|баню|саун|парн|бассейн|терм)/i.test(theirText) || theme === 'banya_spa' || theme === 'pool_swim') {
-    candidates.push({
-      line: 'Оба знаете толк в нормальной перезагрузке',
-      note: myText.includes('бан')
-        ? `Редкое и тёплое совпадение: оба цените хороший пар, чай и спокойный разговор после рабочей недели.`
-        : `${name} за честный отдых телом и головой без городской суеты.`,
-      starter: starterTip || 'Предложи собраться небольшой компанией в хорошую баню или спа.'
-    });
-  }
-
-  // 6. Собаки и прогулки с хвостатыми
-  if (/(собак|пёс|пес |корги|шпиц|хаски|джек-рассел|лабрадор|питомц|хвостат)/i.test(theirText) || theme === 'dogs_park_walk') {
-    candidates.push(
-      pickBySeed(
-        [
-          {
-            line: 'Пёс одобрит компанию за первые две минуты',
-            note: `Прогулка в парке с собакой - самый естественный повод познакомиться без официоза и лишней скованности.`,
-            starter: starterTip || 'Предложи составить компанию на вечерней прогулке в парке.'
-          },
-          {
-            line: 'Лучший маршрут - тот, куда тянет поводок',
-            note: `С любителями собак разговор завязывается мгновенно, а шаги по парку наматываются незаметно.`,
-            starter: starterTip || 'Спроси, в каком парке обычно гуляют вечером.'
-          }
-        ],
-        seed,
-        3
-      )
-    );
-  }
-
-  // 7. Велосипед, авто-вылазки, ночной маршрут
-  if (/(вело|велик|за рул|трасс|за город|поездк|мото)/i.test(theirText) || theme === 'cycling_embankment' || theme === 'road_trip_car' || theme === 'moto_night_ride') {
-    candidates.push(
-      pickBySeed(
-        [
-          {
-            line: 'С тебя точка на карте, колёса найдутся',
-            note: `Когда оба лёгкие на подъём, обычный вечер легко превращается в классную вылазку вдоль велодорожки или за город.`,
-            starter: starterTip || 'Предложи прокатиться по вечернему маршруту или рвануть за город.'
-          },
-          {
-            line: 'Оба не любите сидеть в четырёх стенах',
-            note: `${name} ценит дорогу, смену картинки и живые разговоры в пути - как раз твой формат.`,
-            starter: starterTip || 'Закинь идею короткой вылазки в выходной день.'
-          }
-        ],
-        seed,
-        4
-      )
-    );
-  }
-
-  // 8. Узнаваемые места Минска (Осмоловка, Немига, Раковское, Октябрьская, Свислочь)
-  if (/(осмоловк|раковск|октябрьск|вывеск|дворик|свислоч|золотая горка)/i.test(theirText)) {
-    candidates.push(
-      pickBySeed(
-        [
-          {
-            line: `Проверите, кто знает больше секретных двориков`,
-            note: `${name} любит живую фактуру старых улочек, а вдвоём сворачивать в незнакомые переулки куда интереснее.`,
-            starter: starterTip || `Позови на неспешный круг по ${area} после работы.`
-          },
-          {
-            line: `С тебя компания, с ${name} - любимый угол центра`,
-            note: `Никаких сложных сборов: встретились у метро, взяли что-нибудь тёплое в руки и пошли разглядывать город.`,
-            starter: starterTip || 'Спроси, какой маршрут по центру сейчас самый любимый.'
-          }
-        ],
-        seed,
-        5
-      )
-    );
-  }
-
-  // 9. Соседи по району
-  if (viewerArea && user.areaName && viewerArea === user.areaName) {
-    candidates.push({
-      line: `Соседи по району - ехать через весь город не надо`,
-      note: `Оба рядом (${viewerArea}), так что выбраться на полчаса вечером можно вообще без долгих сборов и такси.`,
-      starter: starterTip || `Предложи пересечься прямо у вас в районе (${viewerArea}) на короткую прогулку.`
-    });
-  }
-
-  // 10. Инди-кино, театр, выставки, стендап
-  if (
-    /(кино|фильм|режисс|выставк|музе|галере|театр|спектакл|стендап)/i.test(theirText) ||
-    theme === 'cinema_indie' ||
-    theme === 'cinema_popcorn' ||
-    theme === 'expo_gallery' ||
-    theme === 'theatre_stage' ||
-    sharedGoals.some((g) => g.id === 'expo_cinema')
-  ) {
-    candidates.push(
-      pickBySeed(
-        [
-          {
-            line: 'Поспорите о фильме по дороге из зала',
-            note: `Самое кайфовое в кино или выставке - с кем обсудить увиденное сразу после выхода на улицу.`,
-            starter: starterTip || 'Спроси, на какой фильм или выставку давно хотелось выбраться.'
-          },
-          {
-            line: 'Культурный повод, чтобы не начинать со смол-тока',
-            note: `Впечатления от зала или экспозиции сразу дают десять живых тем для разговора и шуток.`,
-            starter: starterTip || 'Предложи сходить вместе на вечерний сеанс или камерную выставку.'
-          },
-          {
-            line: 'Сначала выставка, потом честный разбор за чаем',
-            note: `${name} любит живые впечатления, так что вечер точно не сведётся к банальным вопросам про работу.`,
-            starter: starterTip || 'Закинь пару вариантов афиши на ближайшие выходные.'
-          }
-        ],
-        seed,
-        6
-      )
-    );
-  }
-
-  // 11. Концерты, музыка, винил, танцы, бар
-  if (
-    /(концерт|гитар|винил|джаз|бар|крафт|танц|вечерин)/i.test(theirText) ||
-    theme === 'concert_live' ||
-    theme === 'music_guitar_vinyl' ||
-    theme === 'bar_craft_evening' ||
-    theme === 'dancing_party' ||
-    theme === 'wine_cheese_talk'
-  ) {
-    candidates.push(
-      pickBySeed(
-        [
-          {
-            line: 'Хороший звук и живой стёб вместо скучных посиделок',
-            note: `${name} ценит атмосферу вечернего города, музыку и лёгкий разговор без лишнего официоза.`,
-            starter: starterTip || 'Предложи заглянуть вечером в уютный бар или на живой звук.'
-          },
-          {
-            line: 'С тебя свободный вечер, место с атмосферой найдётся',
-            note: `В камерном баре или на концерте гораздо проще поймать общую волну с первых минут.`,
-            starter: starterTip || 'Спроси, где в городе сейчас самая приятная музыка и атмосфера.'
-          }
-        ],
-        seed,
-        7
-      )
-    );
-  }
-
-  // 12. Лес, вода, костёр, природа
-  if (
-    /(лес|озер|костёр|костер|палатк|поход|природ|сосн|закат|вод)/i.test(theirText) ||
-    theme.startsWith('nature_') ||
-    sharedGoals.some((g) => g.id === 'trip_outdoors')
-  ) {
-    candidates.push(
-      pickBySeed(
-        [
-          {
-            line: 'Сбежите к воде или соснам от городского шума',
-            note: `Обоим близко просто идти вдоль воды или леса с термосом и болтать без спешки.`,
-            starter: starterTip || 'Предложи выбраться в выходной на прогулку у воды или в сосновый парк.'
-          },
-          {
-            line: 'Термос с собой - и уже готовое приключение',
-            note: `${name} любит живые маршруты на воздухе, где голова отдыхает за первые полчаса.`,
-            starter: starterTip || 'Позови пройтись по зелёному маршруту в ближайший солнечный день.'
-          }
-        ],
-        seed,
-        8
-      )
-    );
-  }
-
-  // 13. Настолки (но с 4 разными шутливыми вариантами и только если реально есть у человека!)
-  if (
-    /(настол|мафи|бункер|манчкин|каркассон|уно)/i.test(theirText) ||
-    theme.startsWith('boardgames_') ||
-    sharedGoals.some((g) => g.id === 'boardgames')
-  ) {
-    candidates.push(
-      pickBySeed(
-        [
-          {
-            line: 'Проверите дружбу первой же карточкой в настолке',
-            note: `За игровым столом характер и чувство юмора раскрываются быстрее, чем за неделю переписки.`,
-            starter: starterTip || 'Позови собраться на настолки втроём-вчетвером или на игротеку.'
-          },
-          {
-            line: 'Кубики решат, кто сегодня главный стратег',
-            note: `${name} с удовольствием впишется в настольную партию, где можно и подумать, и от души посмеяться.`,
-            starter: starterTip || 'Спроси, какие настолки сейчас в списке любимых.'
-          },
-          {
-            line: 'За игровым столом неловких пауз не бывает',
-            note: `Даже с незнакомыми людьми настолка за пять минут делает атмосферу своей и домашней.`,
-            starter: starterTip || 'Предложи заглянуть на ближайшую сходку по настолкам.'
-          }
-        ],
-        seed,
-        9
-      )
-    );
-  }
-
-  // 14. Юмор, шутки, новые маршруты
-  if (/(юмор|шутк|смех|смеят|поржат|ирони|маршрут)/i.test(theirText)) {
-    candidates.push(
-      pickBySeed(
-        [
-          {
-            line: 'С тебя маршрут на вечер, за шутки не переживай',
-            note: `Ты умеешь быстро предложить конкретный план, а ${name} легко подхватит живую волну и самоиронию.`,
-            starter: starterTip || `Предложи вечерний круг по ${area} без долгих переписок.`
-          },
-          {
-            line: 'Посмеётесь раньше, чем дойдёте до первой кофейни',
-            note: `Когда оба ценят простой живой юмор без пафоса, первый разговор складывается легко и на равных.`,
-            starter: starterTip || 'Напиши с лёгкой шуткой и предложи короткую прогулку.'
-          }
-        ],
-        seed,
-        10
-      )
-    );
-  }
-
-  // 15. Опытный участник живых сходок ГУЛЯЙ!
-  if ((user.attendedCount || 0) >= 3 || (user.hostedCount || 0) >= 1) {
-    candidates.push(
-      pickBySeed(
-        [
-          {
-            line: 'Оба свои по живым сходкам - общий язык уже есть',
-            note: `${name} не раз бывает на живых встречах ГУЛЯЙ!, так что звать куда-то в офлайн здесь проще простого.`,
-            starter: starterTip || 'Спроси, какая сходка в ГУЛЯЙ! запомнилась больше всего, или позови на следующую.'
-          },
-          {
-            line: 'Долго уговаривать выйти в офлайн точно не придётся',
-            note: `Люди, которые реально ходят на сходки, ценят конкретику: предложи день и место - и дело в шляпе.`,
-            starter: starterTip || 'Предложи пересечься на ближайшей сходке или до неё.'
-          }
-        ],
-        seed,
-        11
-      )
-    );
-  }
-
-  if (candidates.length > 0) {
-    return pickBySeed(candidates, seed);
-  }
-
-  // 16. Разнообразный пул живых разговорных фраз для прогулок/кофе/знакомства (12 разных вариантов без штампов!)
-  const variedPool: PairSynergyPreview[] = [
-    {
-      line: `Сверите, чей пеший маршрут по ${area} круче`,
-      note: `Ты легко берёшь инициативу с маршрутом, а ${name} любит живые прогулки без спешки и дежурных анкетных вопросов.`,
-      starter: starterTip || `Предложи пройтись вечером по ${area} на полчаса-час.`
-    },
-    {
-      line: 'Короткая вылазка вечером спасёт от недели переписок',
-      note: `Оба здесь ради живых людей, а не бесконечного чата: проще один раз пересечься на полчаса и сразу понять вайб.`,
-      starter: starterTip || 'Предложи короткую встречу после работы в удобном обоим районе.'
-    },
-    {
-      line: 'С тебя точка сбора, живой разговор приложится',
-      note: `Тебе иногда проще, когда человек рад готовой идее, а с ${name} легко начать с самого простого повода.`,
-      starter: starterTip || `Закинь конкретный вариант прогулки или места рядом с ${area}.`
-    },
-    {
-      line: 'Проверите новое место в городе без повода',
-      note: `Никаких сложных планов: выбрать точку, где ещё не были, и спокойно поболтать по дороге.`,
-      starter: starterTip || 'Спроси, какое место в городе давно лежит в закладках.'
-    },
-    {
-      line: 'Намотаете десять тысяч шагов и не заметите',
-      note: `На ходу разговаривать всегда проще, чем сидеть друг напротив друга как на интервью.`,
-      starter: starterTip || 'Позови пройтись пешком в комфортном темпе вечером.'
-    },
-    {
-      line: stamp ? `С тебя идея на вечер, дальше - ${stamp.toLowerCase()}` : 'Один конкретный план лучше десяти «привет, как дела»',
-      note: `В закладках у ${name} уже есть подсказка по ритму отдыха - остаётся просто предложить день.`,
-      starter: starterTip || 'Напиши пару живых слов и предложи выбраться на этой неделе.'
-    },
-    {
-      line: 'Спор о лучшей булке в городе сам начнёт беседу',
-      note: `Лёгкий гастро-повод работает безотказно: зайти за фильтром или выпечкой и прогуляться по соседним улицам.`,
-      starter: starterTip || 'Спроси, где в городе делают самый вкусный кофе или выпечку.'
-    },
-    {
-      line: 'Ты за руль идеи, а компания поддержит',
-      note: `Когда один предлагает простой план на вечер, второй с радостью выдыхает и соглашается.`,
-      starter: starterTip || 'Предложи два понятных варианта на вечер на выбор.'
+  for (const act of sharedActs) {
+    const meta = ACTIVITY_HUMAN_LINES[act];
+    if (meta) {
+      if (!sharedChips.includes(meta.chip)) sharedChips.push(meta.chip);
+      linePool.push(pickBySeed(meta.lines, seed, sharedChips.length));
     }
-  ];
+  }
 
-  return pickBySeed(variedPool, seed);
+  // 4. Совпавшие темы разговоров (sharedAnswers.topics или пересечение questionnaire.topics)
+  const myTopics = new Set<string>(viewer?.questionnaire?.topics || []);
+  const sharedTopics =
+    user.sharedAnswers?.topics?.length
+      ? user.sharedAnswers.topics
+      : (user.questionnaire?.topics || []).filter((t) => myTopics.has(t));
+
+  for (const t of sharedTopics) {
+    const meta = TOPIC_HUMAN_LINES[t];
+    if (meta) {
+      if (!sharedChips.includes(meta.chip)) sharedChips.push(meta.chip);
+      linePool.push(meta.line);
+    }
+  }
+
+  // 5. Совпавший размер компании (Вдвоём / Втроём-вчетвером)
+  const myComp = new Set<string>(viewer?.questionnaire?.companySizes || []);
+  const sharedComp =
+    user.sharedAnswers?.companySizes?.length
+      ? user.sharedAnswers.companySizes
+      : (user.questionnaire?.companySizes || []).filter((c) => myComp.has(c));
+
+  if (sharedComp.includes('Вдвоём')) {
+    sharedChips.push('👥 Комфортно вдвоём');
+    linePool.push('Обоим комфортнее встретиться вдвоём, без толпы');
+  } else if (sharedComp.includes('Втроём-вчетвером')) {
+    sharedChips.push('👥 Маленькая компания 3-4 чел.');
+    linePool.push('Обоим ближе небольшая компания на 3-4 человека');
+  }
+
+  if (viewer?.goesWith && user.goesWith && viewer.goesWith === user.goesWith) {
+    if (user.goesWith === 'kids') {
+      sharedChips.push('👨‍👩‍👧 С детьми');
+      linePool.push('Оба ходите с детьми - легко погулять вместе');
+    } else if (user.goesWith === 'couple') {
+      sharedChips.push('💑 Парой');
+      linePool.push('Оба ходите парой - можно собраться парами');
+    } else if (user.goesWith === 'solo' && !sharedComp.includes('Вдвоём')) {
+      sharedChips.push('🙂 Без своей компании');
+      linePool.push('Оба обычно выбираетесь сами, без готовой компании');
+    }
+  }
+
+  // 6. Совпавшие желания / ритм отдыха / цели в ГУЛЯЙ!
+  const myWants = new Set<string>(viewer?.questionnaire?.wants || []);
+  const sharedWants = (user.questionnaire?.wants || []).filter((w) => myWants.has(w));
+  if (sharedWants.includes('Чаще выбираться из дома')) {
+    sharedChips.push('🚪 Чаще выбираться из дома');
+    linePool.push('Оба сейчас хотите почаще выбираться из дома');
+  }
+  if (sharedWants.includes('Открыть интересные места города')) {
+    sharedChips.push('🗺️ Новые места города');
+    linePool.push('Оба хотите открывать новые места в городе');
+  }
+
+  const myIntentions = new Set<string>(viewer?.questionnaire?.intentions || []);
+  const sharedIntentions = (user.questionnaire?.intentions || []).filter((i) => myIntentions.has(i));
+  if (
+    sharedIntentions.includes('Друзей для регулярного общения') ||
+    sharedWants.includes('Найти постоянную компанию')
+  ) {
+    sharedChips.push('🤝 Дружба надолго');
+    linePool.push('Оба ищете постоянных друзей, а не встречу на раз');
+  }
+
+  const myRest = new Set<string>(viewer?.questionnaire?.restStyles || []);
+  const sharedRest = (user.questionnaire?.restStyles || []).filter((r) => myRest.has(r));
+  if (sharedRest.includes('Спокойно посидеть и поговорить') || sharedRest.includes('Прогуляться без спешки')) {
+    sharedChips.push('🌿 Спокойный темп без суеты');
+    linePool.push('Обоим ближе спокойный отдых без спешки и суеты');
+  }
+
+  // 7. Оба уже ходят на живые сходки ГУЛЯЙ!
+  if ((viewer?.attendedCount || 0) > 0 && (user.attendedCount || 0) > 0) {
+    sharedChips.push('✨ Оба бывали на сходках');
+    linePool.push('Оба уже ходите на живые сходки ГУЛЯЙ!');
+  }
+
+  // 8. Взаимный интерес к серьёзным отношениям
+  if (user.mutualSerious) {
+    sharedChips.push('❤️ Взаимно: серьёзные отношения');
+    linePool.push('Оба открыты и к дружбе, и к серьёзным отношениям');
+  }
+
+  // 9. Базовые общие цели (добавляем только если эта тема ещё не добавлена из подробной анкеты)
+  const commonIds = new Set(commonGoalIds(user, myGoals));
+  const sharedGoals = goalsOf(user).filter((g) => commonIds.has(g.id));
+  const GOAL_EQUIV_SUBSTR: Record<string, string[]> = {
+    walk: ['прогулки'],
+    cafe_bar: ['кофе', 'бары', 'еда'],
+    expo_cinema: ['кино', 'выставки', 'театр', 'концерты'],
+    boardgames: ['настольные'],
+    sport: ['спорт'],
+    trip_outdoors: ['природа', 'поездки']
+  };
+  for (const g of sharedGoals) {
+    const label = `${g.emoji} ${g.label}`;
+    const equivs = GOAL_EQUIV_SUBSTR[g.id] || [g.label.slice(0, 5).toLowerCase()];
+    const alreadyCovered = sharedChips.some((c) => {
+      const low = c.toLowerCase();
+      return equivs.some((eq) => low.includes(eq));
+    });
+    if (!alreadyCovered) {
+      sharedChips.push(label);
+    }
+  }
+
+  if (linePool.length === 0 && sharedGoals.length > 0) {
+    const hasWalk = commonIds.has('walk');
+    const hasCafe = commonIds.has('cafe_bar');
+    const hasExpo = commonIds.has('expo_cinema');
+    const hasBoard = commonIds.has('boardgames');
+    const hasSport = commonIds.has('sport');
+    const hasTrip = commonIds.has('trip_outdoors');
+
+    if (hasWalk && hasCafe) {
+      linePool.push(
+        pickBySeed(
+          [
+            'У вас совпали прогулки по городу и кафе',
+            'Оба любите погулять пешком и зайти на кофе'
+          ],
+          seed
+        )
+      );
+    }
+    if (hasCafe && hasExpo) linePool.push('У вас совпали кафе, выставки и кино');
+    if (hasWalk && hasTrip) linePool.push('Оба любите прогулки и поездки на природу');
+    if (hasWalk && hasSport) linePool.push('У вас совпали прогулки и активный отдых');
+    if (hasBoard) linePool.push('У вас общее: оба любите настолки');
+    if (hasSport) linePool.push('У вас общее: оба за спорт и велик');
+    if (hasExpo) linePool.push('У вас общее: оба любите выставки и кино');
+    if (hasTrip) linePool.push('У вас общее: оба любите природу и за город');
+    if (hasWalk) linePool.push('У вас общее: оба любите погулять по городу');
+    if (hasCafe) linePool.push('У вас общее: оба любите посидеть в кафе или баре');
+  }
+
+  const uniqueLines = [...new Set(linePool)];
+  const chosenLine =
+    uniqueLines.length > 0
+      ? pickBySeed(uniqueLines, seed)
+      : user.cityName
+      ? `Вы из одного города (${user.cityName}) и ищете живую компанию`
+      : 'Вы из одного города и ищете живую компанию';
+
+  const countWord =
+    sharedChips.length % 10 >= 2 &&
+    sharedChips.length % 10 <= 4 &&
+    (sharedChips.length % 100 < 10 || sharedChips.length % 100 >= 20)
+      ? 'пункта'
+      : 'пунктов';
+
+  const note =
+    sharedChips.length >= 2
+      ? `У вас совпало ${sharedChips.length} ${countWord} в анкетах - проще всего написать и предложить то, что нравится обоим.`
+      : sharedChips.length === 1
+      ? 'У вас совпал понятный общий интерес - отличный повод просто написать и предложить встретиться.'
+      : 'Вы из одного города и ищете живое общение - загляни в закладки анкеты, там есть подсказка, с чего начать.';
+
+  return {
+    line: chosenLine,
+    note,
+    starter: starterTip,
+    sharedChips: sharedChips.slice(0, 8)
+  };
 }
 
 interface AnyaPlasterSheetProps {
@@ -1140,7 +1093,7 @@ export const AnyaSynergySheet: React.FC<{
                   Ты и {user.firstName}
                 </p>
                 <h3 className="font-serif font-bold text-[17px] leading-snug truncate">
-                  Чем совпадёте в жизни
+                  Что у вас общего
                 </h3>
               </div>
             </button>
@@ -1171,12 +1124,24 @@ export const AnyaSynergySheet: React.FC<{
             <p className="font-serif font-bold text-[17px] leading-snug text-zine-ink">
               {synergy.line}
             </p>
+            {synergy.sharedChips.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {synergy.sharedChips.map((ch) => (
+                  <span
+                    key={ch}
+                    className="px-2.5 py-1 rounded-full bg-zine-mustard/15 border border-zine-mustard/45 text-cap font-bold text-zine-ink"
+                  >
+                    {ch}
+                  </span>
+                ))}
+              </div>
+            )}
             <div className="rounded-xl bg-zine-card p-3 text-sm2 leading-relaxed text-zine-ink">
               {synergy.note}
             </div>
             {synergy.starter && (
               <p className="text-sm2 text-zine-inkMuted leading-snug">
-                💡 <b className="text-zine-ink">С чего начать:</b> {synergy.starter}
+                💡 <b className="text-zine-ink">На что можно позвать:</b> {synergy.starter}
               </p>
             )}
           </div>
