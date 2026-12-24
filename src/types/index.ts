@@ -459,7 +459,14 @@ export interface MonthHost extends HostInfo {
 export type PayTo = 'venue' | 'host';
 
 // Что уходит на сервер при создании и изменении сходки
+export interface InvitationOrigin {
+  screen: 'meetups' | 'people';
+  card: 'note' | 'own' | 'coffee' | 'cinema';
+  flow: string;
+}
+
 export interface EventPayload {
+  invitation?: InvitationOrigin;
   welcome?: string;
   title: string;
   description: string;
@@ -585,6 +592,7 @@ export interface MeetupPlace {
 // Откуда открыли форму сходки — для воронки в /stats
 export type MeetupFormSource = 'feed' | 'empty' | 'place' | 'link' | 'map' | 'people' | 'buddy' | 'repeat' | 'hosts';
 export interface MeetupCreateRequest {
+  invitation?: InvitationOrigin;
   place?: MeetupPlace;
   template?: string;
   when?: string;

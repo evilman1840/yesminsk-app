@@ -516,6 +516,12 @@ class ApiService {
   }
 
   // Воронка формы «Собрать сходку»: шаги без ожидания ответа
+  trackInvitation(origin: import('../types').InvitationOrigin, step: 'seen' | 'clicked' | 'form_opened') {
+    void this.request('/metrics/invitations', {
+      method: 'POST', keepalive: true, body: JSON.stringify({ ...origin, step })
+    }, true).catch(() => {});
+  }
+
   trackMeetupForm(data: {
     sessionId: string;
     step: 'opened' | 'template' | 'published' | 'closed' | 'error';

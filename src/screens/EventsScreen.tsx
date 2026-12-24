@@ -732,7 +732,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   }, [scrollToId]);
 
   // Одно открытие формы — для воронки «открыли → выбрали идею → опубликовали»
-  const formSession = useRef<{ id: string; done: boolean; source?: MeetupFormSource } | null>(null);
+  const formSession = useRef<{ id: string; done: boolean; invitation?: MeetupCreateRequest['invitation']; source?: MeetupFormSource } | null>(null);
   const track = (
     step: 'opened' | 'template' | 'published' | 'closed' | 'error',
     extra: { template?: string; source?: MeetupFormSource; closedAt?: 'pick' | 'form'; missing?: string[]; error?: string } = {}
@@ -836,8 +836,9 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     setIsModalOpen(false);
   };
 
-  const handleOpenCreateModal = (presetCategory?: EventCategory, place?: MeetupPlace, source: MeetupFormSource = 'feed') => {
-    formSession.current = { id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, done: false, source };
+  const handleOpenCreateModal = (presetCategory?: EventCategory, place?: MeetupPlace, source: MeetupFormSource = 'feed', invitation?: MeetupCreateRequest['invitation']) => {
+    formSession.current = { id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, done: false, source, invitation };
+    if (invitation) api.trackInvitation(invitation, 'form_opened');
     track('opened', { source });
     setPlaceId(place?.placeId || null);
     setPickPlaceType(place?.placeType);
@@ -895,7 +896,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   };
 
   const openCreateFromDraft = (req: MeetupCreateRequest) => {
-    handleOpenCreateModal(req.presetCategory, req.place, req.source || 'feed');
+    handleOpenCreateModal(req.presetCategory, req.place, req.source || 'feed', req.invitation);
     setFormStep('form');
     if (req.presetGender && req.presetGender === myGender) setAudienceGender(req.presetGender);
     if (req.presetAgeMin) setAgeMin(String(req.presetAgeMin));
@@ -914,7 +915,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
       openCreateFromDraft(initialCreate);
       return;
     }
-    handleOpenCreateModal(undefined, initialCreate.place, initialCreate.source || 'place');
+    handleOpenCreateModal(undefined, initialCreate.place, initialCreate.source || 'place', initialCreate.invitation);
     const tpl = initialCreate.template ? templates?.find((t) => t.key === initialCreate.template) : null;
     if (tpl) {
       // Вид спорта из ссылки — в первое обязательное поле-выбор
@@ -1224,6 +1225,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
       }
 
       const payload = {
+        ...(!editingEventId && formSession.current?.invitation ? { invitation: formSession.current.invitation } : {}),
         title: title.trim(),
         description: description.trim(),
         category,
@@ -1666,7 +1668,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
         >
           {feedItems.map((item, index) => {
             if (item.type === 'invitation') {
-              return <InvitationReel key={`invitation-${item.slot}`} slot={item.slot} seed={ideaSeed}
+              return <InvitationReel screen="meetups" key={`invitation-${item.slot}`} slot={item.slot} seed={ideaSeed}
                 viewer={currentUser || {}} wishes={reelWishes} places={places} onCreate={openRequest}
                 onWho={onOpenWishPeople} onOpenMine={() => openWish(undefined, true)} onChanged={refreshWishes} />;
             }

@@ -1,6 +1,6 @@
 import { AnalyticsElement, AnalyticsProperties, AnalyticsScreen, ClientAnalyticsEvent, ClientEventName, ELEMENTS, SCREENS } from './contract';
 export type AnalyticsSender = (events: ClientAnalyticsEvent[], keepalive: boolean) => Promise<unknown>;
-const randomId = (): string => {
+export const randomId = (): string => {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   bytes[6] = (bytes[6] & 15) | 64; bytes[8] = (bytes[8] & 63) | 128;

@@ -511,7 +511,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
               <GameReel kind={gameKinds[[11, 22, 36].findIndex((t) => index >= t && index <= t + 3)]} fallback={gameKinds[1] === 'mascots' ? 'move' : 'mascots'} onPlay={onPlayGame} onHide={() => setGameHiddenFrom(index)} />
             )}
             {slot !== null && onCreateMeetup && (
-              <InvitationReel slot={slot} seed={ideaSeed} viewer={viewer} wishes={reelWishes} places={places}
+              <InvitationReel screen="people" slot={slot} seed={ideaSeed} viewer={viewer} wishes={reelWishes} places={places}
                 onCreate={onCreateMeetup} onWho={onOpenWishPeople} onOpenMine={() => onOpenWish?.(true)} onChanged={onWishesChanged} />
             )}
             {meetup && (
