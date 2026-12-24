@@ -34,6 +34,7 @@ import { MeetupPostcard } from '../components/people/MeetupPostcard';
 import { SharedPeopleAnswers } from '../components/people/SharedPeopleAnswers';
 import { GameReel, GameLaunch, gameReelAllowed, gameReelOrder } from '../components/people/GameReel';
 import { AnyaPlasterOverlay, PhoenixWingButton } from '../components/plaster/AnyaPlasterOverlay';
+import { AnyaSynergySheet, buildQuickSynergyPreview } from '../components/plaster/AnyaPlasterSheet';
 import { PlasterInFeedCard } from '../components/plaster/AnyaOwnerSheets';
 import type { PlasterTabKey } from '../types';
 import { api } from '../services/api';
@@ -517,6 +518,8 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
               tab={tab}
               isFirst={index === 0 && !hasIntro}
               myGoals={myGoals}
+              anyaPlasterOpen={anyaPlasterOpen}
+              viewerAvatarUrl={(viewer as UserProfile)?.avatarUrl}
               onOpen={() => {
                 telegramService.haptic('selection');
                 onSelectUser(user);
@@ -648,6 +651,8 @@ export const PersonReel: React.FC<{
   tab: FeedTab;
   isFirst: boolean;
   myGoals?: ActivityGoal[];
+  anyaPlasterOpen?: boolean;
+  viewerAvatarUrl?: string;
   onOpen: () => void;
   onReact: (user: UserProfile, type: ReactionType) => Promise<unknown> | void;
   onSkip: () => void;
@@ -662,11 +667,12 @@ export const PersonReel: React.FC<{
   onOpenWingInfo?: () => void;
   showFirstPlasterCoach?: boolean;
   onDismissPlasterCoach?: () => void;
-}> = ({ user, tab, isFirst, myGoals, onOpen, onReact, onSkip, onDeclineWave, onUnmatch, onGoTogether, onHello, onDuel, chatThread, onOpenWishKind, onOpenPlaster, onOpenWingInfo, showFirstPlasterCoach, onDismissPlasterCoach }) => {
+}> = ({ user, tab, isFirst, myGoals, anyaPlasterOpen = false, viewerAvatarUrl, onOpen, onReact, onSkip, onDeclineWave, onUnmatch, onGoTogether, onHello, onDuel, chatThread, onOpenWishKind, onOpenPlaster, onOpenWingInfo, showFirstPlasterCoach, onDismissPlasterCoach }) => {
   const [busy, setBusy] = useState<ReactionType | 'unmatch' | 'decline' | null>(null);
   const [isConfirmingHide, setIsConfirmingHide] = useState(false);
   const [isConfirmingUnmatch, setIsConfirmingUnmatch] = useState(false);
   const [chatRulesOpen, setChatRulesOpen] = useState(false);
+  const [synergyOpen, setSynergyOpen] = useState(false);
   const common = new Set(commonGoalIds(user, myGoals));
   const goals = goalsOf(user);
   // Карточка на экране полсекунды — посмотрели (лицо замечаешь и при быстром листании): в следующий раз человек будет ниже
@@ -804,8 +810,7 @@ export const PersonReel: React.FC<{
         else if (tab === 'all') onSkip();
       }}
     >
-      {/* Фото: статусы сверху, компактный опыт Сходок снизу.
-          Сжимается первым (до 26%), чтобы кнопки внизу не срезались — в «На связи» их больше */}
+      {/* Фото: при включённом режиме пластыря - высокое фото v30 (1-е: пластырь, 2-е: прозрачное стекло «О себе», 3+: стеклянные пилюли) */}
       <div
         ref={seenRef}
         onTouchStart={(e) => {
@@ -816,33 +821,164 @@ export const PersonReel: React.FC<{
             setPhotoOpen(true);
           }
         }}
-        className={`relative mx-3 flex-1 min-h-[26%] rounded-zine overflow-hidden bg-zine-card ${
+        className={`relative mx-3 flex-1 ${anyaPlasterOpen ? 'min-h-[42%]' : 'min-h-[26%]'} rounded-zine overflow-hidden bg-zine-card ${
           user.mutualSerious ? 'ring-2 ring-[#C77D86]' : ''
         }`}
       >
         <img src={gallery[photoIndex] || user.avatarUrl} alt={user.firstName} draggable={false} onClick={onOpen} onLoad={preloadNext} className="absolute inset-0 h-full w-full object-cover cursor-pointer" loading="lazy" />
-        {/* Несколько фото: тап слева и справа листает, как в сторис; по центру — анкета */}
+        {/* Несколько фото: тап слева и справа листает, как в сторис; по центру - анкета */}
         {gallery.length > 1 && (
           <>
-            <div className="absolute top-2.5 inset-x-0 z-10 flex justify-center gap-1.5 pointer-events-none" aria-hidden>
-              {gallery.map((src, i) => (
-                <span key={src} className={`w-1.5 h-1.5 rounded-full ${i === photoIndex ? 'bg-white' : 'bg-white/45'}`} />
-              ))}
-            </div>
-            <button type="button" aria-label={PHOTO_TEXTS.galleryPrev} onClick={() => showPhoto(-1)} className="absolute left-0 inset-y-0 w-[30%] z-10 flex items-center justify-start pl-2 cursor-pointer">
+            {anyaPlasterOpen ? (
+              <div className="absolute top-2.5 inset-x-3.5 z-10 flex gap-1.5 pointer-events-none" aria-hidden>
+                {gallery.map((src, i) => (
+                  <span key={src} className={`h-[3.5px] flex-1 rounded-full ${i === photoIndex ? 'bg-white' : 'bg-white/40'}`} />
+                ))}
+              </div>
+            ) : (
+              <div className="absolute top-2.5 inset-x-0 z-10 flex justify-center gap-1.5 pointer-events-none" aria-hidden>
+                {gallery.map((src, i) => (
+                  <span key={src} className={`w-1.5 h-1.5 rounded-full ${i === photoIndex ? 'bg-white' : 'bg-white/45'}`} />
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              aria-label={PHOTO_TEXTS.galleryPrev}
+              onClick={() => showPhoto(-1)}
+              className={`absolute left-0 top-0 ${anyaPlasterOpen && photoIndex === 0 && user.anyaPlaster ? 'bottom-20' : 'bottom-0'} w-[30%] z-10 flex items-center justify-start pl-2 cursor-pointer`}
+            >
               <span className="w-9 h-9 rounded-full bg-black/30 backdrop-blur-sm text-white/90 flex items-center justify-center">
                 <ChevronLeft size={22} />
               </span>
             </button>
-            <button type="button" aria-label={PHOTO_TEXTS.galleryNext} onClick={() => showPhoto(1)} className="absolute right-0 inset-y-0 w-[30%] z-10 flex items-center justify-end pr-2 cursor-pointer">
+            <button
+              type="button"
+              aria-label={PHOTO_TEXTS.galleryNext}
+              onClick={() => showPhoto(1)}
+              className={`absolute right-0 top-0 ${anyaPlasterOpen && photoIndex === 0 && user.anyaPlaster ? 'bottom-20' : 'bottom-0'} w-[30%] z-10 flex items-center justify-end pr-2 cursor-pointer`}
+            >
               <span className="w-9 h-9 rounded-full bg-black/30 backdrop-blur-sm text-white/90 flex items-center justify-center">
                 <ChevronRight size={22} />
               </span>
             </button>
           </>
         )}
-        {statuses.length > 0 && <span className={`absolute top-3 left-3 z-20 max-w-[calc(100%-24px)] truncate h-8 px-3 rounded-full text-sm2 font-semibold flex items-center pointer-events-none ${statuses[0].cls}`}>{statuses[0].text}</span>}
-        {photoIndex === 0 && user.anyaPlaster && onOpenPlaster ? (
+        {statuses.length > 0 && <span className={`absolute ${anyaPlasterOpen && gallery.length > 1 ? 'top-5' : 'top-3'} left-3 z-20 max-w-[calc(100%-24px)] truncate h-8 px-3 rounded-full text-sm2 font-semibold flex items-center pointer-events-none ${statuses[0].cls}`}>{statuses[0].text}</span>}
+
+        {anyaPlasterOpen ? (
+          photoIndex === 0 ? (
+            user.anyaPlaster && onOpenPlaster ? (
+              <AnyaPlasterOverlay
+                plaster={user.anyaPlaster}
+                onOpenTab={(t) => onOpenPlaster(user, t)}
+                showCoachHint={showFirstPlasterCoach}
+                onDismissCoach={onDismissPlasterCoach}
+              />
+            ) : (
+              <div className="absolute bottom-2.5 inset-x-3 z-20 pointer-events-none grid justify-items-start">
+                <LiveStatusText status={user.liveStatus} compact />
+                <MeetupExperience user={user} onPhoto />
+              </div>
+            )
+          ) : photoIndex === 1 && user.bio?.trim() ? (
+            <button
+              type="button"
+              data-no-swipe
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpen();
+              }}
+              className="absolute inset-x-3 bottom-3 z-20 rounded-[18px] px-3.5 py-2.5 text-left flex items-start gap-2 cursor-pointer active:scale-[0.99] transition-transform"
+              style={{
+                background: 'linear-gradient(135deg, rgba(26,20,16,0.40) 0%, rgba(38,29,23,0.32) 100%)',
+                backdropFilter: 'blur(5px) saturate(1.2)',
+                WebkitBackdropFilter: 'blur(5px) saturate(1.2)',
+                border: '1px solid rgba(255,251,244,0.34)',
+                boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.22), 0 6px 18px rgba(12,8,5,0.22)'
+              }}
+            >
+              <span
+                aria-hidden="true"
+                className="font-serif font-bold text-[26px] leading-[0.82] text-[#F8CA78] shrink-0 mt-0.5 select-none"
+                style={{ textShadow: '0 1px 3px rgba(12,8,5,0.45)' }}
+              >
+                “
+              </span>
+              <span
+                className="flex-1 min-w-0 text-[13.6px] font-semibold leading-[1.36] text-[#FFFDF9] line-clamp-3"
+                style={{ textShadow: '0 1px 3px rgba(12,8,5,0.72)' }}
+              >
+                {user.bio}
+              </span>
+            </button>
+          ) : (
+            (goals.length > 0 || (user.goesWith && GOES_WITH[user.goesWith])) && (
+              <div data-no-swipe className="absolute inset-x-0 bottom-3 z-20 flex items-center">
+                <div
+                  className="w-full flex items-center gap-1.5 overflow-x-auto no-scrollbar pl-3 pr-9 py-0.5"
+                  style={{
+                    maskImage: 'linear-gradient(90deg, #000 0%, #000 88%, rgba(0,0,0,0.18) 98%, transparent 100%)',
+                    WebkitMaskImage: 'linear-gradient(90deg, #000 0%, #000 88%, rgba(0,0,0,0.18) 98%, transparent 100%)'
+                  }}
+                >
+                  {goals.filter((g) => common.has(g.id)).map((goal) => (
+                    <span
+                      key={goal.id}
+                      className="shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12.8px] font-bold text-[#FFFDF9] inline-flex items-center gap-1"
+                      style={{
+                        background: 'linear-gradient(135deg, rgba(226,160,63,0.38) 0%, rgba(32,23,15,0.36) 100%)',
+                        backdropFilter: 'blur(4.5px) saturate(1.2)',
+                        WebkitBackdropFilter: 'blur(4.5px) saturate(1.2)',
+                        border: '1.3px solid rgba(252,210,124,0.86)',
+                        textShadow: '0 1px 2.5px rgba(10,7,5,0.72)'
+                      }}
+                    >
+                      ★ {goal.emoji} {goal.label}
+                    </span>
+                  ))}
+                  {user.goesWith && GOES_WITH[user.goesWith] && (
+                    <span
+                      className="shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12.8px] font-bold text-[#FFFDF9] inline-flex items-center gap-1"
+                      style={{
+                        background: 'rgba(24,18,14,0.36)',
+                        backdropFilter: 'blur(4.5px) saturate(1.2)',
+                        WebkitBackdropFilter: 'blur(4.5px) saturate(1.2)',
+                        border: '1px solid rgba(255,251,244,0.38)',
+                        textShadow: '0 1px 2.5px rgba(10,7,5,0.72)'
+                      }}
+                    >
+                      {GOES_WITH[user.goesWith].emoji} {GOES_WITH[user.goesWith].label}
+                    </span>
+                  )}
+                  {goals.filter((g) => !common.has(g.id)).map((goal) => (
+                    <span
+                      key={goal.id}
+                      className="shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12.8px] font-bold text-[#FFFDF9] inline-flex items-center gap-1"
+                      style={{
+                        background: 'rgba(24,18,14,0.36)',
+                        backdropFilter: 'blur(4.5px) saturate(1.2)',
+                        WebkitBackdropFilter: 'blur(4.5px) saturate(1.2)',
+                        border: '1px solid rgba(255,251,244,0.38)',
+                        textShadow: '0 1px 2.5px rgba(10,7,5,0.72)'
+                      }}
+                    >
+                      {goal.emoji} {goal.label}
+                    </span>
+                  ))}
+                </div>
+                {goals.length + Number(Boolean(user.goesWith)) > 2 && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 w-[22px] h-[22px] rounded-full bg-black/45 backdrop-blur-sm text-white text-[13px] font-extrabold flex items-center justify-center"
+                  >
+                    ›
+                  </span>
+                )}
+              </div>
+            )
+          )
+        ) : photoIndex === 0 && user.anyaPlaster && onOpenPlaster ? (
           <AnyaPlasterOverlay
             plaster={user.anyaPlaster}
             onOpenTab={(t) => onOpenPlaster(user, t)}
@@ -867,142 +1003,269 @@ export const PersonReel: React.FC<{
         />
       )}
 
-      {/* Анкета на сплошном фоне; нажатие мимо кнопок — открыть целиком */}
-      <div
-        onClick={(e) => {
-          if (!(e.target as HTMLElement).closest('button')) onOpen();
-        }}
-        className="shrink-0 px-4 pt-3 text-zine-ink cursor-pointer"
-      >
-        {/* Статусы — компактной строкой */}
-        {statuses.length > 1 && (
-          <div data-no-swipe className="mb-1.5 flex gap-1.5 overflow-x-auto no-scrollbar">
-            {statuses.slice(1).map((st) => (
-              <span key={st.text} className={`h-7 px-2.5 shrink-0 whitespace-nowrap rounded-full text-cap font-bold flex items-center ${st.cls}`}>
-                {st.text}
-              </span>
-            ))}
-          </div>
-        )}
+      {synergyOpen && (
+        <AnyaSynergySheet
+          user={user}
+          viewerAvatarUrl={viewerAvatarUrl}
+          myGoals={myGoals}
+          onClose={() => setSynergyOpen(false)}
+          onWave={canLike ? () => void react('like') : undefined}
+        />
+      )}
 
-        <div className="flex items-center gap-2">
-          <h2 className="flex-1 min-w-0 flex items-center gap-1 font-serif font-bold text-title leading-tight">
-            <span className="truncate">
-              {user.firstName}
-              {user.age ? <span className="font-sans font-medium text-zine-inkMuted">, {user.age}</span> : null}
-            </span>
-            {user.anyaPlaster?.hasOpennessWing && onOpenWingInfo && (
-              <PhoenixWingButton onClick={() => onOpenWingInfo()} size={19} />
+      {/* Нижняя часть карточки: при включённом режиме пластыря - лаконичный эталонный стек v30 с капсулой «Ты ✦ Фото» */}
+      {anyaPlasterOpen ? (
+        <div
+          onClick={(e) => {
+            if (!(e.target as HTMLElement).closest('button')) onOpen();
+          }}
+          className="shrink-0 px-3.5 pt-2.5 text-zine-ink cursor-pointer space-y-2"
+        >
+          {statuses.length > 1 && (
+            <div data-no-swipe className="flex gap-1.5 overflow-x-auto no-scrollbar">
+              {statuses.slice(1).map((st) => (
+                <span key={st.text} className={`h-6 px-2.5 shrink-0 whitespace-nowrap rounded-full text-cap font-bold flex items-center ${st.cls}`}>
+                  {st.text}
+                </span>
+              ))}
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-2 px-0.5">
+            <div className="min-w-0 flex items-center gap-1">
+              <h2 className="min-w-0 flex items-center gap-1 font-serif font-bold text-[21px] leading-tight">
+                <span className="truncate">
+                  {user.firstName}
+                  {user.age ? <span className="font-sans font-medium text-zine-inkMuted">, {user.age}</span> : null}
+                </span>
+              </h2>
+              {user.anyaPlaster?.hasOpennessWing && onOpenWingInfo && (
+                <PhoenixWingButton onClick={() => onOpenWingInfo()} size={23} />
+              )}
+              <ChevronRight size={20} className="shrink-0 text-zine-inkMuted/70" aria-hidden />
+            </div>
+
+            {user.isMatch && onUnmatch && !isConfirmingUnmatch ? (
+              <button
+                type="button"
+                onClick={() => {
+                  telegramService.haptic('warning');
+                  setIsConfirmingUnmatch(true);
+                }}
+                className="shrink-0 h-8 pl-2 pr-2.5 rounded-full border border-zine-border text-zine-inkMuted text-cap font-semibold flex items-center gap-1 cursor-pointer active:scale-95 transition-transform"
+              >
+                <X size={14} />
+                {FEED_TEXTS.unmatch}
+              </button>
+            ) : (
+              <p className="shrink-0 max-w-[44%] flex items-center gap-1 text-[12.5px] font-bold text-zine-inkMuted">
+                <MapPin size={14} className="shrink-0" />
+                <span className="truncate">{formatUserAreaLabel(user)}</span>
+              </p>
             )}
-            <ChevronRight size={22} className="shrink-0 text-zine-inkMuted/70" aria-hidden />
-          </h2>
-          {/* «Удалить» из «На связи» — видно сразу, но маленькое и в стороне от «Написать»; спрашиваем на месте кнопок */}
-          {user.isMatch && onUnmatch && !isConfirmingUnmatch && (
+          </div>
+
+          {user.isMatch && chatThread?.lastMessagePreview ? (
             <button
+              type="button"
               onClick={() => {
-                telegramService.haptic('warning');
-                setIsConfirmingUnmatch(true);
+                telegramService.haptic('light');
+                if (onHello) onHello();
+                else if (user.username) telegramService.openChat(user.username);
               }}
-              className="shrink-0 h-8 pl-2 pr-2.5 rounded-full border border-zine-border text-zine-inkMuted text-cap font-semibold flex items-center gap-1 cursor-pointer active:scale-95 transition-transform"
+              className={`w-full rounded-2xl border px-3 py-2 text-left flex items-center justify-between gap-2 active:scale-[0.99] transition-transform cursor-pointer ${
+                chatThread.unreadCount
+                  ? 'border-zine-terracotta/40 bg-zine-terracotta/10 text-zine-ink'
+                  : 'border-zine-border/70 bg-zine-card text-zine-ink'
+              }`}
             >
-              <X size={14} />
-              {FEED_TEXTS.unmatch}
+              <span className="min-w-0 flex-1 truncate text-sm2 font-semibold">
+                <span className="text-zine-inkMuted font-normal">{chatThread.lastMessageMine ? 'Ты: ' : '💬 '}</span>
+                {chatThread.lastMessagePreview}
+              </span>
+              {chatThread.lastMessageMine && (
+                <span
+                  className="shrink-0 inline-flex items-center"
+                  aria-label={chatThread.lastMessageRead ? 'Прочитано' : 'Отправлено'}
+                >
+                  {chatThread.lastMessageRead ? (
+                    <CheckCheck size={15} strokeWidth={2.25} className="text-zine-sage" aria-hidden />
+                  ) : (
+                    <Check size={15} strokeWidth={2.25} className="text-zine-inkMuted/75" aria-hidden />
+                  )}
+                </span>
+              )}
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-no-swipe
+              onClick={(e) => {
+                e.stopPropagation();
+                telegramService.haptic('light');
+                setSynergyOpen(true);
+              }}
+              className="w-full rounded-2xl bg-zine-terracotta/10 dark:bg-zine-cardElevated border border-zine-terracotta/30 px-3 py-2 text-left flex items-center gap-2.5 active:scale-[0.985] transition-transform cursor-pointer"
+            >
+              <span className="relative w-[46px] h-[30px] shrink-0">
+                {viewerAvatarUrl ? (
+                  <img
+                    src={viewerAvatarUrl}
+                    alt="Ты"
+                    className="absolute left-0 top-0 w-[30px] h-[30px] rounded-full object-cover border-2 border-zine-cardElevated"
+                  />
+                ) : (
+                  <span className="absolute left-0 top-0 w-[30px] h-[30px] rounded-full bg-[#E8CFAF] text-[#3D2718] text-[10.5px] font-extrabold flex items-center justify-center border-2 border-zine-cardElevated">
+                    Ты
+                  </span>
+                )}
+                <img
+                  src={user.avatarUrl}
+                  alt={user.firstName}
+                  className="absolute left-[17px] top-0 w-[30px] h-[30px] rounded-full object-cover border-2 border-zine-cardElevated"
+                />
+                <span className="absolute left-[13px] -bottom-0.5 w-[15px] h-[15px] rounded-full bg-zine-terracotta text-white text-[9px] flex items-center justify-center border-[1.5px] border-zine-cardElevated">
+                  ✦
+                </span>
+              </span>
+              <span className="flex-1 min-w-0 font-serif font-bold text-[13.6px] leading-[1.2] text-zine-ink line-clamp-2">
+                {buildQuickSynergyPreview(user, myGoals).line}
+              </span>
+              <span className="text-zine-terracotta font-extrabold text-[17px] leading-none shrink-0">›</span>
             </button>
           )}
         </div>
-        {/* Только район: расстояние считается от центра района и часто не сходится с жизнью */}
-        <p className="mt-0.5 flex items-center gap-1.5 text-sm2 text-zine-inkMuted">
-          <MapPin size={16} className="shrink-0" />
-          <span className="truncate">{formatUserAreaLabel(user)}</span>
-        </p>
-        {tab === 'all' && <SharedPeopleAnswers answers={user.sharedAnswers} compact />}
-        {!user.isMatch && user.questionnaire?.activities?.length > 0 && <p className="mt-1 text-sm2 line-clamp-1"><b>Позови на:</b> {user.questionnaire.activities.join(' · ')}</p>}
-        {/* Интересы: общие первыми с горчичной обводкой — отличная зацепка для разговора и в «Рядом», и в «На связи» */}
-        {(goals.length > 0 || (user.goesWith && GOES_WITH[user.goesWith])) && (
-        <div data-no-swipe className="mt-2 -mx-4 px-4 flex gap-1.5 overflow-x-auto no-scrollbar fade-right">
-          {/* Общие со мной интересы — первыми, с горчичной обводкой; затем «обычно хожу» и остальное */}
-          {goals.filter((g) => common.has(g.id)).map((goal) => (
-            <span key={goal.id} className="h-8 px-3 shrink-0 whitespace-nowrap rounded-full border border-zine-mustard bg-zine-mustard/15 text-zine-mustardInk text-sm2 font-semibold flex items-center gap-1.5">
-              {goal.emoji} {goal.label}
-            </span>
-          ))}
-          {user.goesWith && GOES_WITH[user.goesWith] && (
-            <span className="h-8 px-3 shrink-0 whitespace-nowrap rounded-full border border-zine-border bg-zine-card text-sm2 font-semibold flex items-center gap-1.5">
-              {GOES_WITH[user.goesWith].emoji} {GOES_WITH[user.goesWith].label}
-            </span>
+      ) : (
+        <div
+          onClick={(e) => {
+            if (!(e.target as HTMLElement).closest('button')) onOpen();
+          }}
+          className="shrink-0 px-4 pt-3 text-zine-ink cursor-pointer"
+        >
+          {/* Статусы — компактной строкой */}
+          {statuses.length > 1 && (
+            <div data-no-swipe className="mb-1.5 flex gap-1.5 overflow-x-auto no-scrollbar">
+              {statuses.slice(1).map((st) => (
+                <span key={st.text} className={`h-7 px-2.5 shrink-0 whitespace-nowrap rounded-full text-cap font-bold flex items-center ${st.cls}`}>
+                  {st.text}
+                </span>
+              ))}
+            </div>
           )}
-          {goals.filter((g) => !common.has(g.id)).map((goal) => (
-            <span key={goal.id} className="h-8 px-3 shrink-0 whitespace-nowrap rounded-full border border-zine-border bg-zine-card text-sm2 font-semibold flex items-center gap-1.5">
-              {goal.emoji} {goal.label}
-            </span>
-          ))}
-        </div>
-        )}
-        {/* Почему показан: общие «Хочу сходить» и сходки */}
-        {/* Не влезает в ширину — листается вправо; «Тоже хочет» (всегда последний) открывает, кто ещё хочет */}
-        {user.why && user.why.length > 0 && (
-          <div data-no-swipe className="mt-2 -mx-4 px-4 flex items-center gap-2 overflow-x-auto no-scrollbar fade-right text-sm2 font-semibold text-zine-mustard whitespace-nowrap">
-            {user.why.map((reason, i) => {
-              const isWish = i === user.why!.length - 1 && !!user.wishKinds?.length && !!onOpenWishKind;
-              return (
-                <React.Fragment key={reason}>
-                  {i > 0 && <span className="shrink-0 text-zine-mustard/60">·</span>}
-                  {isWish ? (
-                    <button
-                      onClick={() => {
-                        telegramService.haptic('selection');
-                        onOpenWishKind!(user.wishKinds![0].kind, user.wishKinds![0].sport);
-                      }}
-                      className="shrink-0 flex items-center gap-1 underline underline-offset-4 decoration-zine-mustard/60 cursor-pointer"
-                    >
-                      {reason}
-                      <ChevronRight size={16} className="shrink-0" />
-                    </button>
-                  ) : (
-                    <span className="shrink-0">{reason}</span>
-                  )}
-                </React.Fragment>
-              );
-            })}
-          </div>
-        )}
-        {user.bio && <p className="mt-2 text-sm2 text-zine-inkMuted line-clamp-2">{user.bio}</p>}
-        {user.isMatch && chatThread?.lastMessagePreview && (
-          <button
-            type="button"
-            onClick={() => {
-              telegramService.haptic('light');
-              if (onHello) onHello();
-              else if (user.username) telegramService.openChat(user.username);
-            }}
-            className={`mt-2.5 w-full rounded-zine-sm border px-3 py-2 text-left flex items-center justify-between gap-2 active:scale-[0.99] transition-transform cursor-pointer ${
-              chatThread.unreadCount
-                ? 'border-zine-terracotta/40 bg-zine-terracotta/10 text-zine-ink'
-                : 'border-zine-border/70 bg-zine-card text-zine-ink'
-            }`}
-          >
-            <span className="min-w-0 flex-1 truncate text-sm2 font-semibold">
-              <span className="text-zine-inkMuted font-normal">{chatThread.lastMessageMine ? 'Ты: ' : '💬 '}</span>
-              {chatThread.lastMessagePreview}
-            </span>
-            {chatThread.lastMessageMine && (
-              <span
-                className="shrink-0 inline-flex items-center"
-                aria-label={chatThread.lastMessageRead ? 'Прочитано' : 'Отправлено'}
+
+          <div className="flex items-center gap-2">
+            <h2 className="flex-1 min-w-0 flex items-center gap-1 font-serif font-bold text-title leading-tight">
+              <span className="truncate">
+                {user.firstName}
+                {user.age ? <span className="font-sans font-medium text-zine-inkMuted">, {user.age}</span> : null}
+              </span>
+              {user.anyaPlaster?.hasOpennessWing && onOpenWingInfo && (
+                <PhoenixWingButton onClick={() => onOpenWingInfo()} size={19} />
+              )}
+              <ChevronRight size={22} className="shrink-0 text-zine-inkMuted/70" aria-hidden />
+            </h2>
+            {user.isMatch && onUnmatch && !isConfirmingUnmatch && (
+              <button
+                onClick={() => {
+                  telegramService.haptic('warning');
+                  setIsConfirmingUnmatch(true);
+                }}
+                className="shrink-0 h-8 pl-2 pr-2.5 rounded-full border border-zine-border text-zine-inkMuted text-cap font-semibold flex items-center gap-1 cursor-pointer active:scale-95 transition-transform"
               >
-                {chatThread.lastMessageRead ? (
-                  <CheckCheck size={15} strokeWidth={2.25} className="text-zine-sage" aria-hidden />
-                ) : (
-                  <Check size={15} strokeWidth={2.25} className="text-zine-inkMuted/75" aria-hidden />
-                )}
+                <X size={14} />
+                {FEED_TEXTS.unmatch}
+              </button>
+            )}
+          </div>
+          <p className="mt-0.5 flex items-center gap-1.5 text-sm2 text-zine-inkMuted">
+            <MapPin size={16} className="shrink-0" />
+            <span className="truncate">{formatUserAreaLabel(user)}</span>
+          </p>
+          {tab === 'all' && <SharedPeopleAnswers answers={user.sharedAnswers} compact />}
+          {!user.isMatch && user.questionnaire?.activities?.length > 0 && <p className="mt-1 text-sm2 line-clamp-1"><b>Позови на:</b> {user.questionnaire.activities.join(' · ')}</p>}
+          {(goals.length > 0 || (user.goesWith && GOES_WITH[user.goesWith])) && (
+          <div data-no-swipe className="mt-2 -mx-4 px-4 flex gap-1.5 overflow-x-auto no-scrollbar fade-right">
+            {goals.filter((g) => common.has(g.id)).map((goal) => (
+              <span key={goal.id} className="h-8 px-3 shrink-0 whitespace-nowrap rounded-full border border-zine-mustard bg-zine-mustard/15 text-zine-mustardInk text-sm2 font-semibold flex items-center gap-1.5">
+                {goal.emoji} {goal.label}
+              </span>
+            ))}
+            {user.goesWith && GOES_WITH[user.goesWith] && (
+              <span className="h-8 px-3 shrink-0 whitespace-nowrap rounded-full border border-zine-border bg-zine-card text-sm2 font-semibold flex items-center gap-1.5">
+                {GOES_WITH[user.goesWith].emoji} {GOES_WITH[user.goesWith].label}
               </span>
             )}
-          </button>
-        )}
-      </div>
+            {goals.filter((g) => !common.has(g.id)).map((goal) => (
+              <span key={goal.id} className="h-8 px-3 shrink-0 whitespace-nowrap rounded-full border border-zine-border bg-zine-card text-sm2 font-semibold flex items-center gap-1.5">
+                {goal.emoji} {goal.label}
+              </span>
+            ))}
+          </div>
+          )}
+          {user.why && user.why.length > 0 && (
+            <div data-no-swipe className="mt-2 -mx-4 px-4 flex items-center gap-2 overflow-x-auto no-scrollbar fade-right text-sm2 font-semibold text-zine-mustard whitespace-nowrap">
+              {user.why.map((reason, i) => {
+                const isWish = i === user.why!.length - 1 && !!user.wishKinds?.length && !!onOpenWishKind;
+                return (
+                  <React.Fragment key={reason}>
+                    {i > 0 && <span className="shrink-0 text-zine-mustard/60">·</span>}
+                    {isWish ? (
+                      <button
+                        onClick={() => {
+                          telegramService.haptic('selection');
+                          onOpenWishKind!(user.wishKinds![0].kind, user.wishKinds![0].sport);
+                        }}
+                        className="shrink-0 flex items-center gap-1 underline underline-offset-4 decoration-zine-mustard/60 cursor-pointer"
+                      >
+                        {reason}
+                        <ChevronRight size={16} className="shrink-0" />
+                      </button>
+                    ) : (
+                      <span className="shrink-0">{reason}</span>
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          )}
+          {user.bio && <p className="mt-2 text-sm2 text-zine-inkMuted line-clamp-2">{user.bio}</p>}
+          {user.isMatch && chatThread?.lastMessagePreview && (
+            <button
+              type="button"
+              onClick={() => {
+                telegramService.haptic('light');
+                if (onHello) onHello();
+                else if (user.username) telegramService.openChat(user.username);
+              }}
+              className={`mt-2.5 w-full rounded-zine-sm border px-3 py-2 text-left flex items-center justify-between gap-2 active:scale-[0.99] transition-transform cursor-pointer ${
+                chatThread.unreadCount
+                  ? 'border-zine-terracotta/40 bg-zine-terracotta/10 text-zine-ink'
+                  : 'border-zine-border/70 bg-zine-card text-zine-ink'
+              }`}
+            >
+              <span className="min-w-0 flex-1 truncate text-sm2 font-semibold">
+                <span className="text-zine-inkMuted font-normal">{chatThread.lastMessageMine ? 'Ты: ' : '💬 '}</span>
+                {chatThread.lastMessagePreview}
+              </span>
+              {chatThread.lastMessageMine && (
+                <span
+                  className="shrink-0 inline-flex items-center"
+                  aria-label={chatThread.lastMessageRead ? 'Прочитано' : 'Отправлено'}
+                >
+                  {chatThread.lastMessageRead ? (
+                    <CheckCheck size={15} strokeWidth={2.25} className="text-zine-sage" aria-hidden />
+                  ) : (
+                    <Check size={15} strokeWidth={2.25} className="text-zine-inkMuted/75" aria-hidden />
+                  )}
+                </span>
+              )}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Кнопки под большим пальцем; подтверждения — на их месте */}
-      <div className="shrink-0 px-4 pt-3 pb-3 text-zine-ink">
+      <div className={`shrink-0 ${anyaPlasterOpen ? 'px-3.5 pt-2 pb-2.5' : 'px-4 pt-3 pb-3'} text-zine-ink`}>
         {isConfirmingUnmatch ? (
           confirmBox(FEED_TEXTS.unmatchConfirm, busy === 'unmatch' ? <Loader2 size={20} className="animate-spin" /> : FEED_TEXTS.unmatchYes, unmatch, FEED_TEXTS.unmatchNo, () => setIsConfirmingUnmatch(false))
         ) : isConfirmingHide ? (

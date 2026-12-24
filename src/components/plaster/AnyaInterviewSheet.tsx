@@ -165,7 +165,7 @@ export const AnyaInterviewSheet: React.FC<AnyaInterviewSheetProps> = ({
                 >
                   <span className="text-xl leading-none">❤️</span>
                   <div className="flex-1 min-w-0">
-                    <span className="inline-block text-cap font-extrabold text-[#9A4A54] whitespace-nowrap">
+                    <span className="inline-block text-cap font-extrabold text-[#9A4A54] dark:text-[#EA9DA7] whitespace-nowrap">
                       ❤️ Серьёзные отношения · взаимно
                     </span>
                     <p className="text-cap text-zine-inkMuted mt-0.5">

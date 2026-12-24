@@ -3,9 +3,20 @@ import { useAnalyticsView } from '../../analytics/hooks';
 import { QuestionnaireSummary } from '../../profile/QuestionnaireSummary';
 import { SharedPeopleAnswers } from '../people/SharedPeopleAnswers';
 import { MeetupExperience } from './MeetupExperience';
+import { attendanceBadge, attendedLabel } from '../../texts/meetupExperience';
+import { invitationBadge } from '../../texts/belarus';
 import React, { useRef, useState } from 'react';
 import { MapPin } from 'lucide-react';
-import { UserProfile, ActivityGoal, goalsOf, commonGoalIds, GOES_WITH, EMPATH, isVentingNow, isAvailableNow, formatTime } from '../../types';
+import {
+  UserProfile,
+  ActivityGoal,
+  goalsOf,
+  commonGoalIds,
+  GOES_WITH,
+  isVentingNow,
+  isAvailableNow,
+  formatTime
+} from '../../types';
 import { ReactionButtons, ChatButton, ReactionType } from './Reactions';
 import { BottomSheet } from '../ui/BottomSheet';
 import { PhotoLightbox } from './PhotoLightbox';
@@ -14,16 +25,14 @@ import type { PlasterTabKey } from '../../types';
 import { ReportSheet, SafetyTipsSheet } from './ReportSheet';
 import { photoSrc } from './PhotoPicker';
 import { telegramService } from '../../services/telegram';
-import { BUDDY_TEXTS } from '../../texts/buddies';
-import { HELLO_TEXTS, DUEL_TEXTS } from '../../texts/hello';
+import { DUEL_TEXTS } from '../../texts/hello';
 
 interface UserBottomSheetProps {
   user: UserProfile;
-  myGoals?: ActivityGoal[]; // чтобы подсветить общие интересы
+  myGoals?: ActivityGoal[];
   onClose: () => void;
   onReact: (user: UserProfile, type: ReactionType) => Promise<unknown> | void;
   onReported: (user: UserProfile) => void;
-  // «На связи»: те же поводы заговорить, что и на карточке в «Людях». Шторку закрываем, открывается следующая
   onGoTogether?: (user: UserProfile) => void;
   onHello?: (user: UserProfile) => void;
   onDuel?: (user: UserProfile) => void;
@@ -41,25 +50,41 @@ const SectionTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => 
 );
 
 /**
- * Анкета человека во всплывающей шторке (с карты и из ленты):
- * фото с именем, статусы, общее со мной, о себе, интересы; кнопки 👋 / «Написать» закреплены внизу
+ * Подробная анкета человека во всплывающей шторке (с карты и из ленты).
+ * При активном режиме пластыря показывает:
+ * - Компактные эмодзи-значки сходок и ролей с расшифровкой по клику
+ * - Обновлённый блок «Узнай мои ценности и границы» с однострочными вкладками
+ * - Единый компактный блок «У вас общее» (объединяет общие интересы и совпавшие ответы анкеты)
  */
-export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({ user, myGoals, onClose, onReact, onReported, onGoTogether, onHello, onDuel, onOpenPlaster, onOpenWingInfo }) => {
+export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({
+  user,
+  myGoals,
+  onClose,
+  onReact,
+  onReported,
+  onGoTogether: _onGoTogether,
+  onHello,
+  onDuel,
+  onOpenPlaster,
+  onOpenWingInfo
+}) => {
   useAnalyticsView('gulyai_person_opened', user.telegramId);
   const liveStatus = useLiveStatus(user.liveStatus);
   const [photoOpen, setPhotoOpen] = useState(false);
   const [isReportOpen, setIsReportOpen] = useState(false);
   const [isTipsOpen, setIsTipsOpen] = useState(false);
+  const [activeEmojiBadgeKey, setActiveEmojiBadgeKey] = useState<string | null>(null);
+
+  const plasterUiActive = Boolean(onOpenPlaster || onOpenWingInfo || user.anyaPlaster);
 
   const common = new Set(commonGoalIds(user, myGoals));
-  // Общие интересы — первыми
   const goals = goalsOf(user).sort((a, b) => Number(common.has(b.id)) - Number(common.has(a.id)));
   const commonGoals = goals.filter((g) => common.has(g.id));
   const distance = formatDistance(user.distanceMeters);
   const gallery = [user.avatarUrl, ...(user.photos || []).map(photoSrc)];
   const [photoIndex, setPhotoIndex] = useState(0);
   const galleryRef = useRef<HTMLDivElement>(null);
-  // Тап по краю фото (25%) листает, по центру или при одном фото открывает на весь экран
+
   const onGalleryTap = (e: React.MouseEvent<HTMLDivElement>) => {
     const el = galleryRef.current;
     if (!el) return;
@@ -89,10 +114,8 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({ user, myGoals,
       onClose();
       action(user);
     });
-  const goTogether = then(onGoTogether);
   const hello = then(onHello);
   const duel = then(onDuel);
-  // Как на карточке «На связи»: главная кнопка «Написать» в чат (+ игра, если включена)
   const matchButtons = (
     <div className="flex items-center gap-2">
       <ChatButton user={user} onOpenChat={hello} className="flex-1" />
@@ -107,6 +130,130 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({ user, myGoals,
       )}
     </div>
   );
+
+  // Полочка органичных эмодзи-значков (сходки, организатор, поддержка ГУЛЯЙ!, награды, бадди, эмпат, гид)
+  const attended = user.attendedCount || 0;
+  const hosted = user.hostedCount || 0;
+  const invited = user.invitedCount || 0;
+  const invAward = invitationBadge(invited);
+  const attStep = attended > 0 ? attendanceBadge(attended) : null;
+
+  const emojiBadges: { key: string; short: string; note: string }[] = [];
+  if (attStep && attended > 0) {
+    emojiBadges.push({
+      key: 'attended',
+      short: `${attStep.emoji} ${attended}`,
+      note: `${attStep.emoji} ${attStep.label} · ${attendedLabel(attended)}`
+    });
+  }
+  if (hosted > 0) {
+    const hEmoji = user.hostActive ? '🔥' : '🌱';
+    emojiBadges.push({
+      key: 'hosted',
+      short: `${hEmoji} ${hosted}`,
+      note: `${hEmoji} ${user.hostActive ? 'Майстар Сходак' : 'Организатор сходок'} · проведено встреч: ${hosted}`
+    });
+  }
+  if (user.isSupporter) {
+    emojiBadges.push({
+      key: 'supporter',
+      short: '🍩',
+      note: '🍩 Кормлю ГУЛЯЙ-Печку - поддерживает проект донатом'
+    });
+  }
+  if (invAward) {
+    const medalEmoji = Array.from(invAward.label)[0] || '🤗';
+    emojiBadges.push({
+      key: 'invited',
+      short: medalEmoji,
+      note: `${invAward.label} - ${invAward.text}`
+    });
+  }
+  if (user.isBuddy) {
+    emojiBadges.push({
+      key: 'buddy',
+      short: '🌟',
+      note: '🌟 Бадди ГУЛЯЙ! - помогает новичкам освоиться на встречах'
+    });
+  }
+  if (user.isEmpath) {
+    emojiBadges.push({
+      key: 'empath',
+      short: '🫶',
+      note: '🫶 Эмпат - умеет бережно выслушать и поддержать без оценок'
+    });
+  }
+  if (user.isGuide) {
+    emojiBadges.push({
+      key: 'guide',
+      short: '🧭',
+      note: '🧭 Покажу город · бесплатно покажет любимые места'
+    });
+  }
+  const activeEmojiBadge = emojiBadges.find((b) => b.key === activeEmojiBadgeKey) || null;
+
+  // Единый компактный список совпадений («У вас общее» + «Совпало в анкетах» вместе)
+  const unifiedMatches: { key: string; text: string; highlight: boolean }[] = [
+    ...commonGoals.map((g) => ({
+      key: `goal-${g.id}`,
+      text: `${g.emoji} ${g.label}`,
+      highlight: true
+    })),
+    ...(user.sharedAnswers?.topics || []).map((t) => ({
+      key: `topic-${t}`,
+      text: `💬 ${t}`,
+      highlight: false
+    })),
+    ...(user.sharedAnswers?.companySizes || []).map((c) => ({
+      key: `comp-${c}`,
+      text: `👥 ${c}`,
+      highlight: false
+    })),
+    ...(user.sharedAnswers?.budget || []).map((b) => ({
+      key: `budget-${b}`,
+      text: `🎟️ ${b}`,
+      highlight: false
+    }))
+  ];
+
+  const plasterChapters: {
+    key: PlasterTabKey;
+    label: string;
+    dot: string;
+    glyph: string;
+    activeBg: string;
+    activeText: string;
+  }[] = [];
+  if (user.anyaPlaster?.vibe && user.anyaPlaster.vibe.visible !== false) {
+    plasterChapters.push({
+      key: 'vibe',
+      label: 'Мой вайб',
+      dot: '#EF7E5A',
+      glyph: '✦',
+      activeBg: 'linear-gradient(160deg, #EC7754 0%, #CC4B2A 100%)',
+      activeText: '#FFFDF9'
+    });
+  }
+  if (user.anyaPlaster?.unmasked?.include && user.anyaPlaster.unmasked.visible !== false) {
+    plasterChapters.push({
+      key: 'unmasked',
+      label: 'Я без маски',
+      dot: '#8EB693',
+      glyph: '🩹',
+      activeBg: 'linear-gradient(160deg, #84AD89 0%, #58815E 100%)',
+      activeText: '#FFFDF9'
+    });
+  }
+  if (user.anyaPlaster?.key && user.anyaPlaster.key.visible !== false) {
+    plasterChapters.push({
+      key: 'key',
+      label: 'Ключ ко мне',
+      dot: '#F9CE69',
+      glyph: '🗝',
+      activeBg: 'linear-gradient(160deg, #F8CB64 0%, #DD9E27 100%)',
+      activeText: '#24170B'
+    });
+  }
 
   return (
     <BottomSheet
@@ -126,9 +273,9 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({ user, myGoals,
           onClose={() => setPhotoOpen(false)}
         />
       )}
+
       {/* Фото с именем поверх */}
       <div className="relative -mt-1 rounded-zine overflow-hidden bg-zine-card">
-        {/* Главное фото и ещё до 5: листаются пальцем и тапом по краям */}
         <div
           ref={galleryRef}
           onClick={onGalleryTap}
@@ -142,9 +289,13 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({ user, myGoals,
           className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar cursor-zoom-in"
           onScroll={(e) => setPhotoIndex(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}
         >
-          {/* Без loading="lazy": в горизонтальной ленте «ленивые» фото начинают грузиться, только когда до них долистали */}
           {gallery.map((src) => (
-            <img key={src} src={src} alt={user.firstName} className="w-full shrink-0 snap-center aspect-[4/5] max-h-[52vh] object-cover object-[center_35%]" />
+            <img
+              key={src}
+              src={src}
+              alt={user.firstName}
+              className="w-full shrink-0 snap-center aspect-[4/5] max-h-[52vh] object-cover object-[center_35%]"
+            />
           ))}
         </div>
         {gallery.length > 1 && (
@@ -155,10 +306,28 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({ user, myGoals,
           </div>
         )}
         <div className="absolute top-4 left-3 right-3 flex items-start justify-between gap-2 pointer-events-none">
-          <div>{isAvailableNow(user) ? <span className="inline-block px-3 py-1 rounded-full bg-zine-sage text-white text-sm2 font-bold">⚡ Могу сейчас</span> : user.isMatch ? <span className="inline-block px-3 py-1 rounded-full bg-zine-sage text-white text-sm2 font-bold">🤝 На связи</span> : user.likedMe ? <span className="inline-block px-3 py-1 rounded-full bg-zine-ink text-zine-paper text-sm2 font-bold">👋 Хочет пообщаться</span> : null}</div>
+          <div>
+            {isAvailableNow(user) ? (
+              <span className="inline-block px-3 py-1 rounded-full bg-zine-sage text-white text-sm2 font-bold">
+                ⚡ Могу сейчас
+              </span>
+            ) : user.isMatch ? (
+              <span className="inline-block px-3 py-1 rounded-full bg-zine-sage text-white text-sm2 font-bold">
+                🤝 На связи
+              </span>
+            ) : user.likedMe ? (
+              <span className="inline-block px-3 py-1 rounded-full bg-zine-ink text-zine-paper text-sm2 font-bold">
+                👋 Хочет пообщаться
+              </span>
+            ) : null}
+          </div>
         </div>
         <div className="absolute inset-x-0 bottom-0 px-4 pt-16 pb-4 bg-gradient-to-t from-black/80 via-black/40 to-transparent text-white pointer-events-none">
-          {liveStatus && <div className="mb-2.5"><LiveStatusText status={liveStatus} onPhoto /></div>}
+          {liveStatus && (
+            <div className="mb-2.5">
+              <LiveStatusText status={liveStatus} onPhoto />
+            </div>
+          )}
           <h3 className="font-serif font-bold text-display leading-tight flex items-center gap-1.5">
             <span>
               {user.firstName}
@@ -166,7 +335,7 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({ user, myGoals,
             </span>
             {user.anyaPlaster?.hasOpennessWing && onOpenWingInfo && (
               <span className="pointer-events-auto">
-                <PhoenixWingButton onClick={() => onOpenWingInfo()} size={22} />
+                <PhoenixWingButton onClick={() => onOpenWingInfo()} size={24} />
               </span>
             )}
           </h3>
@@ -181,7 +350,7 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({ user, myGoals,
               {distance && ` · ${distance}`}
             </span>
           </p>
-          <MeetupExperience user={user} className="mt-2" />
+          {!plasterUiActive && <MeetupExperience user={user} className="mt-2" />}
         </div>
       </div>
 
@@ -197,12 +366,71 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({ user, myGoals,
         </p>
       )}
 
-      {(user.isBuddy || user.isGuide || user.isEmpath || user.activeRecently) && <div className="mt-3 flex flex-wrap items-center gap-2">
-        {user.isBuddy && <span className="text-sm2 font-bold rounded-full bg-zine-mustard/20 border border-zine-mustard/40 text-zine-ink px-3 py-2">🌟 Бадди ГУЛЯЙ!</span>}
-        {user.isGuide && <span className="text-sm2 rounded-full bg-zine-card px-3 py-2">🧭 Покажу город</span>}
-        {user.isEmpath && <span className="text-sm2 rounded-full bg-zine-card px-3 py-2">🫶 Эмпат</span>}
-        {user.activeRecently && <span className="w-full text-cap text-zine-inkMuted">Недавно в приложении</span>}
-      </div>}
+      {/* В новом дизайне: компактная полочка эмодзи-значков с пояснением по нажатию */}
+      {plasterUiActive ? (
+        (emojiBadges.length > 0 || user.activeRecently) && (
+          <div className="mt-3 space-y-2">
+            {emojiBadges.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {emojiBadges.map((b) => {
+                  const expanded = activeEmojiBadgeKey === b.key;
+                  return (
+                    <button
+                      key={b.key}
+                      type="button"
+                      aria-expanded={expanded}
+                      aria-label={b.note}
+                      onClick={() => {
+                        telegramService.haptic('light');
+                        setActiveEmojiBadgeKey((prev) => (prev === b.key ? null : b.key));
+                      }}
+                      className={`min-h-[36px] px-3 rounded-full border text-[13.5px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer active:scale-95 transition-all ${
+                        expanded
+                          ? 'bg-zine-mustard/22 border-zine-terracotta/55 text-zine-ink'
+                          : 'bg-zine-cardElevated border-zine-border text-zine-ink shadow-zine-sm'
+                      }`}
+                    >
+                      {b.short}
+                    </button>
+                  );
+                })}
+                {user.activeRecently && (
+                  <span className="ml-1 text-cap font-semibold text-zine-inkMuted">Недавно онлайн</span>
+                )}
+              </div>
+            )}
+            {!emojiBadges.length && user.activeRecently && (
+              <p className="text-cap font-semibold text-zine-inkMuted">Недавно в приложении</p>
+            )}
+            {activeEmojiBadge && (
+              <div className="rounded-2xl bg-zine-mustard/14 border border-zine-mustard/45 px-3 py-2 text-sm2 font-semibold text-zine-ink flex items-center justify-between gap-2">
+                <span>{activeEmojiBadge.note}</span>
+                <button
+                  type="button"
+                  onClick={() => setActiveEmojiBadgeKey(null)}
+                  aria-label="Скрыть подсказку"
+                  className="text-zine-inkMuted text-cap font-bold px-1.5 cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
+          </div>
+        )
+      ) : (
+        (user.isBuddy || user.isGuide || user.isEmpath || user.activeRecently) && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {user.isBuddy && (
+              <span className="text-sm2 font-bold rounded-full bg-zine-mustard/20 border border-zine-mustard/40 text-zine-ink px-3 py-2">
+                🌟 Бадди ГУЛЯЙ!
+              </span>
+            )}
+            {user.isGuide && <span className="text-sm2 rounded-full bg-zine-card px-3 py-2">🧭 Покажу город</span>}
+            {user.isEmpath && <span className="text-sm2 rounded-full bg-zine-card px-3 py-2">🫶 Эмпат</span>}
+            {user.activeRecently && <span className="w-full text-cap text-zine-inkMuted">Недавно в приложении</span>}
+          </div>
+        )
+      )}
 
       {user.mutualSerious && (
         <div className="mt-3 p-3 rounded-zine-sm bg-[#C77D86]/15 border border-[#C77D86]/35 text-body text-zine-ink space-y-1">
@@ -215,58 +443,131 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({ user, myGoals,
         </div>
       )}
 
+      {/* Современный блок «Узнай мои ценности и границы» с однострочными закладками в 1 касание */}
       {user.anyaPlaster && onOpenPlaster && (
-        <button
-          type="button"
-          onClick={() => {
-            telegramService.haptic('light');
-            onOpenPlaster(user, 'vibe');
-          }}
-          className="mt-3 w-full text-left p-3.5 rounded-zine bg-zine-cardElevated border border-zine-terracotta/30 shadow-zine-sm flex items-center gap-3 active:scale-[0.98] transition-transform cursor-pointer"
-        >
-          <span className="w-10 h-10 rounded-xl bg-zine-terracotta/12 flex items-center justify-center text-xl shrink-0">🩹</span>
-          <span className="flex-1 min-w-0">
-            <span className="block text-cap font-extrabold uppercase tracking-wide text-zine-terracotta">
-              Узнай мои ценности и границы
+        <section className="mt-3 rounded-zine bg-zine-cardElevated border border-zine-terracotta/35 p-3.5 space-y-2.5 shadow-zine-sm">
+          <button
+            type="button"
+            onClick={() => {
+              telegramService.haptic('light');
+              onOpenPlaster(user, plasterChapters[0]?.key || 'vibe');
+            }}
+            className="w-full text-left flex items-center justify-between gap-2 cursor-pointer active:scale-[0.99] transition-transform"
+          >
+            <div className="min-w-0">
+              <span className="block text-cap font-extrabold uppercase tracking-wide text-zine-terracotta">
+                🩹 Узнай мои ценности и границы
+              </span>
+              <span className="block font-serif font-bold italic text-[16px] leading-snug text-zine-ink mt-0.5">
+                {user.anyaPlaster.plasterPhrase}
+              </span>
+            </div>
+            <span className="w-7 h-7 rounded-full bg-zine-terracotta/14 text-zine-terracotta font-extrabold text-sm flex items-center justify-center shrink-0">
+              ›
             </span>
-            <span className="block font-serif font-bold italic text-[15.5px] text-zine-ink truncate mt-0.5">
-              {user.anyaPlaster.plasterPhrase}
-            </span>
-            <span className="mt-1 flex items-center gap-1.5 text-cap text-zine-inkMuted">
-              <span className="inline-block w-2 h-2 rounded-full bg-[#DF6440]" /> Мой вайб
-              {user.anyaPlaster.unmasked?.include && (
-                <>
-                  <span className="inline-block w-2 h-2 rounded-full bg-[#6E9475] ml-1" /> Я без маски
-                </>
-              )}
-              <span className="inline-block w-2 h-2 rounded-full bg-[#E2A83E] ml-1" /> Ключ ко мне
-            </span>
-          </span>
-          <span className="text-zine-terracotta font-extrabold text-lg shrink-0">→</span>
-        </button>
-      )}
+          </button>
 
-      {commonGoals.length > 0 && (
-        <p className="mt-3 p-3 rounded-zine-sm bg-zine-mustard/15 text-body text-zine-ink">
-          <b>✨ У вас общее:</b> {commonGoals.map((g) => `${g.emoji} ${g.label.toLowerCase()}`).join(', ')}
-        </p>
-      )}
-      <SharedPeopleAnswers answers={user.sharedAnswers} />
-
-      {user.bio && (
-        <section className="mt-5">
-          <SectionTitle>О себе</SectionTitle>
-          <p className="text-body text-zine-ink whitespace-pre-line">{user.bio}</p>
+          {plasterChapters.length > 0 && (
+            <div className="p-1 rounded-2xl bg-zine-card border border-zine-border flex items-center gap-1">
+              {plasterChapters.map((ch, idx) => (
+                <button
+                  key={ch.key}
+                  type="button"
+                  onClick={() => {
+                    telegramService.haptic('light');
+                    onOpenPlaster(user, ch.key);
+                  }}
+                  className="flex-[1_1_auto] min-w-0 h-9 px-1.5 rounded-xl text-[12px] font-extrabold tracking-[-0.015em] whitespace-nowrap flex items-center justify-center gap-1 cursor-pointer active:scale-[0.98] transition-transform"
+                  style={
+                    idx === 0
+                      ? { background: ch.activeBg, color: ch.activeText }
+                      : { background: 'transparent' }
+                  }
+                >
+                  {idx === 0 ? (
+                    <span aria-hidden="true" className="text-[11px] leading-none shrink-0">
+                      {ch.glyph}
+                    </span>
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      className="w-[6.5px] h-[6.5px] rounded-full shrink-0"
+                      style={{ background: ch.dot }}
+                    />
+                  )}
+                  <span className={idx === 0 ? '' : 'text-zine-ink'}>{ch.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </section>
       )}
 
-      {goesWith && <p className="mt-4 text-body">{goesWith.emoji} Обычно хожу: <b>{goesWith.label.toLowerCase()}</b></p>}
+      {/* Единый современный блок «У вас общее» вместо двух разрозненных блоков */}
+      {plasterUiActive ? (
+        unifiedMatches.length > 0 && (
+          <section className="mt-3 rounded-zine border border-zine-mustard/45 bg-zine-mustard/12 py-2.5 space-y-2">
+            <div className="px-3.5 flex items-center justify-between gap-2">
+              <h4 className="text-sm2 font-extrabold text-zine-ink">✨ У вас общее</h4>
+              <span className="px-2 py-0.5 rounded-full bg-zine-mustard/25 text-cap font-extrabold text-zine-ink">
+                {unifiedMatches.length}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar px-3.5 pb-0.5 fade-right">
+              {unifiedMatches.map((m) => (
+                <span
+                  key={m.key}
+                  className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-sm2 font-bold border ${
+                    m.highlight
+                      ? 'bg-zine-cardElevated border-zine-mustard/65 text-zine-ink'
+                      : 'bg-zine-cardElevated border-zine-border text-zine-ink'
+                  }`}
+                >
+                  {m.text}
+                </span>
+              ))}
+            </div>
+          </section>
+        )
+      ) : (
+        <>
+          {commonGoals.length > 0 && (
+            <p className="mt-3 p-3 rounded-zine-sm bg-zine-mustard/15 text-body text-zine-ink">
+              <b>✨ У вас общее:</b> {commonGoals.map((g) => `${g.emoji} ${g.label.toLowerCase()}`).join(', ')}
+            </p>
+          )}
+          <SharedPeopleAnswers answers={user.sharedAnswers} />
+        </>
+      )}
+
+      {user.bio &&
+        (plasterUiActive ? (
+          <section className="mt-4">
+            <h4 className="font-serif font-bold text-[16px] text-zine-ink mb-1.5">Немного о себе</h4>
+            <div className="rounded-2xl bg-zine-cardElevated border border-zine-border border-l-[3.5px] border-l-zine-terracotta px-3.5 py-3 text-body text-zine-ink whitespace-pre-line">
+              {user.bio}
+            </div>
+          </section>
+        ) : (
+          <section className="mt-5">
+            <SectionTitle>О себе</SectionTitle>
+            <p className="text-body text-zine-ink whitespace-pre-line">{user.bio}</p>
+          </section>
+        ))}
+
+      {goesWith && (
+        <p className="mt-4 text-body">
+          {goesWith.emoji} Обычно хожу: <b>{goesWith.label.toLowerCase()}</b>
+        </p>
+      )}
       <QuestionnaireSummary value={user.questionnaire} fallbackActivities={goals} />
 
       {user.isGuide && (
         <section className="mt-5 p-4 rounded-zine-sm bg-zine-sky/10 border border-zine-sky/25">
           <p className="text-body font-bold text-zine-ink">🧭 Покажу город</p>
-          <p className="mt-1 text-body text-zine-ink">{user.guideAbout || `С радостью покажу ${user.cityName || 'свой город'} гостям.`}</p>
+          <p className="mt-1 text-body text-zine-ink">
+            {user.guideAbout || `С радостью покажу ${user.cityName || 'свой город'} гостям.`}
+          </p>
           <p className="mt-2 text-sm2 text-zine-inkMuted">Бесплатно. Обо всех условиях договаривайтесь лично.</p>
         </section>
       )}
@@ -279,10 +580,16 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({ user, myGoals,
 
       {/* Безопасность */}
       <div className="mt-4 pt-3 border-t border-zine-border flex items-center justify-between gap-2">
-        <button onClick={() => setIsTipsOpen(true)} className="h-11 px-1 text-sm2 font-semibold text-zine-inkMuted cursor-pointer">
+        <button
+          onClick={() => setIsTipsOpen(true)}
+          className="h-11 px-1 text-sm2 font-semibold text-zine-inkMuted cursor-pointer"
+        >
           🛡 Советы для встречи
         </button>
-        <button onClick={() => setIsReportOpen(true)} className="h-11 px-1 text-sm2 font-semibold text-zine-danger cursor-pointer">
+        <button
+          onClick={() => setIsReportOpen(true)}
+          className="h-11 px-1 text-sm2 font-semibold text-zine-danger cursor-pointer"
+        >
           ⚠️ Пожаловаться
         </button>
       </div>

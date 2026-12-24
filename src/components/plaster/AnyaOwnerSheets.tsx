@@ -355,7 +355,7 @@ export const PlasterManageSheet: React.FC<{
               onClose();
               onStartInterview();
             }}
-            className="w-full rounded-zine bg-[#FFF7F1] border border-zine-terracotta/35 p-3.5 flex items-center gap-3 text-left active:scale-[0.98] transition-transform cursor-pointer"
+            className="w-full rounded-zine bg-zine-cardElevated border border-zine-terracotta/45 p-3.5 flex items-center gap-3 text-left text-zine-ink active:scale-[0.98] transition-transform cursor-pointer"
           >
             <img
               src="/anya-plaster/anya-avatar.webp"
@@ -363,13 +363,13 @@ export const PlasterManageSheet: React.FC<{
               className="w-10 h-10 rounded-full object-cover border border-zine-terracotta shrink-0"
             />
             <div className="flex-1 min-w-0">
-              <p className="font-bold text-[13.5px] leading-tight whitespace-nowrap truncate">
+              <p className="font-bold text-[13.5px] text-zine-ink leading-tight whitespace-nowrap truncate">
                 {plaster.hasOpennessWing ? 'Обновить интервью с Аней' : 'Пройди 2-мин интервью с Аней'}
               </p>
               <p className="text-cap text-zine-inkMuted leading-snug mt-0.5">
                 {plaster.hasOpennessWing
-                  ? <>Значок открытости <PhoenixWingIcon size={14} /> уже возле твоего имени</>
-                  : <>Раскроешь себя для своих людей и получишь значок <PhoenixWingIcon size={14} /> возле имени</>}
+                  ? <>Значок открытости <PhoenixWingIcon size={16} /> уже возле твоего имени</>
+                  : <>Раскроешь себя для своих людей и получишь значок <PhoenixWingIcon size={16} /> возле имени</>}
               </p>
             </div>
             <span className="text-zine-terracotta font-extrabold text-lg shrink-0">→</span>
