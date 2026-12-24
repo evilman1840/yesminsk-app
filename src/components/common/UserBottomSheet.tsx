@@ -443,7 +443,7 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({
         </div>
       )}
 
-      {/* Современный блок «Узнай мои ценности и границы» с однострочными закладками в 1 касание */}
+      {/* Вариант А2: 3 равноправные кнопки со стрелкой «›» без авто-заливки, чтобы сразу читалась кликабельность */}
       {user.anyaPlaster && onOpenPlaster && (
         <section className="mt-3 rounded-zine bg-zine-cardElevated border border-zine-terracotta/35 p-3.5 space-y-2.5 shadow-zine-sm">
           <button
@@ -462,42 +462,39 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({
                 {user.anyaPlaster.plasterPhrase}
               </span>
             </div>
-            <span className="w-7 h-7 rounded-full bg-zine-terracotta/14 text-zine-terracotta font-extrabold text-sm flex items-center justify-center shrink-0">
-              ›
-            </span>
           </button>
 
           {plasterChapters.length > 0 && (
-            <div className="p-1 rounded-2xl bg-zine-card border border-zine-border flex items-center gap-1">
-              {plasterChapters.map((ch, idx) => (
-                <button
-                  key={ch.key}
-                  type="button"
-                  onClick={() => {
-                    telegramService.haptic('light');
-                    onOpenPlaster(user, ch.key);
-                  }}
-                  className="flex-[1_1_auto] min-w-0 h-9 px-1.5 rounded-xl text-[12px] font-extrabold tracking-[-0.015em] whitespace-nowrap flex items-center justify-center gap-1 cursor-pointer active:scale-[0.98] transition-transform"
-                  style={
-                    idx === 0
-                      ? { background: ch.activeBg, color: ch.activeText }
-                      : { background: 'transparent' }
-                  }
-                >
-                  {idx === 0 ? (
-                    <span aria-hidden="true" className="text-[11px] leading-none shrink-0">
-                      {ch.glyph}
-                    </span>
-                  ) : (
+            <div className="flex items-center gap-1.5">
+              {plasterChapters.map((ch) => {
+                const compactLabel =
+                  plasterChapters.length >= 3 && ch.key === 'unmasked'
+                    ? 'Без маски'
+                    : plasterChapters.length >= 3 && ch.key === 'key'
+                    ? 'Ключ'
+                    : ch.label;
+                return (
+                  <button
+                    key={ch.key}
+                    type="button"
+                    onClick={() => {
+                      telegramService.haptic('light');
+                      onOpenPlaster(user, ch.key);
+                    }}
+                    className="flex-[1_1_auto] min-w-0 h-9 px-2 rounded-xl bg-zine-card border border-zine-border hover:border-zine-terracotta/45 text-[11.8px] font-extrabold tracking-[-0.015em] text-zine-ink whitespace-nowrap flex items-center justify-center gap-1 cursor-pointer active:scale-[0.97] transition-all"
+                  >
                     <span
                       aria-hidden="true"
                       className="w-[6.5px] h-[6.5px] rounded-full shrink-0"
                       style={{ background: ch.dot }}
                     />
-                  )}
-                  <span className={idx === 0 ? '' : 'text-zine-ink'}>{ch.label}</span>
-                </button>
-              ))}
+                    <span>{compactLabel}</span>
+                    <span aria-hidden="true" className="text-zine-terracotta font-black text-[13px] leading-none">
+                      ›
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </section>

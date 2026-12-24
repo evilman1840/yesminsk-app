@@ -519,6 +519,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
               isFirst={index === 0 && !hasIntro}
               myGoals={myGoals}
               anyaPlasterOpen={anyaPlasterOpen}
+              viewerProfile={viewer as Partial<UserProfile>}
               viewerAvatarUrl={(viewer as UserProfile)?.avatarUrl}
               onOpen={() => {
                 telegramService.haptic('selection');
@@ -652,6 +653,7 @@ export const PersonReel: React.FC<{
   isFirst: boolean;
   myGoals?: ActivityGoal[];
   anyaPlasterOpen?: boolean;
+  viewerProfile?: Partial<UserProfile>;
   viewerAvatarUrl?: string;
   onOpen: () => void;
   onReact: (user: UserProfile, type: ReactionType) => Promise<unknown> | void;
@@ -667,7 +669,7 @@ export const PersonReel: React.FC<{
   onOpenWingInfo?: () => void;
   showFirstPlasterCoach?: boolean;
   onDismissPlasterCoach?: () => void;
-}> = ({ user, tab, isFirst, myGoals, anyaPlasterOpen = false, viewerAvatarUrl, onOpen, onReact, onSkip, onDeclineWave, onUnmatch, onGoTogether, onHello, onDuel, chatThread, onOpenWishKind, onOpenPlaster, onOpenWingInfo, showFirstPlasterCoach, onDismissPlasterCoach }) => {
+}> = ({ user, tab, isFirst, myGoals, anyaPlasterOpen = false, viewerProfile, viewerAvatarUrl, onOpen, onReact, onSkip, onDeclineWave, onUnmatch, onGoTogether, onHello, onDuel, chatThread, onOpenWishKind, onOpenPlaster, onOpenWingInfo, showFirstPlasterCoach, onDismissPlasterCoach }) => {
   const [busy, setBusy] = useState<ReactionType | 'unmatch' | 'decline' | null>(null);
   const [isConfirmingHide, setIsConfirmingHide] = useState(false);
   const [isConfirmingUnmatch, setIsConfirmingUnmatch] = useState(false);
@@ -1006,10 +1008,15 @@ export const PersonReel: React.FC<{
       {synergyOpen && (
         <AnyaSynergySheet
           user={user}
+          viewer={viewerProfile}
           viewerAvatarUrl={viewerAvatarUrl}
           myGoals={myGoals}
           onClose={() => setSynergyOpen(false)}
           onWave={canLike ? () => void react('like') : undefined}
+          onOpenFullProfile={() => {
+            setSynergyOpen(false);
+            onOpen();
+          }}
         />
       )}
 
@@ -1129,7 +1136,7 @@ export const PersonReel: React.FC<{
                 </span>
               </span>
               <span className="flex-1 min-w-0 font-serif font-bold text-[13.6px] leading-[1.2] text-zine-ink line-clamp-2">
-                {buildQuickSynergyPreview(user, myGoals).line}
+                {buildQuickSynergyPreview(user, myGoals, viewerProfile).line}
               </span>
               <span className="text-zine-terracotta font-extrabold text-[17px] leading-none shrink-0">›</span>
             </button>

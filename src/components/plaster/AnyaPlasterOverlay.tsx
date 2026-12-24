@@ -369,7 +369,7 @@ export const AnyaPlasterOverlay: React.FC<AnyaPlasterOverlayProps> = ({
           </div>
         )}
 
-        {/* Сам 3D-пластырь */}
+        {/* Сам 3D-пластырь: боковые перфорированные края прозрачные, а под центральной марлей тёплый хлопковый слой под текстурой ткани для чёткого чтения текста на любом фото */}
         <button
           type="button"
           onClick={handlePlasterClick}
@@ -377,28 +377,46 @@ export const AnyaPlasterOverlay: React.FC<AnyaPlasterOverlayProps> = ({
           className="relative w-full h-full block pointer-events-auto cursor-pointer active:scale-[0.986] transition-transform"
           style={{ zIndex: 4 }}
         >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute"
+            style={{
+              zIndex: 1,
+              top: '14%',
+              bottom: '22%',
+              left: '15.5%',
+              right: '20.5%',
+              borderRadius: '8px',
+              background:
+                'linear-gradient(180deg, rgba(247,234,212,0.96) 0%, rgba(235,217,188,0.95) 100%)',
+              filter: 'blur(2.5px)'
+            }}
+          />
           <img
             src="/anya-plaster/plaster-3d.webp"
             alt=""
             draggable={false}
-            className="w-full h-full object-fill block pointer-events-none"
+            className="relative w-full h-full object-fill block pointer-events-none"
             style={{
-              opacity: 0.92,
-              filter: 'drop-shadow(0 4px 10px rgba(10,6,3,0.34))'
+              zIndex: 2,
+              opacity: 0.90,
+              filter: 'drop-shadow(0 4px 10px rgba(10,6,3,0.36))'
             }}
           />
           <span
             className="absolute flex items-center justify-center text-center font-serif font-bold italic pointer-events-none"
             style={{
-              top: '7%',
+              zIndex: 3,
+              top: '8%',
               bottom: '16%',
-              left: '14.5%',
-              right: '19.5%',
-              padding: '2px 4px',
-              fontSize: compact ? '12.2px' : '13.2px',
+              left: '15%',
+              right: '20%',
+              padding: '1px 5px',
+              fontSize: compact ? '12.6px' : '13.8px',
               lineHeight: 1.12,
-              color: '#1E130C',
-              textShadow: '0 0.7px 0 rgba(255,250,240,0.84)'
+              letterSpacing: '-0.01em',
+              color: '#150C06',
+              textShadow: '0 0.8px 0 rgba(255,250,240,0.94)'
             }}
           >
             {plaster.plasterPhrase}
