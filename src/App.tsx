@@ -253,8 +253,6 @@ export const App: React.FC = () => {
   // Игры: пока проверяет автор — вкладка и человечки на карте только у админов. Открыть всем — GAMES_OPEN=1 на сервере
   const [gamesOpen, setGamesOpen] = useState(false);
   const gamesOpenRef = useRef(false);
-  const [gamesPhase, setGamesPhase] = useState<'menu' | 'search' | 'game'>('menu');
-  // Новая вкладка «Игры» покачивается, пока в неё ни разу не зашли
   const [anyaPlasterOpen, setAnyaPlasterOpen] = useState(false);
   const [myAnyaPlaster, setMyAnyaPlaster] = useState<AnyaPlasterOwn | null>(null);
   const [plasterWelcomeSeenAt, setPlasterWelcomeSeenAt] = useState<string | null>(null);
@@ -268,6 +266,8 @@ export const App: React.FC = () => {
   const [wingInfoOpen, setWingInfoOpen] = useState(false);
   const [plasterManageOpen, setPlasterManageOpen] = useState(false);
   const [anyaInterviewOpen, setAnyaInterviewOpen] = useState(false);
+  const [gamesPhase, setGamesPhase] = useState<'menu' | 'search' | 'game'>('menu');
+  // Новая вкладка «Игры» покачивается, пока в неё ни разу не зашли
   const [gamesNudge, setGamesNudge] = useState(() => {
     try {
       return localStorage.getItem('yesminsk_games_tab_seen') !== '1';
@@ -1141,6 +1141,15 @@ export const App: React.FC = () => {
         isAdminRef.current = Boolean(me.isAdmin);
         setGamesOpen(Boolean(me.gamesOpen));
         gamesOpenRef.current = Boolean(me.gamesOpen);
+        setAnyaPlasterOpen(Boolean(me.anyaPlasterOpen));
+        setMyAnyaPlaster(me.anyaPlaster || null);
+        setPlasterWelcomeSeenAt(me.plasterWelcomeSeenAt || null);
+        if (me.anyaPlasterOpen) {
+          const sp = new URLSearchParams(window.location.search).get('tgWebAppStartParam')
+            || (window as any).Telegram?.WebApp?.initDataUnsafe?.start_param
+            || '';
+          if (sp === 'anya_interview') setAnyaInterviewOpen(true);
+        }
         if (me?.isBanned) {
           setDeletedWhileBanned(me.accountDeleted === true);
           setCurrentScreen(me.accountDeleted === true ? 'deleted' : 'banned');
@@ -1171,15 +1180,6 @@ export const App: React.FC = () => {
             username: me.username || tgUser?.username || prev.username,
             age: me.age ? String(me.age) : prev.age,
             // Старые анкеты: если возраст не 25, его точно меняли руками
-        setAnyaPlasterOpen(Boolean(me.anyaPlasterOpen));
-        setMyAnyaPlaster(me.anyaPlaster || null);
-        setPlasterWelcomeSeenAt(me.plasterWelcomeSeenAt || null);
-        if (me.anyaPlasterOpen) {
-          const sp = new URLSearchParams(window.location.search).get('tgWebAppStartParam')
-            || (window as any).Telegram?.WebApp?.initDataUnsafe?.start_param
-            || '';
-          if (sp === 'anya_interview') setAnyaInterviewOpen(true);
-        }
             ageConfirmed: Boolean(me.ageConfirmed) || (Boolean(me.age) && Number(me.age) !== 25),
             analyticsAvailable: Boolean(me.analyticsAvailable),
             questionnaire: me.questionnaire,
@@ -2524,40 +2524,6 @@ export const App: React.FC = () => {
                   onDeleteAccount={handleDeleteAccount}
                   onAddToHome={() => setIsHomeTipOpen(true)}
                   cityStatus={cityStatus}
-                  onBack={() => {
-                    setFocusQuestionnaire(false);
-                    setFocusProfileSection(null);
-                    setFocusNearby(false);
-                    handleNavigate(lastMainTabRef.current || 'main');
-                  }}
-                />
-              ) : (
-                <ProfileLoading failed={meFailed} />
-              ))}
-
-            {currentScreen === 'games' && <GamesScreen initial={gameLaunch} onBack={() => setCurrentScreen('main')} onPhaseChange={setGamesPhase} />}
-
-            {currentScreen === 'main' && (
-              <MapScreen
-                users={usersSurface === 'map' ? users : []}
-                events={events}
-                currentUser={currentUser}
-                selectedUser={selectedUser}
-                onSelectUser={(u) => setSelectedUser(u)}
-                selectedGoal={selectedGoal}
-                onSelectGoal={handleSelectGoal}
-                onOpenProfile={() => handleNavigate('profile_edit')}
-                onJoinEvent={handleJoinEvent}
-                onUpdateLocation={handleUpdateLocation}
-                myPrefs={{ preferredGender: currentUser.preferredGender, preferredAgeRange: currentUser.preferredAgeRange, openToSerious: currentUser.openToSerious }}
-                peopleFilters={peopleFilters}
-                onChangePeopleFilters={setPeopleFilters}
-                peopleTotal={peopleTotal}
-                onSetShownLocation={async (c) => {
-                  const r = await api.setShownLocation(c);
-                  setCurrentUser(prev => ({ ...prev, shownCoordinates: r.shownCoordinates, locationManual: r.locationManual }));
-                }}
-                onSaveLiveStatus={handleSaveLiveStatusGlobal}
                   topPlasterSlot={anyaPlasterOpen ? (
                     <div className="mt-4 mb-2 rounded-zine bg-zine-cardElevated border border-zine-terracotta/30 p-3.5 space-y-2.5 shadow-zine-sm">
                       <div className="flex items-center justify-between gap-2">
@@ -2630,6 +2596,40 @@ export const App: React.FC = () => {
                       )}
                     </div>
                   ) : undefined}
+                  onBack={() => {
+                    setFocusQuestionnaire(false);
+                    setFocusProfileSection(null);
+                    setFocusNearby(false);
+                    handleNavigate(lastMainTabRef.current || 'main');
+                  }}
+                />
+              ) : (
+                <ProfileLoading failed={meFailed} />
+              ))}
+
+            {currentScreen === 'games' && <GamesScreen initial={gameLaunch} onBack={() => setCurrentScreen('main')} onPhaseChange={setGamesPhase} />}
+
+            {currentScreen === 'main' && (
+              <MapScreen
+                users={usersSurface === 'map' ? users : []}
+                events={events}
+                currentUser={currentUser}
+                selectedUser={selectedUser}
+                onSelectUser={(u) => setSelectedUser(u)}
+                selectedGoal={selectedGoal}
+                onSelectGoal={handleSelectGoal}
+                onOpenProfile={() => handleNavigate('profile_edit')}
+                onJoinEvent={handleJoinEvent}
+                onUpdateLocation={handleUpdateLocation}
+                myPrefs={{ preferredGender: currentUser.preferredGender, preferredAgeRange: currentUser.preferredAgeRange, openToSerious: currentUser.openToSerious }}
+                peopleFilters={peopleFilters}
+                onChangePeopleFilters={setPeopleFilters}
+                peopleTotal={peopleTotal}
+                onSetShownLocation={async (c) => {
+                  const r = await api.setShownLocation(c);
+                  setCurrentUser(prev => ({ ...prev, shownCoordinates: r.shownCoordinates, locationManual: r.locationManual }));
+                }}
+                onSaveLiveStatus={handleSaveLiveStatusGlobal}
                 showLiveStatusAnnouncement={isMeLoaded && currentUser.profileCompleted && currentUser.ageConfirmed &&
                   currentUser.legalVersion === LEGAL_VERSION && !invitePending && !inviteDeepLink &&
                   !sharedEvent && !matchPopupUser && !isActivityOpen && !isPollOpen && !isHomeTipOpen &&
@@ -2708,6 +2708,13 @@ export const App: React.FC = () => {
                 selectedGoal={selectedGoal}
                 onSelectGoal={handleSelectGoal}
                 onSelectUser={(u) => setSelectedUser(u)}
+                anyaPlasterOpen={anyaPlasterOpen}
+                myHasPlaster={Boolean(myAnyaPlaster && !myAnyaPlaster.hiddenByOwner)}
+                onOpenPlaster={(u, tab) => {
+                  if (u.anyaPlaster) setPlasterSheetTarget({ user: u, plaster: u.anyaPlaster, tab });
+                }}
+                onOpenWingInfo={() => setWingInfoOpen(true)}
+                onStartPlasterInterview={() => setAnyaInterviewOpen(true)}
                 onReact={handleReact}
                 onUnmatch={handleUnmatch}
                 onGoTogether={(u) => setGoTogetherWith(u)}
@@ -2742,13 +2749,6 @@ export const App: React.FC = () => {
                   setIsForYouOpen(true);
                 }}
                 wantNowSlot={
-                anyaPlasterOpen={anyaPlasterOpen}
-                myHasPlaster={Boolean(myAnyaPlaster && !myAnyaPlaster.hiddenByOwner)}
-                onOpenPlaster={(u, tab) => {
-                  if (u.anyaPlaster) setPlasterSheetTarget({ user: u, plaster: u.anyaPlaster, tab });
-                }}
-                onOpenWingInfo={() => setWingInfoOpen(true)}
-                onStartPlasterInterview={() => setAnyaInterviewOpen(true)}
                   <WantNowButton
                     availableUntil={currentUser.availableUntil}
                     isVisible={currentUser.isProfileActive !== false}
@@ -3093,6 +3093,10 @@ export const App: React.FC = () => {
               user={selectedUser}
               myGoals={currentUser.goals}
               onClose={() => setSelectedUser(null)}
+              onOpenPlaster={anyaPlasterOpen ? (u, tab) => {
+                if (u.anyaPlaster) setPlasterSheetTarget({ user: u, plaster: u.anyaPlaster, tab });
+              } : undefined}
+              onOpenWingInfo={anyaPlasterOpen ? () => setWingInfoOpen(true) : undefined}
               onReact={handleReact}
               onReported={handleUserReported}
               onGoTogether={(u) => {
@@ -3132,10 +3136,6 @@ export const App: React.FC = () => {
               setMeetupChatToast(null);
               setLinkedMeetupChat({ eventId: t.eventId, kind: 'group' });
             }}
-              onOpenPlaster={anyaPlasterOpen ? (u, tab) => {
-                if (u.anyaPlaster) setPlasterSheetTarget({ user: u, plaster: u.anyaPlaster, tab });
-              } : undefined}
-              onOpenWingInfo={anyaPlasterOpen ? () => setWingInfoOpen(true) : undefined}
           />
 
           <HostJoinToast
@@ -3607,50 +3607,6 @@ export const App: React.FC = () => {
             <ProfileInviteBanner onSeen={markProfileInviteSeen} onClose={() => { setInviteDismissed(true); setProfileInviteOpen(false); }} onContinue={() => { setInviteDismissed(true); setProfileInviteOpen(false); setFocusQuestionnaire(true); setCurrentScreen('profile_edit'); }} />
           )}
 
-          {matchPopupUser && (
-            <MatchModal
-              user={matchPopupUser}
-              myAvatarUrl={currentUser.avatarUrl}
-              onHello={() => setDirectChatWith({ id: matchPopupUser.telegramId, name: matchPopupUser.firstName, avatarUrl: matchPopupUser.avatarUrl })}
-              coin={matchCoin}
-              onClose={() => {
-                setMatchPopupUser(null);
-                playSerialJoy(); // взаимное «Пообщаться» — момент радости
-              }}
-            />
-          )}
-
-          {serialOn && <SerialDefs />}
-          {serialOn && !introSeen && isTab && !serialPlaying && isReleased(EPISODES[0]) && (
-            <SerialIntro
-              onClose={closeIntro}
-              onWatch={() => {
-                closeIntro();
-                setSerialPlaying({ ep: EPISODES[0], source: 'intro' });
-              }}
-            />
-          )}
-          {serialOn && serialSheetOpen && (
-            <SerialSheet
-              serial={serial}
-              unreadNews={unreadNews}
-              onOpen={(ep) => {
-                setSerialSheetOpen(false);
-                setSerialPlaying({ ep, source: 'shelf' });
-              }}
-              onOpenNews={() => {
-                setSerialSheetOpen(false);
-                handleNavigate('news');
-              }}
-              onClose={() => setSerialSheetOpen(false)}
-            />
-          )}
-
-          {serialOn && serialPlaying && (
-            <SerialPlayer
-              ep={serialPlaying.ep}
-              source={serialPlaying.source}
-              startFrame={serialPlaying.frame}
           {anyaPlasterOpen && myAnyaPlaster && !myAnyaPlaster.hiddenByOwner && !plasterWelcomeSeenAt && !plasterWelcomeDismissed && isTab && !inviteDeepLink && !selectedUser && !plasterManageOpen && !anyaInterviewOpen && !matchPopupUser && !directChatWith && (
             <PlasterWelcomeSheet
               avatarUrl={currentUser.avatarUrl}
@@ -3765,6 +3721,50 @@ export const App: React.FC = () => {
             />
           )}
 
+          {matchPopupUser && (
+            <MatchModal
+              user={matchPopupUser}
+              myAvatarUrl={currentUser.avatarUrl}
+              onHello={() => setDirectChatWith({ id: matchPopupUser.telegramId, name: matchPopupUser.firstName, avatarUrl: matchPopupUser.avatarUrl })}
+              coin={matchCoin}
+              onClose={() => {
+                setMatchPopupUser(null);
+                playSerialJoy(); // взаимное «Пообщаться» — момент радости
+              }}
+            />
+          )}
+
+          {serialOn && <SerialDefs />}
+          {serialOn && !introSeen && isTab && !serialPlaying && isReleased(EPISODES[0]) && (
+            <SerialIntro
+              onClose={closeIntro}
+              onWatch={() => {
+                closeIntro();
+                setSerialPlaying({ ep: EPISODES[0], source: 'intro' });
+              }}
+            />
+          )}
+          {serialOn && serialSheetOpen && (
+            <SerialSheet
+              serial={serial}
+              unreadNews={unreadNews}
+              onOpen={(ep) => {
+                setSerialSheetOpen(false);
+                setSerialPlaying({ ep, source: 'shelf' });
+              }}
+              onOpenNews={() => {
+                setSerialSheetOpen(false);
+                handleNavigate('news');
+              }}
+              onClose={() => setSerialSheetOpen(false)}
+            />
+          )}
+
+          {serialOn && serialPlaying && (
+            <SerialPlayer
+              ep={serialPlaying.ep}
+              source={serialPlaying.source}
+              startFrame={serialPlaying.frame}
               serial={serial}
               onClose={() => setSerialPlaying(null)}
               onOpen={(ep, source) => setSerialPlaying({ ep, source })}
