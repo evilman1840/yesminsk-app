@@ -14,6 +14,10 @@ import { useOpenUser } from '../../context/openUser';
 import { formatUserAreaLabel } from '../../config/belarusCities';
 import { PhoenixWingIcon } from './AnyaPlasterOverlay';
 
+// Пока функция советов помощницы Ани по чужой анкете выключена (чтобы не путали имя Ани с именем владельца анкеты).
+// Когда включим, текст уже явно поясняет, кто такая помощница Аня и чего ждать от ответа.
+export const ANYA_PROFILE_ASK_ENABLED: boolean = false;
+
 function pairSeed(viewerId?: number, targetId?: number): number {
   const a = Number(viewerId || 101) >>> 0;
   const b = Number(targetId || 709) >>> 0;
@@ -1298,16 +1302,23 @@ export const AnyaPlasterSheet: React.FC<AnyaPlasterSheetProps> = ({
             </p>
           )}
 
-          {/* Живой блок «Спросить Аню анонимно» */}
-          {askOpen && !isOwnPreview && (
+          {/* Блок совета от помощницы Ани по анкете (пока скрыт флагом ANYA_PROFILE_ASK_ENABLED) */}
+          {ANYA_PROFILE_ASK_ENABLED && askOpen && !isOwnPreview && (
             <div className="rounded-zine bg-zine-card border border-zine-border p-3.5 space-y-2.5">
-              <div className="flex items-center gap-2">
+              <div className="flex items-start gap-2.5">
                 <img
                   src="/anya-plaster/anya-avatar.webp"
-                  alt="Аня"
-                  className="w-7 h-7 rounded-full object-cover border border-zine-terracotta shrink-0"
+                  alt="Помощница Аня"
+                  className="w-8 h-8 rounded-full object-cover border border-zine-terracotta shrink-0 mt-0.5"
                 />
-                <span className="text-sm2 font-bold">Аня ответит анонимно по этой анкете</span>
+                <div className="min-w-0">
+                  <p className="text-sm2 font-bold text-zine-ink leading-snug">
+                    Помощница Аня подскажет по этой анкете
+                  </p>
+                  <p className="text-cap text-zine-inkMuted leading-snug mt-0.5">
+                    Посоветует, чем вы похожи и с чего проще начать разговор. Ответ увидишь только ты.
+                  </p>
+                </div>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {quickQuestions.map((q) => (
@@ -1330,20 +1341,20 @@ export const AnyaPlasterSheet: React.FC<AnyaPlasterSheetProps> = ({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') void sendQuestion();
                   }}
-                  placeholder="Напиши короткий вопрос Ане..."
+                  placeholder="Спроси помощницу Аню об этой анкете..."
                   className="flex-1 min-h-[44px] px-3 rounded-xl bg-zine-cardElevated border border-zine-border text-sm2 text-zine-ink"
                 />
                 <button
                   type="button"
                   disabled={asking || !question.trim()}
                   onClick={() => void sendQuestion()}
-                  aria-label="Отправить вопрос Ане"
+                  aria-label="Отправить вопрос помощнице Ане"
                   className="w-11 min-h-[44px] rounded-xl bg-zine-terracotta text-white flex items-center justify-center disabled:opacity-45 cursor-pointer"
                 >
                   <Send size={18} />
                 </button>
               </div>
-              {asking && <p className="text-cap text-zine-inkMuted animate-pulse">Аня смотрит анкету и формулирует ответ...</p>}
+              {asking && <p className="text-cap text-zine-inkMuted animate-pulse">Помощница Аня смотрит анкету и готовит совет...</p>}
               {askError && <p className="text-cap text-zine-terracotta font-semibold">{askError}</p>}
               {anyaAnswer && (
                 <div className="rounded-xl bg-zine-cardElevated border border-zine-terracotta/30 p-3 text-sm2 text-zine-ink">
@@ -1355,7 +1366,7 @@ export const AnyaPlasterSheet: React.FC<AnyaPlasterSheetProps> = ({
         </div>
 
         {/* Кнопки внизу */}
-        {!isOwnPreview && (
+        {!isOwnPreview && (Boolean(onWave) || ANYA_PROFILE_ASK_ENABLED) && (
           <footer className="px-4 pt-2 flex flex-col gap-2 shrink-0 border-t border-zine-border/70">
             {onWave && (
               <button
@@ -1370,21 +1381,30 @@ export const AnyaPlasterSheet: React.FC<AnyaPlasterSheetProps> = ({
                 👋 Пообщаться
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                telegramService.haptic('light');
-                setAskOpen((v) => !v);
-              }}
-              className="w-full min-h-[44px] px-3 rounded-zine-sm bg-zine-cardElevated border border-zine-border text-zine-ink font-bold text-sm2 flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer"
-            >
-              <img
-                src="/anya-plaster/anya-avatar.webp"
-                alt=""
-                className="w-6 h-6 rounded-full object-cover border border-zine-terracotta/60 shrink-0"
-              />
-              <span>Спросить Аню анонимно</span>
-            </button>
+            {ANYA_PROFILE_ASK_ENABLED && (
+              <button
+                type="button"
+                onClick={() => {
+                  telegramService.haptic('light');
+                  setAskOpen((v) => !v);
+                }}
+                className="w-full min-h-[48px] px-3 py-1.5 rounded-zine-sm bg-zine-cardElevated border border-zine-border text-zine-ink flex items-center justify-center gap-2.5 active:scale-[0.98] transition-transform cursor-pointer text-left"
+              >
+                <img
+                  src="/anya-plaster/anya-avatar.webp"
+                  alt=""
+                  className="w-7 h-7 rounded-full object-cover border border-zine-terracotta/60 shrink-0"
+                />
+                <span className="min-w-0">
+                  <span className="block font-bold text-sm2 leading-tight">
+                    Совет от помощницы Ани по анкете
+                  </span>
+                  <span className="block text-[11px] font-medium text-zine-inkMuted leading-tight mt-0.5">
+                    Подскажет, с чего начать · человек об этом не узнает
+                  </span>
+                </span>
+              </button>
+            )}
           </footer>
         )}
       </div>
@@ -1570,15 +1590,22 @@ export const AnyaSynergySheet: React.FC<{
             )}
           </div>
 
-          {askOpen && (
+          {ANYA_PROFILE_ASK_ENABLED && askOpen && (
             <div className="rounded-zine bg-zine-card border border-zine-border p-3.5 space-y-2.5">
-              <div className="flex items-center gap-2">
+              <div className="flex items-start gap-2.5">
                 <img
                   src="/anya-plaster/anya-avatar.webp"
-                  alt="Аня"
-                  className="w-7 h-7 rounded-full object-cover border border-zine-terracotta shrink-0"
+                  alt="Помощница Аня"
+                  className="w-8 h-8 rounded-full object-cover border border-zine-terracotta shrink-0 mt-0.5"
                 />
-                <span className="text-sm2 font-bold">Аня ответит анонимно по этой анкете</span>
+                <div className="min-w-0">
+                  <p className="text-sm2 font-bold text-zine-ink leading-snug">
+                    Помощница Аня подскажет по этой анкете
+                  </p>
+                  <p className="text-cap text-zine-inkMuted leading-snug mt-0.5">
+                    Посоветует, чем вы похожи и с чего проще начать разговор. Ответ увидишь только ты.
+                  </p>
+                </div>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {['С какого повода лучше начать?', 'Легко ли завязать разговор?'].map((q) => (
@@ -1601,20 +1628,20 @@ export const AnyaSynergySheet: React.FC<{
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') void sendQuestion();
                   }}
-                  placeholder="Напиши короткий вопрос Ане..."
+                  placeholder="Спроси помощницу Аню об этой анкете..."
                   className="flex-1 min-h-[44px] px-3 rounded-xl bg-zine-cardElevated border border-zine-border text-sm2 text-zine-ink"
                 />
                 <button
                   type="button"
                   disabled={asking || !question.trim()}
                   onClick={() => void sendQuestion()}
-                  aria-label="Отправить вопрос Ане"
+                  aria-label="Отправить вопрос помощнице Ане"
                   className="w-11 min-h-[44px] rounded-xl bg-zine-terracotta text-white flex items-center justify-center disabled:opacity-45 cursor-pointer"
                 >
                   <Send size={18} />
                 </button>
               </div>
-              {asking && <p className="text-cap text-zine-inkMuted animate-pulse">Аня смотрит анкету...</p>}
+              {asking && <p className="text-cap text-zine-inkMuted animate-pulse">Помощница Аня смотрит анкету и готовит совет...</p>}
               {askError && <p className="text-cap text-zine-terracotta font-semibold">{askError}</p>}
               {anyaAnswer && (
                 <div className="rounded-xl bg-zine-cardElevated border border-zine-terracotta/30 p-3 text-sm2 text-zine-ink">
@@ -1625,36 +1652,47 @@ export const AnyaSynergySheet: React.FC<{
           )}
         </div>
 
-        <footer className="px-4 pt-2 flex flex-col gap-2 shrink-0 border-t border-zine-border/70">
-          {onWave && (
-            <button
-              type="button"
-              onClick={() => {
-                telegramService.haptic('medium');
-                onClose();
-                onWave();
-              }}
-              className="w-full min-h-[48px] rounded-zine-sm bg-zine-terracotta text-white font-bold text-body active:scale-[0.98] transition-transform cursor-pointer"
-            >
-              👋 Пообщаться
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              telegramService.haptic('light');
-              setAskOpen((v) => !v);
-            }}
-            className="w-full min-h-[44px] px-3 rounded-zine-sm bg-zine-cardElevated border border-zine-border text-zine-ink font-bold text-sm2 flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer"
-          >
-            <img
-              src="/anya-plaster/anya-avatar.webp"
-              alt=""
-              className="w-6 h-6 rounded-full object-cover border border-zine-terracotta/60 shrink-0"
-            />
-            <span>Спросить Аню анонимно</span>
-          </button>
-        </footer>
+        {(Boolean(onWave) || ANYA_PROFILE_ASK_ENABLED) && (
+          <footer className="px-4 pt-2 flex flex-col gap-2 shrink-0 border-t border-zine-border/70">
+            {onWave && (
+              <button
+                type="button"
+                onClick={() => {
+                  telegramService.haptic('medium');
+                  onClose();
+                  onWave();
+                }}
+                className="w-full min-h-[48px] rounded-zine-sm bg-zine-terracotta text-white font-bold text-body active:scale-[0.98] transition-transform cursor-pointer"
+              >
+                👋 Пообщаться
+              </button>
+            )}
+            {ANYA_PROFILE_ASK_ENABLED && (
+              <button
+                type="button"
+                onClick={() => {
+                  telegramService.haptic('light');
+                  setAskOpen((v) => !v);
+                }}
+                className="w-full min-h-[48px] px-3 py-1.5 rounded-zine-sm bg-zine-cardElevated border border-zine-border text-zine-ink flex items-center justify-center gap-2.5 active:scale-[0.98] transition-transform cursor-pointer text-left"
+              >
+                <img
+                  src="/anya-plaster/anya-avatar.webp"
+                  alt=""
+                  className="w-7 h-7 rounded-full object-cover border border-zine-terracotta/60 shrink-0"
+                />
+                <span className="min-w-0">
+                  <span className="block font-bold text-sm2 leading-tight">
+                    Совет от помощницы Ани по анкете
+                  </span>
+                  <span className="block text-[11px] font-medium text-zine-inkMuted leading-tight mt-0.5">
+                    Подскажет, с чего начать · человек об этом не узнает
+                  </span>
+                </span>
+              </button>
+            )}
+          </footer>
+        )}
       </div>
     </div>
   );
