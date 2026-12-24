@@ -763,6 +763,17 @@ class ApiService {
       {method:'POST',body:JSON.stringify({action})},true);
   }
 
+  async setMeetupTimeRequest(
+    id: string,
+    payload: { slot: import('../types').TimeRequestSlot | null; note?: string; notify?: boolean }
+  ) {
+    return this.request<{ myTimeRequest: import('../types').MyTimeRequest | null; timeRequestsCount: number }>(
+      `/events/${encodeURIComponent(id)}/time-request`,
+      { method: 'POST', body: JSON.stringify(payload) },
+      true
+    );
+  }
+
   async setEventLike(eventId: string, liked: boolean): Promise<{ isLiked: boolean; likesCount: number }> {
     return this.request(`/events/${eventId}/like`, { method: 'POST', body: JSON.stringify({ liked }) }, true);
   }

@@ -1,8 +1,9 @@
 import { MeetupInterest } from './MeetupInterest';
+import { HostTimeRequestsCard, TimeRequestSheet, timeRequestShort } from './TimeRequestSheet';
 import { useAnalyticsView } from '../../analytics/hooks';
 import React, { useEffect, useRef, useState } from 'react';
 import { thumb } from '../../utils/thumb';
-import { Check, ChevronDown, Clock, MapPin, Users, Send, Share2, Navigation, Loader2, UserMinus, Pencil, Minus, Plus, Edit2, Trash2, Repeat2, MessageCircle, MessagesSquare, ExternalLink } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Clock, MapPin, Users, Send, Share2, Navigation, Loader2, UserMinus, Pencil, Minus, Plus, Edit2, Trash2, Repeat2, MessageCircle, MessagesSquare, ExternalLink } from 'lucide-react';
 import { AppEvent, JoinOptions, MeetupChatKind, eventCategoryOf, EVENT_TAGS, companyNote, SUPPORT_RULES, audienceLabel, isGathering, isUnclaimedExternal } from '../../types';
 import { HelpLine } from './HelpLine';
 import { telegramService } from '../../services/telegram';
@@ -89,10 +90,12 @@ export const EventDetails: React.FC<{
     setPhotoViewerIndex(null);
     setByRequestInfoOpen(false);
     setComfortOpen(false);
+    setIsTimeRequestOpen(false);
   }, [eventProp]);
   const [photoViewerIndex, setPhotoViewerIndex] = useState<number | null>(null);
   const [byRequestInfoOpen, setByRequestInfoOpen] = useState(false);
   const [comfortOpen, setComfortOpen] = useState(false);
+  const [isTimeRequestOpen, setIsTimeRequestOpen] = useState(false);
   const [isConfirming, setIsConfirming] = useState(false);
   const [removing, setRemoving] = useState<{ telegramId: number; name: string } | null>(null);
   const [counting, setCounting] = useState<{ telegramId: number; name: string; people: number } | null>(null); // «По записи»: сколько человек
@@ -349,6 +352,25 @@ export const EventDetails: React.FC<{
             )}
           </span>
         </div>
+        {!isCreator && !event.isJoined && !isStarted && !notForMe && !unclaimedExt && (
+          <button
+            type="button"
+            onClick={() => {
+              telegramService.haptic('light');
+              setIsTimeRequestOpen(true);
+            }}
+            className={`w-full min-h-[44px] px-4 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer active:scale-[0.99] transition-transform ${
+              event.myTimeRequest ? 'bg-zine-sage/10 text-zine-sage' : 'bg-zine-card/60 text-zine-terracotta'
+            }`}
+          >
+            <span className="min-w-0 text-sm2 font-semibold leading-snug">
+              {event.myTimeRequest
+                ? `🕒 Твоё пожелание: ${timeRequestShort(event.myTimeRequest.slot)} · изменить`
+                : '🕒 Хочется, но время не подходит?'}
+            </span>
+            <ChevronRight size={17} className="shrink-0 opacity-80" aria-hidden="true" />
+          </button>
+        )}
         <button onClick={() => lat && telegramService.openLink(routeUrl)} className="w-full px-4 py-3 flex items-center gap-3 text-left cursor-pointer">
           <MapPin size={19} className="shrink-0 text-zine-terracotta" />
           <span className="min-w-0 text-body text-zine-ink underline decoration-zine-border underline-offset-4">
@@ -412,6 +434,7 @@ export const EventDetails: React.FC<{
       )}
 
       {event.welcome && <p className="font-bold text-sm2 text-zine-sage">🤝 {event.creator.name} · «{event.welcome}»</p>}
+      {isCreator && <HostTimeRequestsCard event={event} joinedCount={others.length} isStarted={isStarted} />}
       <MeetupInterest event={event} host={isCreator} full={isFull}/>
       {event.description && (
         <section className="mt-5">
@@ -1071,6 +1094,13 @@ export const EventDetails: React.FC<{
             applyUpdate(updated);
             setIsClaimOpen(false);
           }}
+        />
+      )}
+      {isTimeRequestOpen && (
+        <TimeRequestSheet
+          event={event}
+          onClose={() => setIsTimeRequestOpen(false)}
+          onSaved={(myTimeRequest) => setLocalEvent({ ...event, myTimeRequest })}
         />
       )}
       {isJoinOpen && <JoinSheet event={event} onConfirm={async (o) => onJoin(o)} onLeave={async () => onJoin(null)} onClose={() => setIsJoinOpen(false)} />}

@@ -336,9 +336,25 @@ export interface ForYouItem {
   wishId?: string;
 }
 
+export type TimeRequestSlot = 'late' | 'later_same_day' | 'weekday_evening' | 'weekend';
+
+export interface MyTimeRequest {
+  slot: TimeRequestSlot;
+  note?: string;
+  notify?: boolean;
+}
+
+export interface HostTimeRequestsSummary {
+  total: number;
+  slots: { slot: TimeRequestSlot; count: number }[];
+  notes: string[];
+}
+
 export interface AppEvent {
   welcome?: string;
   watch?: 'remind'|'seat'|null;
+  myTimeRequest?: MyTimeRequest | null;
+  timeRequests?: HostTimeRequestsSummary;
   hostStats?: {seen:number;opened:number;joined:number;confirmed:number;attended:number|null};
   id: string;
   external?: EventExternal;
