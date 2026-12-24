@@ -2,7 +2,7 @@ import { Duration, GatherPreview, GatherSuccess, cost, tones } from '../componen
 import { NavDrawerSlot } from '../components/common/AppNavOverlays';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { thumb, NO_PHOTO } from '../utils/thumb';
-import { Plus, Check, Loader2, Edit2, Trash2, Repeat2, Navigation, MapPinned, Share2, ChevronRight, CalendarDays, ChevronDown, Star, EyeOff, SlidersHorizontal, X, MapPin } from 'lucide-react';
+import { Plus, Check, Clock, Loader2, Edit2, Trash2, Repeat2, Navigation, MapPinned, Share2, ChevronRight, CalendarDays, ChevronDown, Star, EyeOff, SlidersHorizontal, X, MapPin } from 'lucide-react';
 import { AppEvent, AudienceGender, audienceLabel, EventCategory, EVENT_CATEGORIES_CONFIG, LEGACY_CATEGORIES, isLegacyCategory, eventCategoryOf, isGathering, isUnclaimedExternal, EventTag, EVENT_TAGS, JoinOptions, EventWhen, EVENT_WHEN, matchesWhen, EventPayload, EventTemplate, TemplateField, CUSTOM_TEMPLATE, SUPPORT_RULES, MeetupCreateRequest, MeetupPlace, MeetupFormSource, PlaceItem, WishSummaryItem, WishWindow, PayTo, UserProfile } from '../types';
 import { telegramService } from '../services/telegram';
 import { api } from '../services/api';
@@ -3173,18 +3173,61 @@ export const EventReel: React.FC<{
             <span className="truncate">{cat.label}</span>
           </span>
         )}
-        <span
-          className={`absolute ${
-            spotlight
-              ? 'left-3 top-14 max-w-[calc(100%-24px)] h-10 px-3.5 text-body'
-              : unclaimedExt
-                ? 'left-2.5 bottom-2.5 max-w-[calc(100%-82px)] h-8 px-3 text-sm2'
-                : 'left-3 bottom-3 max-w-[calc(100%-24px)] h-10 px-3.5 text-body'
-          } rounded-full bg-black/65 backdrop-blur-sm text-white font-bold flex items-center whitespace-nowrap pointer-events-none truncate`}
-        >
-          <span className="truncate">{coverDate(ev.dateTime)}</span>
-          {ev.durationMinutes ? <span className="ml-1 font-normal text-white/75 shrink-0">· {M.duration(ev.durationMinutes)}</span> : null}
-        </span>
+        {!spotlight && !unclaimedExt && canSuggestTime && onSuggestTime ? (
+          <button
+            type="button"
+            data-no-swipe
+            onClick={(e) => {
+              e.stopPropagation();
+              telegramService.haptic('light');
+              onSuggestTime();
+            }}
+            aria-label={`${coverDate(ev.dateTime)}. ${
+              ev.myTimeRequest
+                ? `Твоё пожелание: ${timeRequestShort(ev.myTimeRequest.slot)}`
+                : 'Хочется, но другое время?'
+            }`}
+            className="absolute left-3 bottom-3 z-10 max-w-[calc(100%-24px)] rounded-[20px] bg-black/70 backdrop-blur-md border border-white/15 px-3.5 py-2 text-left shadow-[0_8px_22px_rgba(0,0,0,0.32)] active:scale-[0.98] transition-transform cursor-pointer"
+          >
+            <span className="flex items-center whitespace-nowrap text-body font-bold text-white leading-tight truncate">
+              <span className="truncate">{coverDate(ev.dateTime)}</span>
+              {ev.durationMinutes ? <span className="ml-1 font-normal text-white/75 shrink-0">· {M.duration(ev.durationMinutes)}</span> : null}
+            </span>
+            <span
+              className={`mt-1 flex items-center gap-1 whitespace-nowrap text-[12px] font-semibold leading-none ${
+                ev.myTimeRequest ? 'text-[#B4F0C7]' : 'text-[#FFD8A8]'
+              }`}
+            >
+              {ev.myTimeRequest ? (
+                <>
+                  <Check size={12} strokeWidth={2.8} className="shrink-0 text-[#8FE3A8]" aria-hidden />
+                  <span className="truncate">Твоё время: {timeRequestShort(ev.myTimeRequest.slot).toLowerCase()}</span>
+                </>
+              ) : (
+                <>
+                  <Clock size={11.5} strokeWidth={2.4} className="shrink-0 text-[#FFB66E]" aria-hidden />
+                  <span className="truncate underline decoration-[#FFD8A8]/45 underline-offset-[3px]">
+                    Хочется, но другое время?
+                  </span>
+                </>
+              )}
+              <ChevronRight size={13} strokeWidth={2.5} className="shrink-0 opacity-90 -ml-0.5" aria-hidden />
+            </span>
+          </button>
+        ) : (
+          <span
+            className={`absolute ${
+              spotlight
+                ? 'left-3 top-14 max-w-[calc(100%-24px)] h-10 px-3.5 text-body'
+                : unclaimedExt
+                  ? 'left-2.5 bottom-2.5 max-w-[calc(100%-82px)] h-8 px-3 text-sm2'
+                  : 'left-3 bottom-3 max-w-[calc(100%-24px)] h-10 px-3.5 text-body'
+            } rounded-full bg-black/65 backdrop-blur-sm text-white font-bold flex items-center whitespace-nowrap pointer-events-none truncate`}
+          >
+            <span className="truncate">{coverDate(ev.dateTime)}</span>
+            {ev.durationMinutes ? <span className="ml-1 font-normal text-white/75 shrink-0">· {M.duration(ev.durationMinutes)}</span> : null}
+          </span>
+        )}
         {!spotlight && !unclaimedExt && (
           <span className="absolute right-3 top-3 h-9 pl-1 pr-3 text-sm2 bg-black/65 rounded-full backdrop-blur-sm text-white font-bold flex items-center gap-1.5 whitespace-nowrap pointer-events-none">
             <span className="flex -space-x-2">
@@ -3224,28 +3267,6 @@ export const EventReel: React.FC<{
         }}
         className={`shrink-0 ${unclaimedExt ? 'px-3.5 pt-2' : 'px-4 pt-3'} text-zine-ink cursor-pointer`}
       >
-        {canSuggestTime && onSuggestTime && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              telegramService.haptic('light');
-              onSuggestTime();
-            }}
-            className={`mb-2 w-full min-h-[44px] px-3 rounded-zine-sm border flex items-center justify-between gap-2 text-left active:scale-[0.99] transition-transform cursor-pointer ${
-              ev.myTimeRequest
-                ? 'bg-zine-sage/10 border-zine-sage/35 text-zine-sage'
-                : 'bg-zine-card border-zine-border text-zine-terracotta'
-            }`}
-          >
-            <span className="min-w-0 text-sm2 font-semibold truncate">
-              {ev.myTimeRequest
-                ? `🕒 Твоё пожелание: ${timeRequestShort(ev.myTimeRequest.slot)}`
-                : '🕒 Хочется, но время не подходит?'}
-            </span>
-            <ChevronRight size={16} className="shrink-0 opacity-80" aria-hidden />
-          </button>
-        )}
         {/* Одна строка: пометки значками, цена и метки шаблона («💸 Платно»); категория — на обложке. Не влезает — листается */}
         <div data-no-swipe className="-mx-4 px-4 flex items-center gap-2 overflow-x-auto no-scrollbar fade-right text-sm2 font-semibold text-zine-inkMuted whitespace-nowrap empty:hidden">
           {(ev.tags || []).length > 0 && (
