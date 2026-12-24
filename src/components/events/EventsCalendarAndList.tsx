@@ -18,6 +18,7 @@ import { MEETUP_TEXTS as M, priceLabel } from '../../texts/meetups';
 import { eventTemplateEmoji } from '../../utils/meetupTemplates';
 import { formatEventLocation } from '../../config/belarusCities';
 import { HostBadges } from '../common/HostBadges';
+import { timeRequestShort } from '../common/TimeRequestSheet';
 
 /** Локальный ключ даты YYYY-MM-DD в часовом поясе устройства */
 export const toLocalDateKey = (dateOrIso: Date | string): string => {
@@ -395,6 +396,7 @@ export const EventsDayListView: React.FC<{
   onRepeat: (ev: AppEvent) => void;
   onCreateNew: () => void;
   onToggleLike?: (ev: AppEvent) => void;
+  onSuggestTime?: (ev: AppEvent) => void;
 }> = ({
   events,
   templates,
@@ -407,7 +409,8 @@ export const EventsDayListView: React.FC<{
   onLeave,
   onEdit,
   onRepeat,
-  onCreateNew
+  onCreateNew,
+  onSuggestTime
 }) => {
   // Группируем по локальному дню в хронологическом порядке, чтобы удобно планировать неделю
   const sections = useMemo(() => {
@@ -458,6 +461,10 @@ export const EventsDayListView: React.FC<{
               const isStarted = new Date(ev.dateTime).getTime() <= Date.now();
               const isJoining = joiningId === String(ev.id);
               const people = ev.participants?.length ? ev.participants : unclaimedExt ? [] : [ev.creator];
+              const hasOtherParticipants = ev.participants?.length
+                ? ev.participants.some((p) => Number(p.telegramId) !== Number(ev.creator?.telegramId))
+                : (ev.participantsCount || 0) > 1;
+              const canSuggestTime = !isCreator && !ev.isJoined && !isStarted && !notForMe && !unclaimedExt && !hasOtherParticipants;
               const priceText = priceLabel(ev);
               const audText = audienceLabel(ev);
 
@@ -543,6 +550,29 @@ export const EventsDayListView: React.FC<{
                       </div>
                     </div>
                   </div>
+
+                  {canSuggestTime && onSuggestTime && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        telegramService.haptic('light');
+                        onSuggestTime(ev);
+                      }}
+                      className={`mt-2.5 w-full min-h-[44px] px-3 rounded-zine-sm border flex items-center justify-between gap-2 text-left active:scale-[0.99] transition-transform cursor-pointer ${
+                        ev.myTimeRequest
+                          ? 'bg-zine-sage/10 border-zine-sage/35 text-zine-sage'
+                          : 'bg-zine-card border-zine-border text-zine-terracotta'
+                      }`}
+                    >
+                      <span className="min-w-0 text-cap font-bold truncate">
+                        {ev.myTimeRequest
+                          ? `🕒 Твоё пожелание: ${timeRequestShort(ev.myTimeRequest.slot)}`
+                          : '🕒 Хочется, но время не подходит?'}
+                      </span>
+                      <ChevronRight size={15} className="shrink-0 opacity-80" aria-hidden />
+                    </button>
+                  )}
 
                   {/* Нижняя полоса карточки: кто идёт + кнопка действия ≥ 44px */}
                   <div className="mt-3 pt-2.5 border-t border-zine-border/60 flex items-center justify-between gap-2">

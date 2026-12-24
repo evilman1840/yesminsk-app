@@ -17,6 +17,7 @@ import { SwipeReel } from '../components/ui/SwipeReel';
 import { MapPicker } from '../components/common/MapPicker';
 import { plural } from '../components/common/EventDetails';
 import { MeetupDetailsSheet } from '../components/common/MeetupDetailsSheet';
+import { TimeRequestSheet, timeRequestShort } from '../components/common/TimeRequestSheet';
 import { JoinSheet } from '../components/common/JoinSheet';
 import { formatDistance } from '../components/common/UserBottomSheet';
 import { loadSeenEvents, markEventSeen } from '../utils/seenEvents';
@@ -415,6 +416,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   const [joiningId, setJoiningId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [detailsEventId, setDetailsEventId] = useState<string | null>(null);
+  const [timeRequestEventId, setTimeRequestEventId] = useState<string | null>(null);
   const [, setHiddenVersion] = useState(0); // перерисовать после «Неинтересно»
   // Уже пролистанные сходки — в конец ленты. Список берём при открытии, чтобы карточки не прыгали, пока листаешь
   const [seenAtOpen] = useState<Set<string>>(() => loadSeenEvents());
@@ -1639,6 +1641,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
           alwaysShowCity={belarusView}
           joiningId={joiningId}
           onOpenDetails={(ev) => setDetailsEventId(String(ev.id))}
+          onSuggestTime={(ev) => setTimeRequestEventId(String(ev.id))}
           onJoin={(ev) => (ev.myApproved ? setDetailsEventId(String(ev.id)) : setJoinEventId(String(ev.id)))}
           onLeave={async (ev) => {
             if (!(await telegramService.confirm(M.notGoingConfirm(ev.title), { okText: M.notGoingOk, destructive: true }))) return;
@@ -1716,6 +1719,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                 onRepeat={() => handleOpenRepeatModal(ev)}
                 onDelete={() => handleDeleteEvent(ev)}
                 onOpenDetails={() => setDetailsEventId(String(ev.id))}
+                onSuggestTime={() => setTimeRequestEventId(String(ev.id))}
                 onSeen={() => markEventSeen(String(ev.id))}
                 onNotInterested={() => {
                   notInterestedEvents.add(String(ev.id));
@@ -2860,6 +2864,19 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
         );
       })()}
 
+      {(() => {
+        const timeRequestEvent = timeRequestEventId
+          ? events.find((e) => String(e.id) === timeRequestEventId) || likedEvents.find((e) => String(e.id) === timeRequestEventId) || null
+          : null;
+        return timeRequestEvent ? (
+          <TimeRequestSheet
+            event={timeRequestEvent}
+            onClose={() => setTimeRequestEventId(null)}
+            onSaved={() => {}}
+          />
+        ) : null;
+      })()}
+
       {isWishOpen && (
         <WishSheet
           places={places}
@@ -2970,6 +2987,7 @@ export const EventReel: React.FC<{
   onRepeat?: () => void; // своя прошедшая сходка: вместо «Изменить» — «Повторить»
   onDelete: () => void;
   onOpenDetails: () => void;
+  onSuggestTime?: () => void;
   onNotInterested: () => void;
   onSeen?: () => void;
   emoji?: string | null;
@@ -2977,7 +2995,7 @@ export const EventReel: React.FC<{
   alwaysShowCity?: boolean;
   // Сходка в ленте «Людей»: тёмная карточка с подписью, кто из знакомых идёт, и толчок вибрацией при остановке
   spotlight?: { label: string; friendIds: Set<number> };
-}> = ({ event: ev, isFirst, isCreator, isJoining, isDeleting, onJoin, onLeave, onEdit, onRepeat, onDelete, onOpenDetails, onNotInterested, onSeen, emoji, viewerCityId, alwaysShowCity, spotlight }) => {
+}> = ({ event: ev, isFirst, isCreator, isJoining, isDeleting, onJoin, onLeave, onEdit, onRepeat, onDelete, onOpenDetails, onSuggestTime, onNotInterested, onSeen, emoji, viewerCityId, alwaysShowCity, spotlight }) => {
   const [isConfirming, setIsConfirming] = useState(false);
   // Карточка видна больше секунды — считаем просмотренной
   const reelRef = useRef<HTMLDivElement>(null);
@@ -3032,6 +3050,10 @@ export const EventReel: React.FC<{
 
   const isPending = ev.isJoined && (ev.myPending ?? (ev.byRequest && !ev.myApproved));
   const isStarted = new Date(ev.dateTime).getTime() <= Date.now();
+  const hasOtherParticipants = ev.participants?.length
+    ? ev.participants.some((p) => Number(p.telegramId) !== Number(ev.creator?.telegramId))
+    : (ev.participantsCount || 0) > 1;
+  const canSuggestTime = !isCreator && !ev.isJoined && !isStarted && !notForMe && !unclaimedExt && !hasOtherParticipants;
 
   return (
     <SwipeReel
@@ -3202,6 +3224,28 @@ export const EventReel: React.FC<{
         }}
         className={`shrink-0 ${unclaimedExt ? 'px-3.5 pt-2' : 'px-4 pt-3'} text-zine-ink cursor-pointer`}
       >
+        {canSuggestTime && onSuggestTime && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              telegramService.haptic('light');
+              onSuggestTime();
+            }}
+            className={`mb-2 w-full min-h-[44px] px-3 rounded-zine-sm border flex items-center justify-between gap-2 text-left active:scale-[0.99] transition-transform cursor-pointer ${
+              ev.myTimeRequest
+                ? 'bg-zine-sage/10 border-zine-sage/35 text-zine-sage'
+                : 'bg-zine-card border-zine-border text-zine-terracotta'
+            }`}
+          >
+            <span className="min-w-0 text-sm2 font-semibold truncate">
+              {ev.myTimeRequest
+                ? `🕒 Твоё пожелание: ${timeRequestShort(ev.myTimeRequest.slot)}`
+                : '🕒 Хочется, но время не подходит?'}
+            </span>
+            <ChevronRight size={16} className="shrink-0 opacity-80" aria-hidden />
+          </button>
+        )}
         {/* Одна строка: пометки значками, цена и метки шаблона («💸 Платно»); категория — на обложке. Не влезает — листается */}
         <div data-no-swipe className="-mx-4 px-4 flex items-center gap-2 overflow-x-auto no-scrollbar fade-right text-sm2 font-semibold text-zine-inkMuted whitespace-nowrap empty:hidden">
           {(ev.tags || []).length > 0 && (
