@@ -593,7 +593,10 @@ export interface MeetupCreateRequest {
   opt?: string;         // предвыбранный вариант доп. поля (вид спорта)
   invite?: { id: number; name: string }[]; // «Позвать в компанию» из «Тоже хотят»
   buddy?: { id: number; name: string };    // «👯 Пойдём вместе» → «Собери свою сходку»: кого бот позовёт после публикации
-  // Предзаполнение из персональной записки-черновика «от Миши»
+  // Только на клиенте: подготовка формы из записки
+  presetGender?: AudienceGender;
+  presetAgeMin?: number;
+  presetAgeMax?: number;
   presetTitle?: string;
   presetDescription?: string;
   presetCategory?: EventCategory;

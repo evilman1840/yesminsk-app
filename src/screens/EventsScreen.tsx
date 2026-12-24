@@ -3,7 +3,7 @@ import { NavDrawerSlot } from '../components/common/AppNavOverlays';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { thumb, NO_PHOTO } from '../utils/thumb';
 import { Plus, Check, Loader2, Edit2, Trash2, Repeat2, Navigation, MapPinned, Share2, ChevronRight, CalendarDays, ChevronDown, Star, EyeOff, SlidersHorizontal, X, MapPin } from 'lucide-react';
-import { AppEvent, AudienceGender, audienceLabel, EventCategory, EVENT_CATEGORIES_CONFIG, LEGACY_CATEGORIES, isLegacyCategory, eventCategoryOf, isGathering, isUnclaimedExternal, EventTag, EVENT_TAGS, JoinOptions, EventWhen, EVENT_WHEN, matchesWhen, EventPayload, EventTemplate, TemplateField, CUSTOM_TEMPLATE, SUPPORT_RULES, MeetupCreateRequest, MeetupPlace, MeetupFormSource, PlaceItem, WishSummaryItem, WishWindow, MeetupStats, PayTo, UserProfile } from '../types';
+import { AppEvent, AudienceGender, audienceLabel, EventCategory, EVENT_CATEGORIES_CONFIG, LEGACY_CATEGORIES, isLegacyCategory, eventCategoryOf, isGathering, isUnclaimedExternal, EventTag, EVENT_TAGS, JoinOptions, EventWhen, EVENT_WHEN, matchesWhen, EventPayload, EventTemplate, TemplateField, CUSTOM_TEMPLATE, SUPPORT_RULES, MeetupCreateRequest, MeetupPlace, MeetupFormSource, PlaceItem, WishSummaryItem, WishWindow, PayTo, UserProfile } from '../types';
 import { telegramService } from '../services/telegram';
 import { api } from '../services/api';
 import { BottomSheet } from '../components/ui/BottomSheet';
@@ -28,7 +28,8 @@ import { PhotoPicker, PickedPhoto, photoFromUrl, photoSrc } from '../components/
 import { PHOTO_TEXTS } from '../texts/photos';
 import { BUDDY_TEXTS } from '../texts/buddies';
 import { WishSheet, DELICATE_KINDS } from '../components/common/WishSheet';
-import { WishReel, pickReelWishes, reelSlotAfter } from '../components/common/WishReel';
+import { pickReelWishes, reelSlotAfter } from '../utils/invitationSlots';
+import { InvitationReel } from '../components/common/WishReel';
 import { WISH_TEXTS, bareWishPhrase } from '../texts/wishes';
 import { MEETUP_TEXTS as M, priceLabel } from '../texts/meetups';
 import { confirmAttendance } from '../context/eventUpdates';
@@ -39,7 +40,7 @@ import { cachedTemplates, loadTemplates } from '../utils/templatesStore';
 import { placeNamedIn } from '../components/places/PlaceSheet';
 import { Heart } from 'lucide-react';
 import { EventLikeButton } from '../components/common/EventLikeButton';
-import { DraftCardUser, isDraftNoteSnoozed, PersonalDraftNoteReel } from '../components/common/PersonalDraftNoteCard';
+import { DraftCardUser } from '../components/common/PersonalDraftNoteCard';
 import { EVENT_UPDATED } from '../context/eventUpdates';
 import { EVENT_DELETED } from '../context/admin';
 import { findCityBySlug, formatEventLocation, inBelarusBounds } from '../config/belarusCities';
@@ -222,9 +223,6 @@ export interface EventsScreenProps {
   belarusView?: boolean;
 }
 
-// 🏆 «Организаторы месяца»: открывал ли хоть раз (пока нет — кубок мигает)
-const HOSTS_SEEN_KEY = 'yesminsk_hosts_seen';
-
 const EVENTS_VIEW_MODE_KEY = 'yesminsk_events_view_mode';
 
 function buildDevPreviewEvents(): AppEvent[] {
@@ -380,7 +378,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   const [onlyLiked, setOnlyLiked] = useState(false);
   const [onlyThreads, setOnlyThreads] = useState(false); // «@ Из Threads»: городские находки из Threads
   const [onlyFree, setOnlyFree] = useState(false); // «💚 Бесплатно»: только бесплатные сходки
-  const [draftNoteDismissed, setDraftNoteDismissed] = useState(() => isDraftNoteSnoozed());
+  const [ideaSeed] = useState(() => Math.floor(Math.random() * 120));
   const [likedEvents, setLikedEvents] = useState<AppEvent[]>([]);
   const [likesLoading, setLikesLoading] = useState(false);
   const [likesError, setLikesError] = useState(false);
@@ -503,8 +501,6 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   const [wishKindCounts, setWishKindCounts] = useState<Record<string, number>>({});
   const [myWishCount, setMyWishCount] = useState(0);
   const [totalWishes, setTotalWishes] = useState<number | null>(null);
-  const [proposeAt, setProposeAt] = useState(3);
-  const [meetupStats, setMeetupStats] = useState<MeetupStats | null>(null);
   // «Организаторы месяца» — карточка в ленте; не загрузились или их меньше двух — карточки просто нет
   const [monthHosts, setMonthHosts] = useState<MonthHost[]>([]);
   const openUser = useOpenUser();
@@ -512,14 +508,6 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     loadMonthHosts().then(setMonthHosts);
   }, []);
   const [isHostsOpen, setIsHostsOpen] = useState(false); // 🏆 в ряду чипов
-  // 🏆 мигает, пока человек ни разу не открыл «Организаторов месяца»
-  const [hostsSeen, setHostsSeen] = useState(() => {
-    try {
-      return localStorage.getItem(HOSTS_SEEN_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
   // Ближайшая сходка организатора из тех, что мне видны
   const nextEventOf = (id: number) =>
     events
@@ -539,8 +527,6 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
         setWishKindCounts(r.kindCounts || {});
         setMyWishCount((r.mine || []).length);
         setTotalWishes(typeof r.totalActive === 'number' ? r.totalActive : null);
-        setProposeAt(r.proposeAt || 3);
-        setMeetupStats(r.stats || null);
       })
       .catch(() => {});
   useEffect(() => {
@@ -558,7 +544,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     .slice(0, BAR_WISHES)
     .map((x) => x.s);
   // «И ты?» в ленте: чужие желания, к которым я ещё не присоединился(ась)
-  const reelWishes = pickReelWishes(wishSummary);
+  const reelWishes = pickReelWishes(wishSummary, places);
   const topWish = barWishes.length < 2 || barTurn % 2 === 0 ? barWishes[0] : barWishes[1 + (Math.floor(barTurn / 2) % (barWishes.length - 1))];
   const [price, setPrice] = useState('');
   const [isPhotoUploading, setIsPhotoUploading] = useState(false);
@@ -718,21 +704,15 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     .map((e, i) => ({ e, i, rank: onlyMine ? 0 : e.isJoined ? 2 : seenAtOpen.has(String(e.id)) ? 1 : 0 }))
     .sort((a, b) => a.rank - b.rank || a.i - b.i)
     .map(({ e }) => e);
-  // Лента: сходки и между ними карточки «Хочу сходить» (после 4-й и 10-й; сходок меньше — одна в конце). В «⭐ Мои» и «Из Threads» — без них
-  // «Организаторы месяца» — после второй сходки (сходка одна — после неё)
-  type FeedItem = { type: 'event'; ev: AppEvent } | { type: 'wish'; slot: number } | { type: 'hosts' } | { type: 'past' } | { type: 'draft_note' };
+  // Считаем только сходки. Организаторы один раз занимают место пятой вставки.
+  type FeedItem = { type: 'event'; ev: AppEvent } | { type: 'invitation'; slot: number } | { type: 'hosts' } | { type: 'past' };
   const feedItems: FeedItem[] = [];
-  const hostsAfter = !onlyMine && !onlyLiked && !onlyThreads && monthHosts.length ? Math.min(1, filteredEvents.length - 1) : -1;
-  const draftAfter =
-    !onlyMine && !onlyLiked && !onlyThreads && !draftNoteDismissed && upcomingMineCount === 0 && filteredEvents.length > 0
-      ? Math.min(2, filteredEvents.length - 1)
-      : -1;
   filteredEvents.forEach((ev, i) => {
     feedItems.push({ type: 'event', ev });
-    if (i === hostsAfter) feedItems.push({ type: 'hosts' });
-    if (i === draftAfter) feedItems.push({ type: 'draft_note' });
-    const slot = onlyMine || onlyLiked || onlyThreads ? null : reelSlotAfter(i, filteredEvents.length);
-    if (slot !== null) feedItems.push({ type: 'wish', slot });
+    if (onlyMine || onlyLiked || onlyThreads) return;
+    const slot = reelSlotAfter(i);
+    if (slot === null) return;
+    feedItems.push(slot === 4 && monthHosts.length ? { type: 'hosts' } : { type: 'invitation', slot });
   });
   // «Прошедшие» — последней карточкой в «⭐ Мои» (и единственной, если впереди своих сходок нет)
   if (onlyMine && pastMine.length) feedItems.push({ type: 'past' });
@@ -917,6 +897,9 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   const openCreateFromDraft = (req: MeetupCreateRequest) => {
     handleOpenCreateModal(req.presetCategory, req.place, req.source || 'feed');
     setFormStep('form');
+    if (req.presetGender && req.presetGender === myGender) setAudienceGender(req.presetGender);
+    if (req.presetAgeMin) setAgeMin(String(req.presetAgeMin));
+    if (req.presetAgeMax) setAgeMax(String(req.presetAgeMax));
     if (req.presetTitle) setTitle(req.presetTitle);
     if (req.presetDescription) setDescription(req.presetDescription);
     if (req.presetCategory) setCategory(req.presetCategory);
@@ -926,16 +909,13 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     if (req.presetSmartGatherMode) setSmartGatherMode(req.presetSmartGatherMode);
   };
 
-  // Пришли из карточки места, черновика «от Миши» или по ссылке — открываем форму и сразу заполняем
-  useEffect(() => {
-    if (!initialCreate || !templates) return;
+  const openRequest = (initialCreate: MeetupCreateRequest) => {
     if (initialCreate.presetTitle || initialCreate.presetDescription) {
       openCreateFromDraft(initialCreate);
-      onInitialCreateUsed?.();
       return;
     }
     handleOpenCreateModal(undefined, initialCreate.place, initialCreate.source || 'place');
-    const tpl = initialCreate.template ? templates.find((t) => t.key === initialCreate.template) : null;
+    const tpl = initialCreate.template ? templates?.find((t) => t.key === initialCreate.template) : null;
     if (tpl) {
       // Вид спорта из ссылки — в первое обязательное поле-выбор
       const sub = initialCreate.opt ? tpl.fields.find((f) => f.type === 'select' && f.required && f.options?.some((o) => o.value === initialCreate.opt)) : null;
@@ -946,6 +926,11 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     if (initialCreate.buddy) setBuddy(initialCreate.buddy);
     const when = quickTimeFromParam(initialCreate.when);
     if (when) setDateTime(toLocalInput(when));
+  };
+
+  useEffect(() => {
+    if (!initialCreate || !templates) return;
+    openRequest(initialCreate);
     onInitialCreateUsed?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialCreate, templates]);
@@ -1680,11 +1665,10 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
           className="h-full overflow-y-auto snap-y snap-mandatory no-scrollbar"
         >
           {feedItems.map((item, index) => {
-            if (item.type === 'wish') {
-              const w = reelWishes[item.slot] || null;
-              return (
-                <WishReel key={`wish-${item.slot}`} wish={w} proposeAt={proposeAt} stats={meetupStats} onWho={onOpenWishPeople} onOpen={() => openWish()} onOpenMine={() => openWish(undefined, true)} onChanged={refreshWishes} />
-              );
+            if (item.type === 'invitation') {
+              return <InvitationReel key={`invitation-${item.slot}`} slot={item.slot} seed={ideaSeed}
+                viewer={currentUser || {}} wishes={reelWishes} places={places} onCreate={openRequest}
+                onWho={onOpenWishPeople} onOpenMine={() => openWish(undefined, true)} onChanged={refreshWishes} />;
             }
             if (item.type === 'past') {
               return <PastReel key="past" events={pastMine} emojiOf={(e) => eventTemplateEmoji(e, templates) || eventCategoryOf(e).emoji} dateOf={formatEventDate} onRepeat={handleOpenRepeatModal} onSupport={()=>setHostDonateOpen(true)} />;
@@ -1699,16 +1683,6 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                   onOpenEvent={(e) => setDetailsEventId(String(e.id))}
                   onCreate={() => handleOpenCreateModal(undefined, undefined, 'hosts')}
                   onOpenAll={() => setIsHostsOpen(true)}
-                />
-              );
-            }
-            if (item.type === 'draft_note') {
-              return (
-                <PersonalDraftNoteReel
-                  key="draft_note"
-                  user={currentUser}
-                  onCreateFromDraft={openCreateFromDraft}
-                  onDismiss={() => setDraftNoteDismissed(true)}
                 />
               );
             }
@@ -1801,6 +1775,12 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
 
       {isFiltersOpen && (
         <BottomSheet title="Фильтры" onClose={() => setIsFiltersOpen(false)}>
+          {monthHosts.length > 0 && (
+            <button type="button" className="mb-4 w-full min-h-12 rounded-zine-sm bg-zine-mustard/20 font-bold text-zine-ink active:scale-[0.98] transition-transform"
+              onClick={() => { telegramService.haptic('selection'); setIsFiltersOpen(false); setIsHostsOpen(true); }}>
+              🏆 Организаторы месяца
+            </button>
+          )}
           <p className="mb-2.5 text-body font-bold text-zine-ink">Стоимость</p>
           <div className="mb-5 flex flex-wrap gap-2">
             <FilterChip active={!onlyFree} onClick={() => setOnlyFree(false)}>

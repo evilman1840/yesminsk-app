@@ -8,7 +8,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
 import { MapPin, SlidersHorizontal, ChevronLeft, ChevronRight, Loader2, X, HelpCircle, Check, CheckCheck } from 'lucide-react';
-import { AppEvent, DirectChatsSummary, DirectChatThreadSummary, ForYouItem, MeetupStats, WishSummaryItem, UserProfile, ActivityGoal, goalsOf, commonGoalIds, GOES_WITH, isVentingNow, GoalFilter, matchesGoalFilter, isAvailableNow, formatTime } from '../types';
+import { AppEvent, DirectChatsSummary, DirectChatThreadSummary, ForYouItem, MeetupCreateRequest, PlaceItem, WishSummaryItem, UserProfile, ActivityGoal, goalsOf, commonGoalIds, GOES_WITH, isVentingNow, GoalFilter, matchesGoalFilter, isAvailableNow, formatTime } from '../types';
 import { telegramService } from '../services/telegram';
 import { formatUserAreaLabel, getSavedUserCity } from '../config/belarusCities';
 import { ReactionType, useWaveState, WavesLeftNote, WavesOutCard } from '../components/common/Reactions';
@@ -24,8 +24,9 @@ import { BUDDY_TEXTS } from '../texts/buddies';
 import { HELLO_TEXTS, DUEL_TEXTS } from '../texts/hello';
 import { UndoToast } from '../components/ui/UndoToast';
 import { markPersonSeen } from '../utils/seenPeople';
-import { WishReel, pickReelWishes, reelSlotAfter } from '../components/common/WishReel';
-import { WISH_TEXTS } from '../texts/wishes';
+import { pickReelWishes, reelSlotAfter } from '../utils/invitationSlots';
+import { InvitationReel } from '../components/common/WishReel';
+import type { IdeaViewer } from '../texts/meetupIdeas';
 import { PactReel, pactPlan, isPactSlot } from '../components/people/PactReel';
 import { peopleMeetupsAllowed, notePeopleMeetupHidden } from '../components/people/MeetupSlot';
 import { PersonalInvite, shownToday, noteShown } from "../components/people/PersonalInvite";
@@ -73,8 +74,9 @@ export interface FeedScreenProps {
   wantNowSlot?: React.ReactNode; // «⚡ Хочу сейчас» слева в шапке
   // «Хочу сходить» между анкетами, как в «Сходках»
   wishSummary?: WishSummaryItem[];
-  proposeAt?: number;
-  meetupStats?: MeetupStats | null;
+  viewer?: IdeaViewer;
+  places?: PlaceItem[];
+  onCreateMeetup?: (request: MeetupCreateRequest) => void;
   onOpenWishPeople?: (item: WishSummaryItem) => void;
   onOpenWish?: (mine?: boolean, wishId?: string) => void;
   onWishesChanged?: () => void;
@@ -119,8 +121,9 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   onOpenWishKind,
   wantNowSlot,
   wishSummary = [],
-  proposeAt = 3,
-  meetupStats,
+  viewer = {},
+  places,
+  onCreateMeetup,
   onOpenWishPeople,
   onOpenWish,
   onWishesChanged,
@@ -130,15 +133,17 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   onPlayGame,
   openTab
 }) => {
-  const reelWishes = pickReelWishes(wishSummary);
+  const [ideaSeed] = useState(() => Math.floor(Math.random() * 120));
+  const reelWishes = pickReelWishes(wishSummary, places);
   // «Договоримся?»: решаем один раз за открытие ленты, после какой анкеты показать
   const [pact] = useState(pactPlan);
   const [pactAgreedAt, setPactAgreedAt] = useState<number | null>(null); // согласились в этой ленте — дальше карточку не повторяем
   // Карточки между анкетами — только во «Все»: в «👋» и «На связи» свои люди.
-  // «Договоримся?» — если после неё ещё есть анкета, чтобы не встать вплотную к «Хочу сходить» в конце
-  const wishSlotAt = (i: number) => (tab === 'all' && onOpenWish ? reelSlotAfter(i, filteredUsers.length) : null);
+  const wishSlotAt = (i: number) => tab === 'all' && onCreateMeetup ? reelSlotAfter(i) : null;
+  // Если еженедельное напоминание попало на 15-ю анкету, переносим на 17-ю.
   const isPactAt = (i: number) =>
-    tab === 'all' && isPactSlot(pact, i) && i <= filteredUsers.length - 2 && (pactAgreedAt === null || i <= pactAgreedAt);
+    tab === 'all' && isPactSlot(pact, pact?.first === 14 && onCreateMeetup ? i - 2 : i) &&
+    i <= filteredUsers.length - 2 && (pactAgreedAt === null || i <= pactAgreedAt);
   const [meetupsOn] = useState(peopleMeetupsAllowed);
   const [hiddenMeetupGroups, setHiddenMeetupGroups] = useState<Set<number>>(new Set());
   const [isMeetupInView, setIsMeetupInView] = useState(false);
@@ -475,7 +480,6 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
 
           <AnimatePresence>
           {filteredUsers.map((user, index) => {
-            // После 4-й и 10-й анкеты — «Хочу сходить» (только во «Все»: в «👋» и «На связи» свои люди)
             const slot = wishSlotAt(index);
             const meetup = meetupSlotAt(index);
             return (
@@ -506,8 +510,9 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
             {onPlayGame && gameSlots.includes(index) && (
               <GameReel kind={gameKinds[[11, 22, 36].findIndex((t) => index >= t && index <= t + 3)]} fallback={gameKinds[1] === 'mascots' ? 'move' : 'mascots'} onPlay={onPlayGame} onHide={() => setGameHiddenFrom(index)} />
             )}
-            {slot !== null && (
-              <WishReel wish={reelWishes[slot] || null} proposeAt={proposeAt} stats={meetupStats} onWho={onOpenWishPeople} onOpen={() => onOpenWish!()} onOpenMine={() => onOpenWish!(true)} onChanged={onWishesChanged} promptTitle={WISH_TEXTS.reelPromptTitlePeople} />
+            {slot !== null && onCreateMeetup && (
+              <InvitationReel slot={slot} seed={ideaSeed} viewer={viewer} wishes={reelWishes} places={places}
+                onCreate={onCreateMeetup} onWho={onOpenWishPeople} onOpenMine={() => onOpenWish?.(true)} onChanged={onWishesChanged} />
             )}
             {meetup && (
               <section className="h-full snap-start snap-always" aria-label="Подборка сходок"
