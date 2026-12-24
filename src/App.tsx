@@ -33,6 +33,11 @@ import { askBotAccess, setBotAccessKnown, botAccessOk, onBotAccessChange } from 
 import { PeopleFilters, loadFilters, saveFilters, filterQuery } from './components/people/PeopleFilters';
 import { WantNowButton } from './components/common/WantNowButton';
 import { Notice, NoticeHelpList } from './components/common/NoticeBar';
+import type { AnyaPlasterOwn, AnyaPlasterPublic, PlasterTabKey } from './types';
+import { PhoenixWingIcon } from './components/plaster/AnyaPlasterOverlay';
+import { AnyaPlasterSheet, OpennessWingSheet } from './components/plaster/AnyaPlasterSheet';
+import { PlasterManageSheet, PlasterWelcomeSheet } from './components/plaster/AnyaOwnerSheets';
+import { AnyaInterviewSheet } from './components/plaster/AnyaInterviewSheet';
 import { ActivityButton, ActivitySheet } from './components/common/ActivityCenter';
 import {
   AppSideDrawer,
@@ -250,6 +255,19 @@ export const App: React.FC = () => {
   const gamesOpenRef = useRef(false);
   const [gamesPhase, setGamesPhase] = useState<'menu' | 'search' | 'game'>('menu');
   // Новая вкладка «Игры» покачивается, пока в неё ни разу не зашли
+  const [anyaPlasterOpen, setAnyaPlasterOpen] = useState(false);
+  const [myAnyaPlaster, setMyAnyaPlaster] = useState<AnyaPlasterOwn | null>(null);
+  const [plasterWelcomeSeenAt, setPlasterWelcomeSeenAt] = useState<string | null>(null);
+  const [plasterWelcomeDismissed, setPlasterWelcomeDismissed] = useState(false);
+  const [plasterSheetTarget, setPlasterSheetTarget] = useState<{
+    user: UserProfile;
+    plaster: AnyaPlasterPublic;
+    tab: PlasterTabKey;
+    isOwn?: boolean;
+  } | null>(null);
+  const [wingInfoOpen, setWingInfoOpen] = useState(false);
+  const [plasterManageOpen, setPlasterManageOpen] = useState(false);
+  const [anyaInterviewOpen, setAnyaInterviewOpen] = useState(false);
   const [gamesNudge, setGamesNudge] = useState(() => {
     try {
       return localStorage.getItem('yesminsk_games_tab_seen') !== '1';
@@ -1153,6 +1171,15 @@ export const App: React.FC = () => {
             username: me.username || tgUser?.username || prev.username,
             age: me.age ? String(me.age) : prev.age,
             // Старые анкеты: если возраст не 25, его точно меняли руками
+        setAnyaPlasterOpen(Boolean(me.anyaPlasterOpen));
+        setMyAnyaPlaster(me.anyaPlaster || null);
+        setPlasterWelcomeSeenAt(me.plasterWelcomeSeenAt || null);
+        if (me.anyaPlasterOpen) {
+          const sp = new URLSearchParams(window.location.search).get('tgWebAppStartParam')
+            || (window as any).Telegram?.WebApp?.initDataUnsafe?.start_param
+            || '';
+          if (sp === 'anya_interview') setAnyaInterviewOpen(true);
+        }
             ageConfirmed: Boolean(me.ageConfirmed) || (Boolean(me.age) && Number(me.age) !== 25),
             analyticsAvailable: Boolean(me.analyticsAvailable),
             questionnaire: me.questionnaire,
@@ -2531,6 +2558,78 @@ export const App: React.FC = () => {
                   setCurrentUser(prev => ({ ...prev, shownCoordinates: r.shownCoordinates, locationManual: r.locationManual }));
                 }}
                 onSaveLiveStatus={handleSaveLiveStatusGlobal}
+                  topPlasterSlot={anyaPlasterOpen ? (
+                    <div className="mt-4 mb-2 rounded-zine bg-zine-cardElevated border border-zine-terracotta/30 p-3.5 space-y-2.5 shadow-zine-sm">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <img src="/anya-plaster/anya-avatar.webp" alt="Аня" className="w-9 h-9 rounded-full object-cover border border-zine-terracotta shrink-0" />
+                          <div className="min-w-0">
+                            <p className="text-cap font-extrabold uppercase tracking-wide text-zine-terracotta">
+                              {myAnyaPlaster ? 'Твой пластырь от Ани' : 'Новое · Пластырь от Ани'}
+                            </p>
+                            <p className="font-serif font-bold italic text-sm2 text-zine-ink truncate">
+                              {myAnyaPlaster
+                                ? (myAnyaPlaster.hiddenByOwner ? 'Сейчас скрыт с фото' : myAnyaPlaster.plasterPhrase)
+                                : 'Собери фразу, закладки и значок открытости'}
+                            </p>
+                          </div>
+                        </div>
+                        {myAnyaPlaster?.hasOpennessWing && <PhoenixWingIcon size={20} />}
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        {myAnyaPlaster ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              telegramService.haptic('light');
+                              setPlasterManageOpen(true);
+                            }}
+                            className="min-h-[42px] px-2.5 rounded-xl bg-zine-terracotta text-white text-sm2 font-bold active:scale-[0.98] cursor-pointer"
+                          >
+                            🩹 Мой пластырь
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              telegramService.haptic('light');
+                              setAnyaInterviewOpen(true);
+                            }}
+                            className="col-span-2 min-h-[44px] px-3 rounded-xl bg-zine-terracotta text-white text-sm2 font-bold active:scale-[0.98] cursor-pointer"
+                          >
+                            Пройди 2-мин интервью с Аней{'\u00A0'}→
+                          </button>
+                        )}
+                        {myAnyaPlaster && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              telegramService.haptic('light');
+                              setAnyaInterviewOpen(true);
+                            }}
+                            className="min-h-[42px] px-2.5 rounded-xl bg-zine-card border border-zine-border text-zine-ink text-sm2 font-bold active:scale-[0.98] cursor-pointer"
+                          >
+                            ✨ Интервью
+                          </button>
+                        )}
+                      </div>
+                      {isAdmin && myAnyaPlaster && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            telegramService.haptic('light');
+                            await api.markPlasterWelcomeSeen(true).catch(() => {});
+                            setPlasterWelcomeSeenAt(null);
+                            setPlasterWelcomeDismissed(false);
+                            handleNavigate('feed');
+                          }}
+                          className="w-full min-h-[36px] rounded-xl bg-zine-paper border border-dashed border-zine-border text-cap font-bold text-zine-inkMuted cursor-pointer"
+                        >
+                          🧪 Тест админа: показать Попап №1 снова
+                        </button>
+                      )}
+                    </div>
+                  ) : undefined}
                 showLiveStatusAnnouncement={isMeLoaded && currentUser.profileCompleted && currentUser.ageConfirmed &&
                   currentUser.legalVersion === LEGAL_VERSION && !invitePending && !inviteDeepLink &&
                   !sharedEvent && !matchPopupUser && !isActivityOpen && !isPollOpen && !isHomeTipOpen &&
@@ -2643,6 +2742,13 @@ export const App: React.FC = () => {
                   setIsForYouOpen(true);
                 }}
                 wantNowSlot={
+                anyaPlasterOpen={anyaPlasterOpen}
+                myHasPlaster={Boolean(myAnyaPlaster && !myAnyaPlaster.hiddenByOwner)}
+                onOpenPlaster={(u, tab) => {
+                  if (u.anyaPlaster) setPlasterSheetTarget({ user: u, plaster: u.anyaPlaster, tab });
+                }}
+                onOpenWingInfo={() => setWingInfoOpen(true)}
+                onStartPlasterInterview={() => setAnyaInterviewOpen(true)}
                   <WantNowButton
                     availableUntil={currentUser.availableUntil}
                     isVisible={currentUser.isProfileActive !== false}
@@ -3026,6 +3132,10 @@ export const App: React.FC = () => {
               setMeetupChatToast(null);
               setLinkedMeetupChat({ eventId: t.eventId, kind: 'group' });
             }}
+              onOpenPlaster={anyaPlasterOpen ? (u, tab) => {
+                if (u.anyaPlaster) setPlasterSheetTarget({ user: u, plaster: u.anyaPlaster, tab });
+              } : undefined}
+              onOpenWingInfo={anyaPlasterOpen ? () => setWingInfoOpen(true) : undefined}
           />
 
           <HostJoinToast
@@ -3541,6 +3651,120 @@ export const App: React.FC = () => {
               ep={serialPlaying.ep}
               source={serialPlaying.source}
               startFrame={serialPlaying.frame}
+          {anyaPlasterOpen && myAnyaPlaster && !myAnyaPlaster.hiddenByOwner && !plasterWelcomeSeenAt && !plasterWelcomeDismissed && isTab && !inviteDeepLink && !selectedUser && !plasterManageOpen && !anyaInterviewOpen && !matchPopupUser && !directChatWith && (
+            <PlasterWelcomeSheet
+              avatarUrl={currentUser.avatarUrl}
+              plaster={myAnyaPlaster}
+              onInspectOwn={() => {
+                setPlasterWelcomeDismissed(true);
+                setPlasterWelcomeSeenAt(new Date().toISOString());
+                void api.markPlasterWelcomeSeen(false).catch(() => {});
+                setPlasterManageOpen(true);
+              }}
+              onLater={() => {
+                setPlasterWelcomeDismissed(true);
+                setPlasterWelcomeSeenAt(new Date().toISOString());
+                void api.markPlasterWelcomeSeen(false).catch(() => {});
+              }}
+              onRemovePlaster={async () => {
+                const res = await api.updateMyPlaster({ hiddenByOwner: true }).catch(() => null);
+                if (res?.anyaPlaster) setMyAnyaPlaster(res.anyaPlaster);
+                setPlasterWelcomeDismissed(true);
+                setPlasterWelcomeSeenAt(new Date().toISOString());
+                void api.markPlasterWelcomeSeen(false).catch(() => {});
+              }}
+            />
+          )}
+
+          {anyaPlasterOpen && plasterSheetTarget && (
+            <AnyaPlasterSheet
+              user={plasterSheetTarget.user}
+              plaster={plasterSheetTarget.plaster}
+              initialTab={plasterSheetTarget.tab}
+              isOwnPreview={plasterSheetTarget.isOwn}
+              onClose={() => setPlasterSheetTarget(null)}
+              onWave={plasterSheetTarget.isOwn ? undefined : () => {
+                const target = plasterSheetTarget.user;
+                if (target.isMatch) {
+                  setDirectChatWith({ id: target.telegramId, name: target.firstName, avatarUrl: target.avatarUrl });
+                } else {
+                  void handleReact(target, 'like');
+                }
+              }}
+              onOpenWingInfo={() => setWingInfoOpen(true)}
+            />
+          )}
+
+          {anyaPlasterOpen && wingInfoOpen && (
+            <OpennessWingSheet
+              hasOwnWing={Boolean(myAnyaPlaster?.hasOpennessWing)}
+              onStartInterview={() => setAnyaInterviewOpen(true)}
+              onClose={() => setWingInfoOpen(false)}
+            />
+          )}
+
+          {anyaPlasterOpen && plasterManageOpen && myAnyaPlaster && (
+            <PlasterManageSheet
+              me={{
+                id: String(currentUser.telegramId),
+                telegramId: currentUser.telegramId,
+                firstName: currentUser.name,
+                avatarUrl: currentUser.avatarUrl,
+                bio: currentUser.bio,
+                goal: currentUser.goal,
+                goals: currentUser.goals,
+                age: Number(currentUser.age) || 25,
+                gender: currentUser.gender,
+                preferredGender: currentUser.preferredGender,
+                preferredAgeRange: currentUser.preferredAgeRange,
+                coordinates: currentUser.coordinates
+              }}
+              plaster={myAnyaPlaster}
+              onUpdated={(next) => setMyAnyaPlaster(next)}
+              onPreviewCard={(tab) => {
+                setPlasterSheetTarget({
+                  user: {
+                    id: String(currentUser.telegramId),
+                    telegramId: currentUser.telegramId,
+                    firstName: currentUser.name,
+                    avatarUrl: currentUser.avatarUrl,
+                    bio: currentUser.bio,
+                    goal: currentUser.goal,
+                    goals: currentUser.goals,
+                    age: Number(currentUser.age) || 25,
+                    gender: currentUser.gender,
+                    preferredGender: currentUser.preferredGender,
+                    preferredAgeRange: currentUser.preferredAgeRange,
+                    coordinates: currentUser.coordinates
+                  },
+                  plaster: myAnyaPlaster,
+                  tab,
+                  isOwn: true
+                });
+              }}
+              onStartInterview={() => setAnyaInterviewOpen(true)}
+              onClose={() => setPlasterManageOpen(false)}
+            />
+          )}
+
+          {anyaPlasterOpen && anyaInterviewOpen && (
+            <AnyaInterviewSheet
+              gender={currentUser.gender}
+              initialOpenToSerious={currentUser.openToSerious}
+              initialOpenToCasual={currentUser.openToCasual}
+              onCompleted={({ anyaPlaster, openToSerious, openToCasual }) => {
+                setMyAnyaPlaster(anyaPlaster);
+                setPlasterWelcomeSeenAt(new Date().toISOString());
+                setCurrentUser((prev) => ({
+                  ...prev,
+                  ...(typeof openToSerious === 'boolean' ? { openToSerious } : {}),
+                  ...(typeof openToCasual === 'boolean' ? { openToCasual } : {})
+                }));
+              }}
+              onClose={() => setAnyaInterviewOpen(false)}
+            />
+          )}
+
               serial={serial}
               onClose={() => setSerialPlaying(null)}
               onOpen={(ep, source) => setSerialPlaying({ ep, source })}

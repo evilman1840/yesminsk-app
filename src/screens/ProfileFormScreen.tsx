@@ -113,6 +113,7 @@ interface ProfileFormScreenProps {
   focusSection?: MissingProfileSection | null;
   focusNearby?: boolean; // открыли по «Настроить или выключить» из бота — сразу к блоку «Сходки рядом»
   onNearbyChange?: (next: NearbySettings) => void;
+  topPlasterSlot?: React.ReactNode;
 }
 
 
@@ -132,7 +133,8 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
   onSetVent,
   onDeleteAccount,
   onAddToHome,
-  cityStatus
+  cityStatus,
+  topPlasterSlot
 }) => {
   const photoSectionRef = useRef<HTMLDivElement>(null);
   const bioSectionRef = useRef<HTMLDivElement>(null);
@@ -485,6 +487,7 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
             {isFirstTime ? 'Расскажи о себе' : 'Моя анкета'}
           </h1>
         </div>
+        {!isFirstTime && topPlasterSlot}
         {isFirstTime && (
           <p className="mt-2 text-body text-zine-inkMuted">Пара минут, и тебя увидят люди рядом.</p>
         )}

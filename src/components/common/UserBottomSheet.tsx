@@ -9,6 +9,8 @@ import { UserProfile, ActivityGoal, goalsOf, commonGoalIds, GOES_WITH, EMPATH, i
 import { ReactionButtons, ChatButton, ReactionType } from './Reactions';
 import { BottomSheet } from '../ui/BottomSheet';
 import { PhotoLightbox } from './PhotoLightbox';
+import { PhoenixWingButton } from '../plaster/AnyaPlasterOverlay';
+import type { PlasterTabKey } from '../../types';
 import { ReportSheet, SafetyTipsSheet } from './ReportSheet';
 import { photoSrc } from './PhotoPicker';
 import { telegramService } from '../../services/telegram';
@@ -25,6 +27,8 @@ interface UserBottomSheetProps {
   onGoTogether?: (user: UserProfile) => void;
   onHello?: (user: UserProfile) => void;
   onDuel?: (user: UserProfile) => void;
+  onOpenPlaster?: (user: UserProfile, tab: PlasterTabKey) => void;
+  onOpenWingInfo?: () => void;
 }
 
 export const formatDistance = (meters?: number) => {
@@ -40,7 +44,7 @@ const SectionTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => 
  * Анкета человека во всплывающей шторке (с карты и из ленты):
  * фото с именем, статусы, общее со мной, о себе, интересы; кнопки 👋 / «Написать» закреплены внизу
  */
-export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({ user, myGoals, onClose, onReact, onReported, onGoTogether, onHello, onDuel }) => {
+export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({ user, myGoals, onClose, onReact, onReported, onGoTogether, onHello, onDuel, onOpenPlaster, onOpenWingInfo }) => {
   useAnalyticsView('gulyai_person_opened', user.telegramId);
   const liveStatus = useLiveStatus(user.liveStatus);
   const [photoOpen, setPhotoOpen] = useState(false);
@@ -155,9 +159,16 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({ user, myGoals,
         </div>
         <div className="absolute inset-x-0 bottom-0 px-4 pt-16 pb-4 bg-gradient-to-t from-black/80 via-black/40 to-transparent text-white pointer-events-none">
           {liveStatus && <div className="mb-2.5"><LiveStatusText status={liveStatus} onPhoto /></div>}
-          <h3 className="font-serif font-bold text-display leading-tight">
-            {user.firstName}
-            {user.age ? <span className="font-sans font-medium text-white/85">, {user.age}</span> : null}
+          <h3 className="font-serif font-bold text-display leading-tight flex items-center gap-1.5">
+            <span>
+              {user.firstName}
+              {user.age ? <span className="font-sans font-medium text-white/85">, {user.age}</span> : null}
+            </span>
+            {user.anyaPlaster?.hasOpennessWing && onOpenWingInfo && (
+              <span className="pointer-events-auto">
+                <PhoenixWingButton onClick={() => onOpenWingInfo()} size={22} />
+              </span>
+            )}
           </h3>
           <p className="mt-1 flex items-center gap-1.5 text-sm2 text-white/85">
             <MapPin size={16} className="shrink-0" />
@@ -194,9 +205,45 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({ user, myGoals,
       </div>}
 
       {user.mutualSerious && (
-        <p className="mt-3 p-3 rounded-zine-sm bg-[#C77D86]/15 border border-[#C77D86]/35 text-body text-zine-ink">
-          <b>❤️ Вы оба открыты к серьёзным отношениям</b> - это видите только вы вдвоём.
-        </p>
+        <div className="mt-3 p-3 rounded-zine-sm bg-[#C77D86]/15 border border-[#C77D86]/35 text-body text-zine-ink space-y-1">
+          <p>
+            <b>❤️ Вы оба открыты к серьёзным отношениям</b> - это видите только вы вдвоём.
+          </p>
+          {user.anyaPlaster?.seriousFacet && (
+            <p className="text-sm2 text-zine-ink/90">{user.anyaPlaster.seriousFacet}</p>
+          )}
+        </div>
+      )}
+
+      {user.anyaPlaster && onOpenPlaster && (
+        <button
+          type="button"
+          onClick={() => {
+            telegramService.haptic('light');
+            onOpenPlaster(user, 'vibe');
+          }}
+          className="mt-3 w-full text-left p-3.5 rounded-zine bg-zine-cardElevated border border-zine-terracotta/30 shadow-zine-sm flex items-center gap-3 active:scale-[0.98] transition-transform cursor-pointer"
+        >
+          <span className="w-10 h-10 rounded-xl bg-zine-terracotta/12 flex items-center justify-center text-xl shrink-0">🩹</span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-cap font-extrabold uppercase tracking-wide text-zine-terracotta">
+              Узнай мои ценности и границы
+            </span>
+            <span className="block font-serif font-bold italic text-[15.5px] text-zine-ink truncate mt-0.5">
+              {user.anyaPlaster.plasterPhrase}
+            </span>
+            <span className="mt-1 flex items-center gap-1.5 text-cap text-zine-inkMuted">
+              <span className="inline-block w-2 h-2 rounded-full bg-[#DF6440]" /> Мой вайб
+              {user.anyaPlaster.unmasked?.include && (
+                <>
+                  <span className="inline-block w-2 h-2 rounded-full bg-[#6E9475] ml-1" /> Я без маски
+                </>
+              )}
+              <span className="inline-block w-2 h-2 rounded-full bg-[#E2A83E] ml-1" /> Ключ ко мне
+            </span>
+          </span>
+          <span className="text-zine-terracotta font-extrabold text-lg shrink-0">→</span>
+        </button>
       )}
 
       {commonGoals.length > 0 && (

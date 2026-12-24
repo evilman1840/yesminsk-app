@@ -1249,6 +1249,58 @@ class ApiService {
       true
     );
   }
+
+  // Пластырь от Ани, цветные закладки и 2-мин интервью на значок открытости
+  async markPlasterWelcomeSeen(reset = false): Promise<{ ok: boolean; plasterWelcomeSeenAt: string | null }> {
+    return this.request('/anya-plaster/welcome-seen', {
+      method: 'POST',
+      body: JSON.stringify(reset ? { reset: true } : {})
+    }, true);
+  }
+
+  async updateMyPlaster(patch: {
+    plasterPhrase?: string;
+    hiddenByOwner?: boolean;
+    vibeVisible?: boolean;
+    unmaskedVisible?: boolean;
+    keyVisible?: boolean;
+  }): Promise<{ ok: boolean; anyaPlaster?: import('../types').AnyaPlasterOwn }> {
+    return this.request('/anya-plaster/me', {
+      method: 'PATCH',
+      body: JSON.stringify(patch)
+    });
+  }
+
+  async submitAnyaInterview(payload: {
+    openToSerious?: boolean;
+    openToCasual?: boolean;
+    boundariesAck?: boolean;
+    friendAnswer: string;
+    vibeAnswer: string;
+    seriousAnswer?: string;
+    casualAnswer?: string;
+  }): Promise<{
+    ok: boolean;
+    anyaPlaster?: import('../types').AnyaPlasterOwn;
+    openToSerious?: boolean;
+    openToCasual?: boolean;
+  }> {
+    return this.request('/anya-plaster/interview', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  }
+
+  async askAnyaAboutUser(targetTelegramId: number, question: string): Promise<{ ok: boolean; answer: string }> {
+    return this.request('/anya-plaster/ask', {
+      method: 'POST',
+      body: JSON.stringify({ targetTelegramId, question })
+    });
+  }
+
+  async getAnyaSynergy(targetTelegramId: number): Promise<{ ok: boolean; line: string; youGive: string; theyGive: string }> {
+    return this.request(`/anya-plaster/synergy/${targetTelegramId}`, {}, true);
+  }
 }
 
 export type ThreadsPostMood = 'interests' | 'humor' | 'ignite' | 'question';

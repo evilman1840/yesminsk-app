@@ -33,6 +33,9 @@ import { PersonalInvite, shownToday, noteShown } from "../components/people/Pers
 import { MeetupPostcard } from '../components/people/MeetupPostcard';
 import { SharedPeopleAnswers } from '../components/people/SharedPeopleAnswers';
 import { GameReel, GameLaunch, gameReelAllowed, gameReelOrder } from '../components/people/GameReel';
+import { AnyaPlasterOverlay, PhoenixWingButton } from '../components/plaster/AnyaPlasterOverlay';
+import { PlasterInFeedCard } from '../components/plaster/AnyaOwnerSheets';
+import type { PlasterTabKey } from '../types';
 import { api } from '../services/api';
 import {
   PeopleFiltersSheet,
@@ -85,6 +88,11 @@ export interface FeedScreenProps {
   onOpenMoreMeetups?: () => void;
   onPlayGame?: (launch: GameLaunch) => void; // «Сыграем?» между анкетами; нет — игры закрыты
   openTab?: { tab: 'all' | 'likes' | 'matches'; at: number }; // открыть вкладку снаружи (бот: «Посмотреть» → «Хотят»)
+  anyaPlasterOpen?: boolean;
+  myHasPlaster?: boolean;
+  onOpenPlaster?: (user: UserProfile, tab: PlasterTabKey) => void;
+  onOpenWingInfo?: () => void;
+  onStartPlasterInterview?: () => void;
 }
 
 type FeedTab = 'all' | 'likes' | 'matches';
@@ -131,8 +139,28 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   onOpenEvent,
   onOpenMoreMeetups,
   onPlayGame,
-  openTab
+  openTab,
+  anyaPlasterOpen = false,
+  myHasPlaster = false,
+  onOpenPlaster,
+  onOpenWingInfo,
+  onStartPlasterInterview
 }) => {
+  const [plasterCoachSeen, setPlasterCoachSeen] = useState(() => {
+    try { return localStorage.getItem('gulyai_plaster_coach_seen') === '1'; } catch { return false; }
+  });
+  const [plasterInFeedHidden, setPlasterInFeedHidden] = useState(() => {
+    try { return localStorage.getItem('gulyai_plaster_infeed_hidden') === '1'; } catch { return false; }
+  });
+  const dismissPlasterCoach = () => {
+    setPlasterCoachSeen(true);
+    try { localStorage.setItem('gulyai_plaster_coach_seen', '1'); } catch {}
+  };
+  const dismissPlasterInFeed = () => {
+    setPlasterInFeedHidden(true);
+    try { localStorage.setItem('gulyai_plaster_infeed_hidden', '1'); } catch {}
+  };
+  let firstPlasterShown = false;
   const [ideaSeed] = useState(() => Math.floor(Math.random() * 120));
   const reelWishes = pickReelWishes(wishSummary, places);
   // «Договоримся?»: решаем один раз за открытие ленты, после какой анкеты показать
@@ -505,7 +533,25 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
                 setJustSkipped({ user, index: users.findIndex((u) => u.telegramId === user.telegramId) });
                 onSkip ? onSkip(user) : onReact(user, 'dislike');
               }}
+              onOpenPlaster={onOpenPlaster}
+              onOpenWingInfo={onOpenWingInfo}
+              showFirstPlasterCoach={Boolean(
+                anyaPlasterOpen &&
+                !myHasPlaster &&
+                !plasterCoachSeen &&
+                tab === 'all' &&
+                user.anyaPlaster &&
+                !firstPlasterShown &&
+                (firstPlasterShown = true)
+              )}
+              onDismissPlasterCoach={dismissPlasterCoach}
             />
+            {anyaPlasterOpen && !myHasPlaster && !plasterInFeedHidden && tab === 'all' && index === 1 && onStartPlasterInterview && (
+              <PlasterInFeedCard
+                onStartInterview={onStartPlasterInterview}
+                onDismiss={dismissPlasterInFeed}
+              />
+            )}
             {isPactAt(index) && <PactReel onAgree={() => setPactAgreedAt(index)} />}
             {onPlayGame && gameSlots.includes(index) && (
               <GameReel kind={gameKinds[[11, 22, 36].findIndex((t) => index >= t && index <= t + 3)]} fallback={gameKinds[1] === 'mascots' ? 'move' : 'mascots'} onPlay={onPlayGame} onHide={() => setGameHiddenFrom(index)} />
@@ -612,7 +658,11 @@ export const PersonReel: React.FC<{
   onDuel?: () => void;
   chatThread?: DirectChatThreadSummary;
   onOpenWishKind?: (kind: string, sport?: string) => void;
-}> = ({ user, tab, isFirst, myGoals, onOpen, onReact, onSkip, onDeclineWave, onUnmatch, onGoTogether, onHello, onDuel, chatThread, onOpenWishKind }) => {
+  onOpenPlaster?: (user: UserProfile, tab: PlasterTabKey) => void;
+  onOpenWingInfo?: () => void;
+  showFirstPlasterCoach?: boolean;
+  onDismissPlasterCoach?: () => void;
+}> = ({ user, tab, isFirst, myGoals, onOpen, onReact, onSkip, onDeclineWave, onUnmatch, onGoTogether, onHello, onDuel, chatThread, onOpenWishKind, onOpenPlaster, onOpenWingInfo, showFirstPlasterCoach, onDismissPlasterCoach }) => {
   const [busy, setBusy] = useState<ReactionType | 'unmatch' | 'decline' | null>(null);
   const [isConfirmingHide, setIsConfirmingHide] = useState(false);
   const [isConfirmingUnmatch, setIsConfirmingUnmatch] = useState(false);
@@ -792,10 +842,19 @@ export const PersonReel: React.FC<{
           </>
         )}
         {statuses.length > 0 && <span className={`absolute top-3 left-3 z-20 max-w-[calc(100%-24px)] truncate h-8 px-3 rounded-full text-sm2 font-semibold flex items-center pointer-events-none ${statuses[0].cls}`}>{statuses[0].text}</span>}
-        <div className="absolute bottom-2.5 inset-x-3 z-20 pointer-events-none grid justify-items-start">
-          <LiveStatusText status={user.liveStatus} compact />
-          <MeetupExperience user={user} onPhoto />
-        </div>
+        {photoIndex === 0 && user.anyaPlaster && onOpenPlaster ? (
+          <AnyaPlasterOverlay
+            plaster={user.anyaPlaster}
+            onOpenTab={(t) => onOpenPlaster(user, t)}
+            showCoachHint={showFirstPlasterCoach}
+            onDismissCoach={onDismissPlasterCoach}
+          />
+        ) : (
+          <div className="absolute bottom-2.5 inset-x-3 z-20 pointer-events-none grid justify-items-start">
+            <LiveStatusText status={user.liveStatus} compact />
+            <MeetupExperience user={user} onPhoto />
+          </div>
+        )}
       </div>
 
       {photoOpen && (
@@ -832,6 +891,9 @@ export const PersonReel: React.FC<{
               {user.firstName}
               {user.age ? <span className="font-sans font-medium text-zine-inkMuted">, {user.age}</span> : null}
             </span>
+            {user.anyaPlaster?.hasOpennessWing && onOpenWingInfo && (
+              <PhoenixWingButton onClick={() => onOpenWingInfo()} size={19} />
+            )}
             <ChevronRight size={22} className="shrink-0 text-zine-inkMuted/70" aria-hidden />
           </h2>
           {/* «Удалить» из «На связи» — видно сразу, но маленькое и в стороне от «Написать»; спрашиваем на месте кнопок */}

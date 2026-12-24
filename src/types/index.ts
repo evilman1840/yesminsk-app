@@ -195,6 +195,46 @@ export interface UserProfile {
   sharedAnswers?: Pick<Questionnaire, 'topics' | 'companySizes' | 'budget'>;
   wishKinds?: { kind: string; sport?: string; name: string }[]; // общие «Хочу сходить» — нажать и увидеть, кто ещё хочет (у «Своего» текст в sport)
   photos?: string[];        // ещё до 5 фото в анкете (адреса на сервере)
+  anyaPlaster?: AnyaPlasterPublic; // Пластырь от Ани и цветные закладки (приходит только когда включено)
+}
+
+export type PlasterTabKey = 'vibe' | 'unmasked' | 'key';
+
+export interface AnyaPlasterPublic {
+  plasterPhrase: string;
+  hasOpennessWing?: boolean;
+  source?: 'auto_seed' | 'auto_live' | 'interview';
+  vibe?: {
+    title: string;
+    body: string;
+    traits: string[];
+    ticketStamp: string;
+    visible?: boolean;
+  };
+  unmasked?: {
+    include: boolean;
+    title: string;
+    facet1Label: string;
+    facet1Text: string;
+    facet2Label: string;
+    facet2Text: string;
+    warmTruth: string;
+    visible?: boolean;
+  };
+  key?: {
+    title: string;
+    body: string;
+    starterTip: string;
+    illustrationTheme: string;
+    visible?: boolean;
+  };
+  seriousFacet?: string;
+}
+
+export interface AnyaPlasterOwn extends AnyaPlasterPublic {
+  phraseAlternates: string[];
+  hiddenByOwner?: boolean;
+  interviewCompletedAt?: string;
 }
 
 // Фильтр людей: по цели, все или «🧭 Покажут город»
