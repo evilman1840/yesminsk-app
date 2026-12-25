@@ -162,6 +162,7 @@ export interface AnyaWeeklyCardProps {
   shouldShowCard: boolean;
   matchingEvents: AnyaWeeklyPlanMatch[];
   unseenCount?: number;
+  initialEdit?: boolean;
   loading?: boolean;
   onSave: (payload: AnyaWeeklySavePayload) => Promise<void>;
   onToggleNotify?: (enabled: boolean) => Promise<void>;
@@ -179,6 +180,7 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
   shouldShowCard,
   matchingEvents,
   unseenCount = 0,
+  initialEdit = false,
   loading = false,
   onSave,
   onMarkSeen,
@@ -186,8 +188,8 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
   onDismissUnsure,
   onScrollToMeetups
 }) => {
-  const [expanded, setExpanded] = useState(shouldShowCard);
-  const [step, setStep] = useState<Step>(shouldShowCard ? 'when' : 'done');
+  const [expanded, setExpanded] = useState(initialEdit || shouldShowCard);
+  const [step, setStep] = useState<Step>(initialEdit || shouldShowCard ? 'when' : 'done');
   const [pickedWhen, setPickedWhen] = useState<AnyaWeeklyWhen | null>(
     plan?.when && plan.when !== 'unsure' ? plan.when : null
   );
@@ -208,15 +210,15 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
   useEffect(() => {
     if (!loading && !initialized) {
       setInitialized(true);
-      setExpanded(shouldShowCard);
-      setStep(shouldShowCard ? 'when' : 'done');
+      setExpanded(initialEdit || shouldShowCard);
+      setStep(initialEdit || shouldShowCard ? 'when' : 'done');
       setPickedWhen(plan?.when && plan.when !== 'unsure' ? plan.when : null);
       setCalendarOpen(plan?.when === 'dates');
       setPickedDates(plan?.customDates || []);
       setPickedSlots(plan?.timeSlots || []);
       setPickedMood(plan?.mood || null);
     }
-  }, [loading, initialized, shouldShowCard, plan]);
+  }, [loading, initialized, initialEdit, shouldShowCard, plan]);
 
   // Когда пользователь открыл экран готовой подборки Ани:
   // визуально держим точку и подсветку «Новое» до клика по сходке или сворачивания, а на сервер сразу отмечаем просмотр

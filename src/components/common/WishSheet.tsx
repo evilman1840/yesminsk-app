@@ -75,6 +75,20 @@ export const WishSheet: React.FC<{
   const [removing, setRemoving] = useState<string | null>(null);
   const [anyaWeekly, setAnyaWeekly] = useState<AnyaWeeklyPlanResponse | null>(null);
   const [anyaLoading, setAnyaLoading] = useState(!presetPlace);
+  const [openAnyaEdit] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('anyaEdit') === '1') {
+        url.searchParams.delete('anyaEdit');
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+        return true;
+      }
+    } catch {
+      // ignore
+    }
+    return false;
+  });
   const top = useRef<HTMLDivElement>(null);
   const focused = useRef<HTMLDivElement>(null);
   const mine = data?.mine ?? [];
@@ -281,6 +295,7 @@ export const WishSheet: React.FC<{
             shouldShowCard={Boolean(anyaWeekly?.shouldShowCard)}
             matchingEvents={anyaWeekly?.matchingEvents || []}
             unseenCount={anyaWeekly?.unseenCount || 0}
+            initialEdit={openAnyaEdit}
             loading={anyaLoading}
             onSave={handleSaveAnyaPlan}
             onToggleNotify={handleToggleAnyaNotify}
