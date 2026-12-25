@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Check, MapPin, Users, Trash2, Plus } from 'lucide-react';
 import { AppEvent, EventTemplate, CUSTOM_TEMPLATE, PlaceItem, WishItem, WishSummaryItem, WishWindow } from '../../types';
-import { api } from '../../services/api';
+import { api, AnyaWeeklyPlanResponse } from '../../services/api';
+import { AnyaWeeklyCard, AnyaWeeklySavePayload } from '../events/AnyaWeeklyCard';
 import { telegramService } from '../../services/telegram';
 import { loadTemplates, cachedTemplates } from '../../utils/templatesStore';
 import { BottomSheet } from '../ui/BottomSheet';
@@ -44,12 +45,14 @@ export const WishSheet: React.FC<{
   onOpenPeople?: (item: WishSummaryItem) => void;
   onOpenKind?: (kind: string, includesMe: boolean) => void;
   onOpenMeetup?: (event: AppEvent) => void;
+  onOpenEventById?: (eventId: string) => void;
+  onAnyaPlanChanged?: (res: AnyaWeeklyPlanResponse) => void;
   presetKind?: string | null;
   presetWindow?: WishWindow | null;
   quick?: boolean;
   focusMine?: boolean;
   focusWishId?: string;
-}> = ({ places = [], presetPlace, onClose, onChanged, onOpenPeople, onOpenKind, onOpenMeetup,
+}> = ({ places = [], presetPlace, onClose, onChanged, onOpenPeople, onOpenKind, onOpenMeetup, onOpenEventById, onAnyaPlanChanged,
   presetKind = null, presetWindow = null, quick: quickStart = false, focusMine, focusWishId }) => {
   const [page, setPage] = useState<Page>(focusMine || focusWishId ? 'mine' : presetKind ? 'details' : 'all');
   const [templates, setTemplates] = useState(cachedTemplates());
@@ -70,6 +73,8 @@ export const WishSheet: React.FC<{
   const [saved, setSaved] = useState<WishItem | null>(null);
   const [selectedWish, setSelectedWish] = useState<string | null>(focusWishId ?? null);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [anyaWeekly, setAnyaWeekly] = useState<AnyaWeeklyPlanResponse | null>(null);
+  const [anyaLoading, setAnyaLoading] = useState(!presetPlace);
   const top = useRef<HTMLDivElement>(null);
   const focused = useRef<HTMLDivElement>(null);
   const mine = data?.mine ?? [];
@@ -93,13 +98,40 @@ export const WishSheet: React.FC<{
   const load = async () => {
     setLoadError(false);
     try {
-      const [list, result] = await Promise.all([loadTemplates(), api.getWishes()]);
+      const [list, result, weekly] = await Promise.all([
+        loadTemplates(),
+        api.getWishes(),
+        presetPlace ? Promise.resolve(null) : api.getAnyaWeeklyPlan().catch(() => null)
+      ]);
       if (!list.length) throw new Error('Нет шаблонов');
       setTemplates(list);
       setData(result);
+      if (weekly) setAnyaWeekly(weekly);
+      setAnyaLoading(false);
       if (result.mine.length >= result.maxActive) setPage('mine');
       else if (presetKind && presetKind !== CUSTOM_TEMPLATE && !list.some(t => t.key === presetKind && t.wishPhrase)) setPage('all');
-    } catch { setLoadError(true); }
+    } catch {
+      setAnyaLoading(false);
+      setLoadError(true);
+    }
+  };
+  const handleSaveAnyaPlan = async (payload: AnyaWeeklySavePayload) => {
+    const res = await api.saveAnyaWeeklyPlan(payload);
+    setAnyaWeekly(res);
+    onAnyaPlanChanged?.(res);
+    if (res.wishCreated) {
+      const fresh = await api.getWishes().catch(() => null);
+      if (fresh) setData(fresh);
+      onChanged?.();
+    }
+  };
+  const handleToggleAnyaNotify = async (enabled: boolean) => {
+    const res = await api.setAnyaWeeklyNotify(enabled);
+    setAnyaWeekly((prev) => {
+      const next = prev ? { ...prev, plan: res.plan } : null;
+      if (next) onAnyaPlanChanged?.(next);
+      return next;
+    });
   };
   useEffect(() => { void load(); }, []);
   const ready = Boolean(data && templates);
@@ -226,6 +258,24 @@ export const WishSheet: React.FC<{
           {Array.from({ length: 6 }, (_, i) => <div key={i} className="h-24 rounded-zine bg-zine-card animate-pulse" />)}
         </div>
       ) : <>
+        {(page === 'all' || page === 'mine') && !presetPlace && (anyaLoading || anyaWeekly) && (
+          <AnyaWeeklyCard
+            variant="banner"
+            plan={anyaWeekly?.plan || null}
+            shouldShowCard={Boolean(anyaWeekly?.shouldShowCard)}
+            matchingEvents={anyaWeekly?.matchingEvents || []}
+            loading={anyaLoading}
+            onSave={handleSaveAnyaPlan}
+            onToggleNotify={handleToggleAnyaNotify}
+            onOpenEvent={(id) => {
+              if (onOpenEventById) {
+                onOpenEventById(id);
+              } else if (onOpenMeetup) {
+                void api.getEventById(id).then((ev) => ev && onOpenMeetup(ev)).catch(() => {});
+              }
+            }}
+          />
+        )}
         {(page === 'all' || page === 'mine') && (
           <div className="flex rounded-full bg-zine-card p-1">
             {(['all', 'mine'] as const).map(tab => (

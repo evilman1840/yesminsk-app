@@ -1406,10 +1406,15 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
           <button
             type="button"
             onClick={() => openWish()}
-            aria-label={totalWishes === null ? 'Хочу: выбрать желание и посмотреть желания людей' : `Хочу: всего активных хотелок ${totalWishes}. Выбрать желание и посмотреть желания людей`}
-            className="flex-1 h-11 rounded-full bg-zine-mustard text-[#2B2623] flex items-center justify-center gap-1 max-[349px]:gap-0.5 active:scale-[0.98] transition-transform cursor-pointer"
+            aria-label={totalWishes === null ? 'Хочу: твои планы для Ани и желания людей' : `Хочу: всего активных хотелок ${totalWishes}. Твои планы для Ани и желания людей`}
+            className="flex-1 h-11 px-2.5 rounded-full bg-zine-mustard text-[#2B2623] flex items-center justify-center gap-1.5 max-[349px]:gap-1 active:scale-[0.98] transition-transform cursor-pointer"
           >
-            {(totalWishes ?? 0) < 1000 && <span aria-hidden className="hidden min-[380px]:inline">🙋</span>}
+            <img
+              src="/anya-plaster/anya-avatar.webp"
+              alt=""
+              aria-hidden="true"
+              className="w-6 h-6 rounded-full object-cover ring-1 ring-[#2B2623]/25 shrink-0"
+            />
             <span className="text-[16px] max-[349px]:text-[14px] font-bold">{WISH_TEXTS.barTitle}</span>
             {totalWishes !== null && (
               <span className="min-w-[20px] h-5 px-1.5 max-[349px]:px-1 max-[349px]:text-[14px] shrink-0 rounded-full bg-[#2B2623] text-white text-[12px] font-bold tabular-nums flex items-center justify-center">
@@ -2971,6 +2976,11 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
           quick={wishPreset?.quick}
           focusMine={wishFocusMine}
           focusWishId={focusedWishId}
+          onAnyaPlanChanged={setAnyaWeekly}
+          onOpenEventById={(id) => {
+            setIsWishOpen(false);
+            setDetailsEventId(String(id));
+          }}
           onClose={() => {
             setIsWishOpen(false);
             setWishPlace(null);

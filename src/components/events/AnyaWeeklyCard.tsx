@@ -239,8 +239,8 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
     );
   }
 
-  // Если человек выбрал «Пока не знаю» и неделя ещё не прошла - тихо прячемся
-  if (!shouldShowCard && plan?.when === 'unsure' && !expanded) {
+  // В режиме полноэкранных карточек (reel) после «Пока не знаю» слайд не держим
+  if (variant === 'reel' && !shouldShowCard && plan?.when === 'unsure' && !expanded) {
     return null;
   }
 
@@ -369,14 +369,15 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
     setExpanded(true);
   };
 
-  // Свёрнутая строчка в режиме «По дням», когда план на неделю уже сохранён
-  if (variant === 'banner' && !expanded && plan && plan.when !== 'unsure') {
+  // Свёрнутая строчка в режиме «По дням» (и в шторке «Хочу»), когда карточка закрыта
+  if (variant === 'banner' && !expanded) {
+    const hasActivePlan = Boolean(plan && plan.when !== 'unsure');
     return (
       <button
         type="button"
         onClick={() => {
           telegramService.haptic('selection');
-          setStep('done');
+          setStep(hasActivePlan ? 'done' : 'when');
           setExpanded(true);
         }}
         className="w-full min-h-[52px] rounded-zine border border-zine-terracotta/30 bg-zine-cardElevated px-3.5 py-2.5 flex items-center gap-3 text-left shadow-zine-sm active:scale-[0.98] transition-transform cursor-pointer"
@@ -388,20 +389,20 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
         />
         <span className="min-w-0 flex-1">
           <span className="block font-hand text-[17px] leading-none text-zine-terracotta">
-            Аня запомнила планы
+            {hasActivePlan ? 'Аня запомнила планы' : 'Аня рядом на эту неделю'}
           </span>
           <span className="mt-0.5 block text-sm2 font-semibold text-zine-ink truncate">
-            {planSummaryText(plan)}
+            {hasActivePlan && plan ? planSummaryText(plan) : 'Планы пока не указаны'}
           </span>
         </span>
-        {matchingEvents.length > 0 ? (
+        {hasActivePlan && matchingEvents.length > 0 ? (
           <span className="shrink-0 rounded-full bg-zine-terracotta/12 px-2.5 py-1 text-cap font-bold text-zine-terracotta flex items-center gap-0.5">
             {matchingEvents.length} сходки
             <ChevronRight size={15} aria-hidden="true" />
           </span>
         ) : (
           <span className="shrink-0 text-cap font-bold text-zine-terracotta flex items-center gap-0.5">
-            Открыть
+            {hasActivePlan ? 'Открыть' : 'Указать'}
             <ChevronRight size={16} aria-hidden="true" />
           </span>
         )}
@@ -448,8 +449,22 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
                 {step === 'done' ? 'Аня запомнила на неделю' : 'Аня спрашивает раз в неделю'}
               </span>
               {step !== 'done' && (
-                <span className="shrink-0 text-cap font-bold text-zine-inkMuted tabular-nums">
-                  {stepIndex} из 3
+                <span className="shrink-0 flex items-center gap-2">
+                  <span className="text-cap font-bold text-zine-inkMuted tabular-nums">
+                    {stepIndex} из 3
+                  </span>
+                  {variant === 'banner' && !shouldShowCard && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        telegramService.haptic('selection');
+                        setExpanded(false);
+                      }}
+                      className="text-cap font-bold text-zine-terracotta active:scale-95 transition-transform cursor-pointer"
+                    >
+                      Свернуть
+                    </button>
+                  )}
                 </span>
               )}
             </div>
