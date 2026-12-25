@@ -3306,6 +3306,10 @@ export const App: React.FC = () => {
               hostedCount={myHostedPastCount}
               questionnaireDone={questionnaireComplete(currentUser.questionnaire)}
               cityStatus={cityStatus}
+              anyaPlasterOpen={anyaPlasterOpen}
+              myAnyaPlaster={myAnyaPlaster}
+              onOpenPlasterManage={() => setPlasterManageOpen(true)}
+              onOpenPlasterInterview={() => setAnyaInterviewOpen(true)}
               onClose={() => setIsAccountOpen(false)}
               onOpenCityPicker={() => setIsGlobalCityPickerOpen(true)}
               onOpenStatusEditor={() => setIsGlobalStatusEditorOpen(true)}

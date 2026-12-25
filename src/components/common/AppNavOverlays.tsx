@@ -17,7 +17,8 @@ import { useBackButton } from '../../hooks/useTelegram';
 import { useOpenUser } from '../../context/openUser';
 import { useIsAdmin } from '../../context/admin';
 import type { NavigationElement } from '../../analytics/contract';
-import type { AppEvent, CityStatus, LiveStatus, PreferredGender } from '../../types';
+import type { AnyaPlasterOwn, AppEvent, CityStatus, LiveStatus, PreferredGender } from '../../types';
+import { PhoenixWingIcon } from '../plaster/AnyaPlasterOverlay';
 import { cityTaglineOf } from '../../config/belarusCities';
 import { profileCompleteness, type MissingProfileSection, type Questionnaire } from '../../profile/questionnaire';
 
@@ -541,6 +542,10 @@ export const ProfileAccountSheet: React.FC<{
   onAddToHome: () => void;
   onOpenHelp: () => void;
   onDeleteAccount: () => Promise<void>;
+  anyaPlasterOpen?: boolean;
+  myAnyaPlaster?: AnyaPlasterOwn | null;
+  onOpenPlasterManage?: () => void;
+  onOpenPlasterInterview?: () => void;
 }> = ({
   user,
   hostedCount,
@@ -557,7 +562,11 @@ export const ProfileAccountSheet: React.FC<{
   onToggleVisibility,
   onAddToHome,
   onOpenHelp,
-  onDeleteAccount
+  onDeleteAccount,
+  anyaPlasterOpen = false,
+  myAnyaPlaster = null,
+  onOpenPlasterManage,
+  onOpenPlasterInterview
 }) => {
   const activeStatus = useLiveStatus(user.liveStatus);
   const isVisible = user.isProfileActive !== false;
@@ -825,6 +834,76 @@ export const ProfileAccountSheet: React.FC<{
               </button>
             )}
           </div>
+
+          {/* Пластырь от Ани и 2-мин интервью - сразу в «Мой профиль» по клику на аватарку в 1 нажатие */}
+          {anyaPlasterOpen && (onOpenPlasterManage || onOpenPlasterInterview) && (
+            <div className="rounded-zine bg-zine-cardElevated border border-zine-terracotta/35 p-3.5 space-y-2.5 shadow-zine-sm">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <img
+                    src="/anya-plaster/anya-avatar.webp"
+                    alt="Аня"
+                    className="w-9 h-9 rounded-full object-cover border border-zine-terracotta shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-cap font-extrabold uppercase tracking-wide text-zine-terracotta">
+                      {myAnyaPlaster ? 'Твой пластырь от Ани' : 'Новое · Пластырь от Ани'}
+                    </p>
+                    <p className="font-serif font-bold italic text-sm2 text-zine-ink truncate">
+                      {myAnyaPlaster
+                        ? myAnyaPlaster.hiddenByOwner
+                          ? 'Сейчас скрыт с твоего фото'
+                          : myAnyaPlaster.plasterPhrase
+                        : 'Собери фразу, закладки и значок открытости'}
+                    </p>
+                  </div>
+                </div>
+                {myAnyaPlaster?.hasOpennessWing && <PhoenixWingIcon size={22} />}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                {myAnyaPlaster && onOpenPlasterManage ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      telegramService.haptic('light');
+                      onClose();
+                      onOpenPlasterManage();
+                    }}
+                    className="min-h-[44px] px-2.5 rounded-xl bg-zine-terracotta text-white text-sm2 font-bold active:scale-[0.98] transition-transform cursor-pointer"
+                  >
+                    🩹 Мой пластырь
+                  </button>
+                ) : onOpenPlasterInterview ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      telegramService.haptic('light');
+                      onClose();
+                      onOpenPlasterInterview();
+                    }}
+                    className="col-span-2 min-h-[44px] px-3 rounded-xl bg-zine-terracotta text-white text-sm2 font-bold whitespace-nowrap active:scale-[0.98] transition-transform cursor-pointer"
+                  >
+                    Пройди 2-мин интервью с Аней{'\u00A0'}→
+                  </button>
+                ) : null}
+
+                {myAnyaPlaster && onOpenPlasterInterview && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      telegramService.haptic('light');
+                      onClose();
+                      onOpenPlasterInterview();
+                    }}
+                    className="min-h-[44px] px-2.5 rounded-xl bg-zine-card border border-zine-border text-zine-ink text-sm2 font-bold active:scale-[0.98] transition-transform cursor-pointer"
+                  >
+                    ✨ Интервью
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* «Как это работает» — сразу наверху правого меню (с особым акцентом для незажжённых городов) */}
           {(() => {
