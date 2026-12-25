@@ -651,7 +651,7 @@ export const ProfileAccountSheet: React.FC<{
       <BottomSheet title="Мой профиль" onClose={onClose}>
         <div className="space-y-3.5">
           {/* Шапка карточки аккаунта + кольцо заполненности + живые бейджики */}
-          <div className="p-3.5 rounded-zine bg-zine-card border border-zine-border space-y-2">
+          <div className="p-3 rounded-zine bg-zine-card border border-zine-border space-y-2">
             <div className="flex items-center gap-3">
               <button
                 type="button"
@@ -753,23 +753,23 @@ export const ProfileAccountSheet: React.FC<{
                 onClose();
                 telegramService.shareApp();
               }}
-              className="w-full min-h-[40px] flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-zine-mustard text-zine-ink dark:text-zine-paper shadow-zine-sm text-left active:scale-[0.98] transition-transform cursor-pointer"
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl bg-zine-mustard text-zine-ink dark:text-zine-paper shadow-zine-sm text-left active:scale-[0.98] transition-transform cursor-pointer"
             >
-              <span className="flex items-center gap-2 min-w-0">
-                <span aria-hidden className="relative grid place-items-center shrink-0 w-6 h-6 rounded-full bg-zine-cardElevated text-zine-terracotta -rotate-12">
-                  <Heart size={13} fill="currentColor" />
-                </span>
-                <span className="font-serif font-bold text-[13.5px] leading-tight truncate">
+              <span aria-hidden className="relative grid place-items-center shrink-0 w-7 h-7 rounded-full bg-zine-cardElevated text-zine-terracotta -rotate-12">
+                <Heart size={15} fill="currentColor" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-serif font-bold text-[14px] leading-[1.18]">
                   Дружба начинается с&nbsp;тебя
                 </span>
+                <span className="mt-0.5 flex items-center gap-1 text-[11.5px] font-semibold leading-tight opacity-90">
+                  <span>Позвать друзей</span>
+                  {award && !ambassador && (
+                    <span className="font-bold">· 🏅 {invited}/{AMBASSADOR_GOAL}</span>
+                  )}
+                </span>
               </span>
-              <span className="shrink-0 flex items-center gap-1 text-[11.5px] font-extrabold whitespace-nowrap">
-                {award && !ambassador && (
-                  <span className="opacity-85">🏅 {invited}/{AMBASSADOR_GOAL} ·</span>
-                )}
-                <span>Позвать</span>
-                <ChevronRight size={14} aria-hidden />
-              </span>
+              <ChevronRight size={16} className="shrink-0 opacity-80" aria-hidden />
             </button>
 
             {completeness.percent < 100 && (
@@ -795,7 +795,7 @@ export const ProfileAccountSheet: React.FC<{
             )}
 
             {(Boolean(award && ambassador) || hasAnyBadge) && (
-              <div className="flex flex-wrap items-center gap-1 pt-0.5">
+              <div className="space-y-1.5 pt-0.5">
                 {award && ambassador && (
                   <button
                     type="button"
@@ -804,11 +804,10 @@ export const ProfileAccountSheet: React.FC<{
                       onClose();
                       telegramService.shareAmbassador(user.name || '');
                     }}
-                    className="h-7 px-2.5 rounded-full bg-zine-mustard/18 border border-zine-mustard/40 text-[11px] font-bold text-zine-ink inline-flex items-center gap-1 whitespace-nowrap active:scale-[0.97] transition-transform cursor-pointer"
+                    className="w-full h-7 px-2.5 rounded-full bg-zine-mustard/18 border border-zine-mustard/40 text-[11.5px] font-bold text-zine-ink flex items-center justify-between gap-1 whitespace-nowrap active:scale-[0.98] transition-transform cursor-pointer"
                   >
-                    <span>{award.label}</span>
-                    <span className="text-zine-inkMuted font-semibold">· открытка</span>
-                    <ChevronRight size={12} className="shrink-0 opacity-75" aria-hidden />
+                    <span className="truncate">{award.label} · Моя открытка</span>
+                    <ChevronRight size={13} className="shrink-0 opacity-75" aria-hidden />
                   </button>
                 )}
                 {hasAnyBadge && (
@@ -818,26 +817,31 @@ export const ProfileAccountSheet: React.FC<{
                       telegramService.haptic('selection');
                       setBadgesInfoOpen(true);
                     }}
-                    className="inline-flex flex-wrap items-center gap-1 text-left cursor-pointer active:opacity-80"
+                    className="w-full flex items-center justify-between gap-2 pt-0.5 text-left cursor-pointer active:opacity-80"
                   >
-                    {totalHosted > 0 && (
-                      <span className="inline-flex items-center gap-1 h-7 px-2 rounded-full bg-zine-cardElevated border border-zine-border text-[11px] font-bold text-zine-ink whitespace-nowrap">
-                        <span aria-hidden>{user.hostActive ? '🔥' : '🌱'}</span>
-                        <span>Орг · {totalHosted}</span>
-                      </span>
-                    )}
-                    {user.isSupporter && (
-                      <span className="inline-flex items-center gap-1 h-7 px-2 rounded-full bg-zine-terracotta/12 border border-zine-terracotta/30 text-[11px] font-bold text-zine-terracotta whitespace-nowrap">
-                        <span aria-hidden>🍩</span>
-                        <span>Поддерживаю</span>
-                      </span>
-                    )}
-                    {totalAttended > 0 && (
-                      <span className="inline-flex items-center gap-1 h-7 px-2 rounded-full bg-zine-cardElevated border border-zine-border text-[11px] font-bold text-zine-ink whitespace-nowrap">
-                        <span aria-hidden>{attBadge.emoji}</span>
-                        <span>Сходки · {totalAttended}</span>
-                      </span>
-                    )}
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      {totalHosted > 0 && (
+                        <span className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full bg-zine-cardElevated border border-zine-border text-xs font-bold text-zine-ink whitespace-nowrap">
+                          <span aria-hidden>{user.hostActive ? '🔥' : '🌱'}</span>
+                          <span>{totalHosted}</span>
+                        </span>
+                      )}
+                      {user.isSupporter && (
+                        <span className="inline-flex items-center justify-center h-7 px-2.5 rounded-full bg-zine-terracotta/12 border border-zine-terracotta/30 text-xs font-bold text-zine-terracotta whitespace-nowrap">
+                          <span aria-hidden>🍩</span>
+                        </span>
+                      )}
+                      {totalAttended > 0 && (
+                        <span className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full bg-zine-cardElevated border border-zine-border text-xs font-bold text-zine-ink whitespace-nowrap">
+                          <span aria-hidden>{attBadge.emoji}</span>
+                          <span>{totalAttended}</span>
+                        </span>
+                      )}
+                    </span>
+                    <span className="shrink-0 inline-flex items-center gap-0.5 text-xs font-semibold text-zine-inkMuted whitespace-nowrap">
+                      <span>Мои значки</span>
+                      <ChevronRight size={14} aria-hidden />
+                    </span>
                   </button>
                 )}
               </div>
@@ -847,7 +851,7 @@ export const ProfileAccountSheet: React.FC<{
           {/* Пластырь от Ани и 2-мин интервью - сразу в «Мой профиль» по клику на аватарку в 1 нажатие */}
           {anyaPlasterOpen && (onOpenPlasterManage || onOpenPlasterInterview) && (
             <div className="rounded-zine bg-zine-cardElevated border border-zine-terracotta/35 p-3.5 space-y-2.5 shadow-zine-sm">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <img
                     src="/anya-plaster/anya-avatar.webp"
@@ -858,7 +862,7 @@ export const ProfileAccountSheet: React.FC<{
                     <p className="text-cap font-extrabold uppercase tracking-wide text-zine-terracotta">
                       {myAnyaPlaster ? 'Твой пластырь от Ани' : 'Новое · Пластырь от Ани'}
                     </p>
-                    <p className="font-serif font-bold italic text-sm2 text-zine-ink truncate">
+                    <p className="font-serif font-bold italic text-[14px] leading-snug text-zine-ink">
                       {myAnyaPlaster
                         ? myAnyaPlaster.hiddenByOwner
                           ? 'Сейчас скрыт с твоего фото'
@@ -867,7 +871,7 @@ export const ProfileAccountSheet: React.FC<{
                     </p>
                   </div>
                 </div>
-                {myAnyaPlaster?.hasOpennessWing && <PhoenixWingIcon size={22} />}
+                {myAnyaPlaster?.hasOpennessWing && <PhoenixWingIcon size={22} className="shrink-0 mt-0.5" />}
               </div>
 
               <div className="grid grid-cols-2 gap-2">
@@ -879,7 +883,7 @@ export const ProfileAccountSheet: React.FC<{
                       onClose();
                       onOpenPlasterManage();
                     }}
-                    className="min-h-[44px] px-2.5 rounded-xl bg-zine-terracotta text-white text-sm2 font-bold active:scale-[0.98] transition-transform cursor-pointer"
+                    className="min-h-[44px] px-2 rounded-xl bg-zine-terracotta text-white text-[13px] font-bold whitespace-nowrap active:scale-[0.98] transition-transform cursor-pointer"
                   >
                     🩹 Мой пластырь
                   </button>
@@ -905,7 +909,7 @@ export const ProfileAccountSheet: React.FC<{
                       onClose();
                       onOpenPlasterInterview();
                     }}
-                    className="min-h-[44px] px-2.5 rounded-xl bg-zine-card border border-zine-border text-zine-ink text-sm2 font-bold active:scale-[0.98] transition-transform cursor-pointer"
+                    className="min-h-[44px] px-2 rounded-xl bg-zine-card border border-zine-border text-zine-ink text-[13px] font-bold whitespace-nowrap active:scale-[0.98] transition-transform cursor-pointer"
                   >
                     ✨ Интервью
                   </button>
