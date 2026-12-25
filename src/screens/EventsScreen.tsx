@@ -759,6 +759,16 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   const joinEvent = joinEventId ? availableEvents.find((e) => String(e.id) === joinEventId) || null : null;
   // После «Вернуть» — сразу показываем возвращённую карточку
   const listRef = useRef<HTMLDivElement>(null);
+  const anyaScrolledTopRef = useRef(false);
+  useLayoutEffect(() => {
+    if (anyaScrolledTopRef.current) return;
+    if (!showAnyaWeekly || !anyaWeekly?.shouldShowCard || viewMode !== 'cards') return;
+    const list = listRef.current;
+    if (list && activeCardIndex === 0) {
+      anyaScrolledTopRef.current = true;
+      list.scrollTo({ top: 0 });
+    }
+  }, [showAnyaWeekly, anyaWeekly?.shouldShowCard, viewMode, activeCardIndex]);
   const [scrollToId, setScrollToId] = useState<string | null>(null);
   useLayoutEffect(() => {
     if (!scrollToId) return;
@@ -1717,7 +1727,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
             const nextIdx = Math.max(0, eventOrd - 1);
             if (nextIdx !== activeCardIndex) setActiveCardIndex(nextIdx);
           }}
-          className="h-full overflow-y-auto snap-y snap-mandatory no-scrollbar"
+          className="h-full overflow-y-auto snap-y snap-mandatory no-scrollbar [overflow-anchor:none]"
         >
           {feedItems.map((item, index) => {
             if (item.type === 'anya_weekly') {

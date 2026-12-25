@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Bell, Check, ChevronDown, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 import {
   AnyaWeeklyComfort,
@@ -98,6 +98,18 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
     mood?: AnyaWeeklyMood;
     comfort?: AnyaWeeklyComfort;
   } | null>(null);
+
+  // Синхронизируем начальное состояние, когда ответ сервера пришёл уже после монтирования
+  const [initialized, setInitialized] = useState(!loading);
+  useEffect(() => {
+    if (!loading && !initialized) {
+      setInitialized(true);
+      setExpanded(shouldShowCard);
+      setStep(shouldShowCard ? 'when' : 'done');
+      setPickedWhen(plan?.when || null);
+      setPickedMood(plan?.mood || null);
+    }
+  }, [loading, initialized, shouldShowCard, plan?.when, plan?.mood]);
 
   if (loading) {
     if (variant === 'reel') return null;
