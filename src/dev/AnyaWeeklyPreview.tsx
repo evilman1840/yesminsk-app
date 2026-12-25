@@ -37,6 +37,8 @@ export const AnyaWeeklyPreview: React.FC = () => {
   const [plan, setPlan] = useState<AnyaWeeklyPlan | null>(null);
   const [shouldShowCard, setShouldShowCard] = useState(true);
   const [matches, setMatches] = useState<AnyaWeeklyPlanMatch[]>([]);
+  const [unseenCount, setUnseenCount] = useState(0);
+  const [simTick, setSimTick] = useState(0);
   const [lastOpened, setLastOpened] = useState('');
 
   const handleSave = async (payload: {
@@ -60,6 +62,37 @@ export const AnyaWeeklyPreview: React.FC = () => {
     });
     setShouldShowCard(false);
     setMatches(payload.when === 'unsure' ? [] : MOCK_MATCHES);
+    setUnseenCount(0);
+  };
+
+  const simulateNewMatch = () => {
+    const now = new Date().toISOString();
+    if (!plan || plan.when === 'unsure') {
+      setPlan({
+        when: 'weekend',
+        timeSlots: ['evening'],
+        mood: 'games',
+        comfort: 'small',
+        wishId: 'demo-wish',
+        updatedAt: now,
+        nextAskAt: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString()
+      });
+    }
+    setShouldShowCard(false);
+    const fresh: AnyaWeeklyPlanMatch = {
+      id: 'demo-new',
+      title: 'Вечер настолок «Колонизаторы» для своих',
+      dateTime: new Date(Date.now() + 30 * 3600 * 1000).toISOString(),
+      locationName: 'Клуб на Немиге',
+      price: 0,
+      participantsCount: 4,
+      maxParticipants: 6,
+      reason: 'Твоё время · небольшая компания (до 6 чел.)',
+      isNew: true
+    };
+    setMatches([fresh, ...MOCK_MATCHES]);
+    setUnseenCount(1);
+    setSimTick((t) => t + 1);
   };
 
   return (
@@ -88,6 +121,16 @@ export const AnyaWeeklyPreview: React.FC = () => {
         </div>
       </div>
 
+      <div className="px-3 pt-2 flex items-center justify-end">
+        <button
+          type="button"
+          onClick={simulateNewMatch}
+          className="min-h-[36px] px-3 rounded-full bg-zine-terracotta/12 text-zine-terracotta text-cap font-bold cursor-pointer"
+        >
+          + Новое совпадение (тест)
+        </button>
+      </div>
+
       {lastOpened && (
         <div className="mx-3 mt-2 px-3 py-2 rounded-zine-sm bg-zine-sage/15 text-cap font-semibold">
           Открыта сходка: {lastOpened}
@@ -96,12 +139,18 @@ export const AnyaWeeklyPreview: React.FC = () => {
 
       <div className={variant === 'reel' ? 'flex-1 h-[calc(100vh-64px)]' : 'p-3 space-y-4'}>
         <AnyaWeeklyCard
-          key={variant}
+          key={`${variant}-${simTick}`}
           variant={variant}
           plan={plan}
           shouldShowCard={shouldShowCard}
           matchingEvents={matches}
+          unseenCount={unseenCount}
           onSave={handleSave}
+          onMarkSeen={(ids) => {
+            const set = new Set(ids);
+            setMatches((prev) => prev.map((m) => (set.has(m.id) ? { ...m, isNew: false } : m)));
+            setUnseenCount(0);
+          }}
           onOpenEvent={(id) => setLastOpened(id)}
           onScrollToMeetups={() => setLastOpened('Прокрутка к сходкам')}
         />

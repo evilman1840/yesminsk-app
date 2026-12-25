@@ -567,6 +567,33 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     const res = await api.setAnyaWeeklyNotify(enabled);
     setAnyaWeekly((prev) => (prev ? { ...prev, plan: res.plan } : prev));
   };
+  const markAnyaMatchesSeen = (eventIds: string[]) => {
+    if (!eventIds.length) return;
+    const idSet = new Set(eventIds.map(String));
+    let hadNew = false;
+    setAnyaWeekly((prev) => {
+      if (!prev) return prev;
+      const updated = prev.matchingEvents.map((m) => {
+        if (idSet.has(String(m.id)) && m.isNew) {
+          hadNew = true;
+          return { ...m, isNew: false };
+        }
+        return m;
+      });
+      if (!hadNew && (prev.unseenCount || 0) === 0) return prev;
+      return {
+        ...prev,
+        matchingEvents: updated,
+        unseenCount: updated.filter((m) => m.isNew).length
+      };
+    });
+    api.markAnyaWeeklyMatchesSeen(eventIds).catch(() => {});
+  };
+  const anyaMatchesById = new Map<string, { reason: string; isNew?: boolean }>(
+    (anyaWeekly?.matchingEvents || []).map((m) => [String(m.id), { reason: m.reason, isNew: m.isNew }])
+  );
+  const anyaUnseenMatches = (anyaWeekly?.matchingEvents || []).filter((m) => m.isNew);
+  const anyaUnseenCount = anyaWeekly?.unseenCount ?? anyaUnseenMatches.length;
   // Какое желание показать в баннере: мои (где есть ещё люди) важнее, ближайшее время важнее, больше людей — выше.
   // Через раз — самое лучшее, в остальные заходы по очереди следующие из BAR_WISHES.
   // «Погулять на неделе» в разных местах — одно и то же для баннера: берём то, где больше людей
@@ -735,8 +762,23 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
       // Во «Все» начавшиеся больше получаса назад не показываем — они остаются в «Мои»
       return onlyLiked ? e.isLiked : onlyMine ? e.isJoined || mine : !mine && new Date(e.dateTime).getTime() > Date.now() - 30 * 60 * 1000;
     })
-    // Во «Все»: сначала новые для меня, потом уже пролистанные, в конце — куда я уже записан
-    .map((e, i) => ({ e, i, rank: onlyMine ? 0 : e.isJoined ? 2 : seenAtOpen.has(String(e.id)) ? 1 : 0 }))
+    // Во «Все»: сначала новые находки Ани под выбранное время, затем новые для меня, потом пролистанные, в конце — куда уже записан
+    .map((e, i) => {
+      const id = String(e.id);
+      const anyaHit = anyaMatchesById.get(id);
+      const rank = onlyMine
+        ? 0
+        : e.isJoined
+          ? 3
+          : anyaHit?.isNew
+            ? -2
+            : anyaHit && !seenAtOpen.has(id)
+              ? -1
+              : seenAtOpen.has(id)
+                ? 2
+                : 0;
+      return { e, i, rank };
+    })
     .sort((a, b) => a.rank - b.rank || a.i - b.i)
     .map(({ e }) => e);
   // Считаем только сходки. Организаторы один раз занимают место пятой вставки.
@@ -1409,12 +1451,20 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
             aria-label={totalWishes === null ? 'Хочу: твои планы для Ани и желания людей' : `Хочу: всего активных хотелок ${totalWishes}. Твои планы для Ани и желания людей`}
             className="flex-1 h-11 px-2.5 rounded-full bg-zine-mustard text-[#2B2623] flex items-center justify-center gap-1.5 max-[349px]:gap-1 active:scale-[0.98] transition-transform cursor-pointer"
           >
-            <img
-              src="/anya-plaster/anya-avatar.webp"
-              alt=""
-              aria-hidden="true"
-              className="w-6 h-6 rounded-full object-cover ring-1 ring-[#2B2623]/25 shrink-0"
-            />
+            <div className="relative shrink-0">
+              <img
+                src="/anya-plaster/anya-avatar.webp"
+                alt=""
+                aria-hidden="true"
+                className="w-6 h-6 rounded-full object-cover ring-1 ring-[#2B2623]/25"
+              />
+              {anyaUnseenCount > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-zine-terracotta ring-2 ring-zine-mustard"
+                />
+              )}
+            </div>
             <span className="text-[16px] max-[349px]:text-[14px] font-bold">{WISH_TEXTS.barTitle}</span>
             {totalWishes !== null && (
               <span className="min-w-[20px] h-5 px-1.5 max-[349px]:px-1 max-[349px]:text-[14px] shrink-0 rounded-full bg-[#2B2623] text-white text-[12px] font-bold tabular-nums flex items-center justify-center">
@@ -1603,6 +1653,39 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
             )}
           </div>
         )}
+        {/* Уведомление от Ани в режиме «Карточки», когда появилась новая подходящая сходка под свободное время */}
+        {viewMode === 'cards' && showAnyaWeekly && !anyaWeekly?.shouldShowCard && anyaUnseenCount > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              telegramService.haptic('light');
+              if (anyaUnseenMatches.length === 1) {
+                const targetId = String(anyaUnseenMatches[0].id);
+                markAnyaMatchesSeen([targetId]);
+                setDetailsEventId(targetId);
+              } else {
+                openWish();
+              }
+            }}
+            className="w-full min-h-[44px] px-3 py-1.5 rounded-zine-sm border border-zine-terracotta/55 bg-zine-terracotta/[0.08] flex items-center gap-2.5 text-left active:scale-[0.98] transition-transform cursor-pointer"
+          >
+            <img
+              src="/anya-plaster/anya-avatar.webp"
+              alt=""
+              aria-hidden="true"
+              className="w-7 h-7 rounded-full object-cover border border-zine-terracotta/30 shrink-0"
+            />
+            <span className="min-w-0 flex-1 text-cap font-bold text-zine-ink truncate">
+              {anyaUnseenCount === 1
+                ? `Аня нашла сходку: ${anyaUnseenMatches[0]?.title || 'под твоё время'}`
+                : `Аня нашла ${anyaUnseenCount} новые сходки под твоё время`}
+            </span>
+            <span className="shrink-0 rounded-full bg-zine-terracotta px-2.5 py-0.5 text-[11px] font-bold text-white flex items-center gap-0.5">
+              Открыть
+              <ChevronRight size={13} aria-hidden="true" />
+            </span>
+          </button>
+        )}
       </div>
 
       <div className="relative flex-1 min-h-0">
@@ -1693,6 +1776,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
           viewerCityId={myCityId}
           alwaysShowCity={belarusView}
           joiningId={joiningId}
+          anyaMatchesById={anyaMatchesById}
           topSlot={
             showAnyaWeekly && (anyaWeeklyLoading || anyaWeekly) ? (
               <AnyaWeeklyCard
@@ -1700,14 +1784,22 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                 plan={anyaWeekly?.plan || null}
                 shouldShowCard={Boolean(anyaWeekly?.shouldShowCard)}
                 matchingEvents={anyaWeekly?.matchingEvents || []}
+                unseenCount={anyaUnseenCount}
                 loading={anyaWeeklyLoading}
                 onSave={handleSaveAnyaWeeklyPlan}
                 onToggleNotify={handleToggleAnyaWeeklyNotify}
-                onOpenEvent={(id) => setDetailsEventId(String(id))}
+                onMarkSeen={markAnyaMatchesSeen}
+                onOpenEvent={(id) => {
+                  markAnyaMatchesSeen([String(id)]);
+                  setDetailsEventId(String(id));
+                }}
               />
             ) : undefined
           }
-          onOpenDetails={(ev) => setDetailsEventId(String(ev.id))}
+          onOpenDetails={(ev) => {
+            if (anyaMatchesById.has(String(ev.id))) markAnyaMatchesSeen([String(ev.id)]);
+            setDetailsEventId(String(ev.id));
+          }}
           onSuggestTime={(ev) => setTimeRequestEventId(String(ev.id))}
           onJoin={(ev) => (ev.myApproved ? setDetailsEventId(String(ev.id)) : setJoinEventId(String(ev.id)))}
           onLeave={async (ev) => {
@@ -1808,9 +1900,16 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                 onEdit={() => handleOpenEditModal(ev)}
                 onRepeat={() => handleOpenRepeatModal(ev)}
                 onDelete={() => handleDeleteEvent(ev)}
-                onOpenDetails={() => setDetailsEventId(String(ev.id))}
+                onOpenDetails={() => {
+                  if (anyaMatchesById.has(String(ev.id))) markAnyaMatchesSeen([String(ev.id)]);
+                  setDetailsEventId(String(ev.id));
+                }}
                 onSuggestTime={() => setTimeRequestEventId(String(ev.id))}
-                onSeen={() => markEventSeen(String(ev.id))}
+                onSeen={() => {
+                  markEventSeen(String(ev.id));
+                  if (anyaMatchesById.has(String(ev.id))) markAnyaMatchesSeen([String(ev.id)]);
+                }}
+                anyaReason={!isCreator && !ev.isJoined ? anyaMatchesById.get(String(ev.id))?.reason : undefined}
                 onNotInterested={() => {
                   notInterestedEvents.add(String(ev.id));
                   setHiddenVersion((v) => v + 1);
@@ -3088,9 +3187,10 @@ export const EventReel: React.FC<{
   emoji?: string | null;
   viewerCityId?: string;
   alwaysShowCity?: boolean;
+  anyaReason?: string;
   // Сходка в ленте «Людей»: тёмная карточка с подписью, кто из знакомых идёт, и толчок вибрацией при остановке
   spotlight?: { label: string; friendIds: Set<number> };
-}> = ({ event: ev, isFirst, isCreator, isJoining, isDeleting, onJoin, onLeave, onEdit, onRepeat, onDelete, onOpenDetails, onSuggestTime, onNotInterested, onSeen, emoji, viewerCityId, alwaysShowCity, spotlight }) => {
+}> = ({ event: ev, isFirst, isCreator, isJoining, isDeleting, onJoin, onLeave, onEdit, onRepeat, onDelete, onOpenDetails, onSuggestTime, onNotInterested, onSeen, emoji, viewerCityId, alwaysShowCity, anyaReason, spotlight }) => {
   const [isConfirming, setIsConfirming] = useState(false);
   // Карточка видна больше секунды — считаем просмотренной
   const reelRef = useRef<HTMLDivElement>(null);
@@ -3367,6 +3467,17 @@ export const EventReel: React.FC<{
           {(ev.tags || []).length > 0 && (
             <span className="shrink-0" aria-label={(ev.tags || []).map((t) => EVENT_TAGS[t].label).join(', ')}>
               {(ev.tags || []).map((t) => EVENT_TAGS[t].emoji).join(' ')}
+            </span>
+          )}
+          {anyaReason && (
+            <span className="h-7 pl-1.5 pr-2.5 shrink-0 rounded-full bg-zine-terracotta/15 border border-zine-terracotta/45 text-cap font-bold text-zine-terracotta flex items-center gap-1.5">
+              <img
+                src="/anya-plaster/anya-avatar.webp"
+                alt=""
+                aria-hidden="true"
+                className="w-4 h-4 rounded-full object-cover shrink-0"
+              />
+              <span>{anyaReason}</span>
             </span>
           )}
           {(ev.isFollowingHost || ev.smartReason) && (

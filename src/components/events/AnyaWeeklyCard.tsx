@@ -161,9 +161,11 @@ export interface AnyaWeeklyCardProps {
   plan: AnyaWeeklyPlan | null;
   shouldShowCard: boolean;
   matchingEvents: AnyaWeeklyPlanMatch[];
+  unseenCount?: number;
   loading?: boolean;
   onSave: (payload: AnyaWeeklySavePayload) => Promise<void>;
   onToggleNotify?: (enabled: boolean) => Promise<void>;
+  onMarkSeen?: (eventIds: string[]) => void;
   onOpenEvent: (eventId: string) => void;
   onDismissUnsure?: () => void;
   onScrollToMeetups?: () => void;
@@ -176,8 +178,10 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
   plan,
   shouldShowCard,
   matchingEvents,
+  unseenCount = 0,
   loading = false,
   onSave,
+  onMarkSeen,
   onOpenEvent,
   onDismissUnsure,
   onScrollToMeetups
@@ -212,6 +216,17 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
       setPickedMood(plan?.mood || null);
     }
   }, [loading, initialized, shouldShowCard, plan]);
+
+  // Когда пользователь открыл экран готовой подборки Ани - отмечаем новые находки просмотренными
+  useEffect(() => {
+    if (!expanded || step !== 'done' || !onMarkSeen) return;
+    const newIds = matchingEvents.filter((e) => e.isNew).map((e) => e.id);
+    if (!newIds.length) return;
+    const timer = window.setTimeout(() => {
+      onMarkSeen(newIds);
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [expanded, step, matchingEvents, onMarkSeen]);
 
   if (loading) {
     if (variant === 'reel') return null;
@@ -373,6 +388,7 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
   // Свёрнутая строчка в режиме «По дням» (и в шторке «Хочу»), когда карточка закрыта
   if (variant === 'banner' && !expanded) {
     const hasActivePlan = Boolean(plan && plan.when !== 'unsure');
+    const hasNew = hasActivePlan && unseenCount > 0;
     return (
       <button
         type="button"
@@ -381,22 +397,41 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
           setStep(hasActivePlan ? 'done' : 'when');
           setExpanded(true);
         }}
-        className="w-full min-h-[52px] rounded-zine border border-zine-terracotta/30 bg-zine-cardElevated px-3.5 py-2.5 flex items-center gap-3 text-left shadow-zine-sm active:scale-[0.98] transition-transform cursor-pointer"
+        className={`w-full min-h-[52px] rounded-zine border px-3.5 py-2.5 flex items-center gap-3 text-left shadow-zine-sm active:scale-[0.98] transition-transform cursor-pointer ${
+          hasNew
+            ? 'border-zine-terracotta/60 bg-zine-terracotta/[0.08]'
+            : 'border-zine-terracotta/30 bg-zine-cardElevated'
+        }`}
       >
-        <img
-          src="/anya-plaster/anya-avatar.webp"
-          alt="Аня"
-          className="w-9 h-9 rounded-full object-cover border border-zine-terracotta/30 shrink-0"
-        />
+        <div className="relative shrink-0">
+          <img
+            src="/anya-plaster/anya-avatar.webp"
+            alt="Аня"
+            className="w-9 h-9 rounded-full object-cover border border-zine-terracotta/30"
+          />
+          {hasNew && (
+            <span
+              className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-zine-terracotta text-white text-[10px] font-extrabold flex items-center justify-center ring-2 ring-zine-paper tabular-nums"
+              aria-hidden="true"
+            >
+              +{unseenCount}
+            </span>
+          )}
+        </div>
         <span className="min-w-0 flex-1">
           <span className="block font-hand text-[18px] leading-none text-zine-terracotta">
-            {hasActivePlan ? 'Аня запомнила' : 'Подбор от Ани'}
+            {hasNew ? 'Аня нашла для тебя!' : hasActivePlan ? 'Аня запомнила' : 'Подбор от Ани'}
           </span>
           <span className="mt-0.5 block text-sm2 font-semibold text-zine-ink truncate">
             {hasActivePlan && plan ? planSummaryText(plan) : 'Когда тебя позвать?'}
           </span>
         </span>
-        {hasActivePlan && matchingEvents.length > 0 ? (
+        {hasNew ? (
+          <span className="shrink-0 rounded-full bg-zine-terracotta px-2.5 py-1 text-cap font-bold text-white flex items-center gap-0.5 shadow-sm">
+            Новое
+            <ChevronRight size={15} aria-hidden="true" />
+          </span>
+        ) : hasActivePlan && matchingEvents.length > 0 ? (
           <span className="shrink-0 rounded-full bg-zine-terracotta/12 px-2.5 py-1 text-cap font-bold text-zine-terracotta flex items-center gap-0.5">
             {matchingEvents.length} сходки
             <ChevronRight size={15} aria-hidden="true" />
@@ -766,13 +801,23 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
                       type="button"
                       onClick={() => {
                         telegramService.haptic('light');
+                        onMarkSeen?.([ev.id]);
                         onOpenEvent(ev.id);
                       }}
-                      className="w-full min-h-[54px] rounded-zine-sm border border-zine-border bg-zine-paper px-3.5 py-2.5 flex items-center gap-2.5 text-left active:scale-[0.98] transition-transform cursor-pointer"
+                      className={`w-full min-h-[54px] rounded-zine-sm border bg-zine-paper px-3.5 py-2.5 flex items-center gap-2.5 text-left active:scale-[0.98] transition-transform cursor-pointer ${
+                        ev.isNew ? 'border-zine-terracotta/50' : 'border-zine-border'
+                      }`}
                     >
                       <span className="min-w-0 flex-1">
-                        <span className="block font-serif text-body font-bold text-zine-ink leading-snug line-clamp-2">
-                          {ev.title}
+                        <span className="flex items-center gap-1.5 flex-wrap">
+                          {ev.isNew && (
+                            <span className="px-2 py-0.5 rounded-full bg-zine-terracotta text-white text-[10px] font-extrabold uppercase tracking-wide">
+                              Новое
+                            </span>
+                          )}
+                          <span className="font-serif text-body font-bold text-zine-ink leading-snug line-clamp-2">
+                            {ev.title}
+                          </span>
                         </span>
                         <span className="mt-1 block text-cap text-zine-inkMuted">
                           {shortDateFmt.format(new Date(ev.dateTime))} · {formatMatchPrice(ev)}

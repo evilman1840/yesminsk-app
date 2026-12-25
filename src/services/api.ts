@@ -112,12 +112,15 @@ export interface AnyaWeeklyPlanMatch {
   maxParticipants?: number;
   welcomeNote?: string;
   reason: string;
+  isNew?: boolean;
+  score?: number;
 }
 
 export interface AnyaWeeklyPlanResponse {
   plan: AnyaWeeklyPlan | null;
   shouldShowCard: boolean;
   matchingEvents: AnyaWeeklyPlanMatch[];
+  unseenCount?: number;
 }
 
 class ApiService {
@@ -769,6 +772,14 @@ class ApiService {
   async setAnyaWeeklyNotify(enabled: boolean): Promise<{ plan: AnyaWeeklyPlan }> {
     return this.request('/anya/weekly-plan/notify', { method: 'POST', body: JSON.stringify({ enabled }) });
   }
+  async markAnyaWeeklyMatchesSeen(eventIds: string[]): Promise<void> {
+    if (!eventIds.length) return;
+    await this.request('/anya/weekly-plan/seen', { method: 'POST', body: JSON.stringify({ eventIds }) });
+  }
+  async trackAnyaWeeklyBotOpen(eventId: string): Promise<void> {
+    if (!eventId) return;
+    await this.request('/anya/weekly-plan/bot-open', { method: 'POST', body: JSON.stringify({ eventId }) });
+  }
 
   // Шаблоны сходок: «Кофе и поболтать», «Кино»…
   async getEventTemplates(): Promise<EventTemplate[]> {
@@ -1392,3 +1403,18 @@ export interface IskraTipResponse {
 }
 
 export const api = new ApiService();
+
+// Если человек открыл сходку по кнопке из уведомления Ани в боте (?event=<id>&ap=1) - фиксируем переход
+if (typeof window !== 'undefined') {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const apEventId = params.get('ap') === '1' ? params.get('event') : null;
+    if (apEventId) {
+      window.setTimeout(() => {
+        api.trackAnyaWeeklyBotOpen(apEventId).catch(() => {});
+      }, 1200);
+    }
+  } catch {
+    // ignore URL parse issues
+  }
+}

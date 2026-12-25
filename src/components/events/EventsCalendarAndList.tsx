@@ -398,6 +398,7 @@ export const EventsDayListView: React.FC<{
   onToggleLike?: (ev: AppEvent) => void;
   onSuggestTime?: (ev: AppEvent) => void;
   topSlot?: React.ReactNode;
+  anyaMatchesById?: Map<string, { reason: string; isNew?: boolean }>;
 }> = ({
   events,
   templates,
@@ -412,7 +413,8 @@ export const EventsDayListView: React.FC<{
   onRepeat,
   onCreateNew,
   onSuggestTime,
-  topSlot
+  topSlot,
+  anyaMatchesById
 }) => {
   // Группируем по локальному дню в хронологическом порядке, чтобы удобно планировать неделю
   const sections = useMemo(() => {
@@ -470,6 +472,7 @@ export const EventsDayListView: React.FC<{
               const canSuggestTime = !isCreator && !ev.isJoined && !isStarted && !notForMe && !unclaimedExt && !hasOtherParticipants;
               const priceText = priceLabel(ev);
               const audText = audienceLabel(ev);
+              const anyaMatch = !isCreator && !ev.isJoined ? anyaMatchesById?.get(String(ev.id)) : undefined;
 
               return (
                 <article
@@ -483,9 +486,27 @@ export const EventsDayListView: React.FC<{
                   className={`p-3.5 rounded-zine transition-transform active:scale-[0.99] cursor-pointer ${
                     unclaimedExt
                       ? 'border-2 border-dashed border-zine-mustard/75 bg-zine-cardElevated shadow-zine-sm'
-                      : 'border border-zine-border bg-zine-cardElevated shadow-zine-sm'
+                      : anyaMatch
+                        ? 'border border-zine-terracotta/45 bg-zine-cardElevated shadow-zine-sm'
+                        : 'border border-zine-border bg-zine-cardElevated shadow-zine-sm'
                   }`}
                 >
+                  {anyaMatch && (
+                    <div className="mb-2 inline-flex max-w-full items-center gap-1.5 rounded-full bg-zine-terracotta/12 px-2.5 py-1 text-[11px] font-bold text-zine-terracotta">
+                      <img
+                        src="/anya-plaster/anya-avatar.webp"
+                        alt=""
+                        aria-hidden="true"
+                        className="w-4 h-4 rounded-full object-cover shrink-0"
+                      />
+                      <span className="truncate">{anyaMatch.reason}</span>
+                      {anyaMatch.isNew && (
+                        <span className="shrink-0 rounded-full bg-zine-terracotta px-1.5 py-0.2 text-[9px] font-extrabold uppercase text-white">
+                          новое
+                        </span>
+                      )}
+                    </div>
+                  )}
                   <div className="flex items-start gap-3">
                     {/* Время + мини-обложка категории */}
                     <div className="shrink-0 w-[56px] flex flex-col items-center gap-1.5">

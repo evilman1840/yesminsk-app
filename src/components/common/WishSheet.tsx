@@ -125,6 +125,22 @@ export const WishSheet: React.FC<{
       onChanged?.();
     }
   };
+  const handleMarkAnyaSeen = (eventIds: string[]) => {
+    if (!eventIds.length) return;
+    const idSet = new Set(eventIds.map(String));
+    setAnyaWeekly((prev) => {
+      if (!prev) return prev;
+      const updated = prev.matchingEvents.map((m) => (idSet.has(String(m.id)) ? { ...m, isNew: false } : m));
+      const next = {
+        ...prev,
+        matchingEvents: updated,
+        unseenCount: updated.filter((m) => m.isNew).length
+      };
+      onAnyaPlanChanged?.(next);
+      return next;
+    });
+    api.markAnyaWeeklyMatchesSeen(eventIds).catch(() => {});
+  };
   const handleToggleAnyaNotify = async (enabled: boolean) => {
     const res = await api.setAnyaWeeklyNotify(enabled);
     setAnyaWeekly((prev) => {
@@ -264,9 +280,11 @@ export const WishSheet: React.FC<{
             plan={anyaWeekly?.plan || null}
             shouldShowCard={Boolean(anyaWeekly?.shouldShowCard)}
             matchingEvents={anyaWeekly?.matchingEvents || []}
+            unseenCount={anyaWeekly?.unseenCount || 0}
             loading={anyaLoading}
             onSave={handleSaveAnyaPlan}
             onToggleNotify={handleToggleAnyaNotify}
+            onMarkSeen={handleMarkAnyaSeen}
             onOpenEvent={(id) => {
               if (onOpenEventById) {
                 onOpenEventById(id);
