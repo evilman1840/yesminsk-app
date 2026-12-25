@@ -198,6 +198,7 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [lastPayload, setLastPayload] = useState<AnyaWeeklySavePayload | null>(null);
+  const [highlightedNewIds, setHighlightedNewIds] = useState<string[]>([]);
 
   const calendarCells = useMemo(() => buildTwoWeekCalendar(), []);
   const minskHour = currentMinskNow().hour;
@@ -217,11 +218,14 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
     }
   }, [loading, initialized, shouldShowCard, plan]);
 
-  // Когда пользователь открыл экран готовой подборки Ани - отмечаем новые находки просмотренными
+  // Когда пользователь открыл экран готовой подборки Ани:
+  // визуально держим точку и подсветку «Новое» до клика по сходке или сворачивания, а на сервер сразу отмечаем просмотр
   useEffect(() => {
-    if (!expanded || step !== 'done' || !onMarkSeen) return;
+    if (!expanded || step !== 'done') return;
     const newIds = matchingEvents.filter((e) => e.isNew).map((e) => e.id);
     if (!newIds.length) return;
+    setHighlightedNewIds((prev) => [...new Set([...prev, ...newIds])]);
+    if (!onMarkSeen) return;
     const timer = window.setTimeout(() => {
       onMarkSeen(newIds);
     }, 900);
@@ -795,47 +799,61 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
             {matchingEvents.length > 0 ? (
               <div className="space-y-2.5">
                 <div className="space-y-2">
-                  {matchingEvents.map((ev) => (
-                    <button
-                      key={ev.id}
-                      type="button"
-                      onClick={() => {
-                        telegramService.haptic('light');
-                        onMarkSeen?.([ev.id]);
-                        onOpenEvent(ev.id);
-                      }}
-                      className={`w-full min-h-[54px] rounded-zine-sm border bg-zine-paper px-3.5 py-2.5 flex items-center gap-2.5 text-left active:scale-[0.98] transition-transform cursor-pointer ${
-                        ev.isNew ? 'border-zine-terracotta/50' : 'border-zine-border'
-                      }`}
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1.5 flex-wrap">
-                          {ev.isNew && (
-                            <span className="px-2 py-0.5 rounded-full bg-zine-terracotta text-white text-[10px] font-extrabold uppercase tracking-wide">
-                              Новое
+                  {matchingEvents.map((ev) => {
+                    const showNew = Boolean(ev.isNew || highlightedNewIds.includes(ev.id));
+                    return (
+                      <button
+                        key={ev.id}
+                        type="button"
+                        onClick={() => {
+                          telegramService.haptic('light');
+                          setHighlightedNewIds((prev) => prev.filter((id) => id !== ev.id));
+                          onMarkSeen?.([ev.id]);
+                          onOpenEvent(ev.id);
+                        }}
+                        className={`w-full min-h-[54px] rounded-zine-sm border px-3.5 py-2.5 flex items-center gap-2.5 text-left active:scale-[0.98] transition-transform cursor-pointer ${
+                          showNew
+                            ? 'border-zine-terracotta/55 bg-zine-terracotta/[0.07]'
+                            : 'border-zine-border bg-zine-paper'
+                        }`}
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-start gap-2">
+                            {showNew && (
+                              <span
+                                className="mt-1.5 w-2.5 h-2.5 rounded-full bg-zine-terracotta shrink-0 ring-2 ring-zine-terracotta/25"
+                                aria-label="Новая сходка"
+                              />
+                            )}
+                            <span className="min-w-0 flex-1">
+                              <span className="font-serif text-body font-bold text-zine-ink leading-snug line-clamp-2">
+                                {ev.title}
+                              </span>
+                            </span>
+                            {showNew && (
+                              <span className="shrink-0 mt-0.5 px-2 py-0.5 rounded-full bg-zine-terracotta text-white text-[10px] font-extrabold uppercase tracking-wide">
+                                Новое
+                              </span>
+                            )}
+                          </span>
+                          <span className="mt-1 block text-cap text-zine-inkMuted">
+                            {shortDateFmt.format(new Date(ev.dateTime))} · {formatMatchPrice(ev)}
+                          </span>
+                          {ev.locationName && (
+                            <span className="mt-0.5 block text-cap text-zine-inkMuted truncate">
+                              {ev.locationName}
                             </span>
                           )}
-                          <span className="font-serif text-body font-bold text-zine-ink leading-snug line-clamp-2">
-                            {ev.title}
-                          </span>
+                          {ev.reason && (
+                            <span className="mt-0.5 block text-cap font-semibold text-zine-sage">
+                              {ev.reason}
+                            </span>
+                          )}
                         </span>
-                        <span className="mt-1 block text-cap text-zine-inkMuted">
-                          {shortDateFmt.format(new Date(ev.dateTime))} · {formatMatchPrice(ev)}
-                        </span>
-                        {ev.locationName && (
-                          <span className="mt-0.5 block text-cap text-zine-inkMuted truncate">
-                            {ev.locationName}
-                          </span>
-                        )}
-                        {ev.reason && (
-                          <span className="mt-0.5 block text-cap font-semibold text-zine-sage">
-                            {ev.reason}
-                          </span>
-                        )}
-                      </span>
-                      <ChevronRight size={18} className="shrink-0 text-zine-terracotta" aria-hidden="true" />
-                    </button>
-                  ))}
+                        <ChevronRight size={18} className="shrink-0 text-zine-terracotta" aria-hidden="true" />
+                      </button>
+                    );
+                  })}
                 </div>
                 <p className="rounded-zine-sm bg-zine-mustard/12 border border-zine-border/70 px-3 py-2.5 text-cap text-zine-inkMuted leading-relaxed">
                   Если на это время появится ещё что-то интересное для тебя, я позову тебя в боте и покажу тут в приложении. Спасибо, что уделяешь время! 🤗
@@ -860,6 +878,7 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
                   type="button"
                   onClick={() => {
                     telegramService.haptic('selection');
+                    setHighlightedNewIds([]);
                     setExpanded(false);
                   }}
                   className="min-h-[44px] px-4 rounded-full bg-zine-terracotta text-white text-sm2 font-bold active:scale-[0.98] transition-transform cursor-pointer"
