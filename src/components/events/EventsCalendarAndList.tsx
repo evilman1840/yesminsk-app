@@ -397,6 +397,7 @@ export const EventsDayListView: React.FC<{
   onCreateNew: () => void;
   onToggleLike?: (ev: AppEvent) => void;
   onSuggestTime?: (ev: AppEvent) => void;
+  topSlot?: React.ReactNode;
 }> = ({
   events,
   templates,
@@ -410,7 +411,8 @@ export const EventsDayListView: React.FC<{
   onEdit,
   onRepeat,
   onCreateNew,
-  onSuggestTime
+  onSuggestTime,
+  topSlot
 }) => {
   // Группируем по локальному дню в хронологическом порядке, чтобы удобно планировать неделю
   const sections = useMemo(() => {
@@ -431,6 +433,7 @@ export const EventsDayListView: React.FC<{
 
   return (
     <div className="h-full overflow-y-auto overscroll-contain px-3 pb-6 pt-1 space-y-5">
+      {topSlot}
       {sections.map((section) => (
         <section key={section.dateKey} className="space-y-2.5">
           {/* Редакционный заголовок дня */}

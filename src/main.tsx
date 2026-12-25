@@ -66,6 +66,9 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).get('preview') =
 } else if (import.meta.env.DEV && new URLSearchParams(location.search).get('preview') === 'create-meetup') {
   // ?preview=create-meetup — обновлённый UI/UX создания Сходки (Шаг 1, Своя идея, По шаблону)
   import('./dev/CreateMeetupPreview').then(({ CreateMeetupPreview }) => root.render(<CreateMeetupPreview />));
+} else if (import.meta.env.DEV && new URLSearchParams(location.search).get('preview') === 'anya-weekly') {
+  // ?preview=anya-weekly — еженедельная карточка Ани вверху «Сходок»
+  import('./dev/AnyaWeeklyPreview').then(({ AnyaWeeklyPreview }) => root.render(<AnyaWeeklyPreview />));
 } else {
   root.render(
     <React.StrictMode>

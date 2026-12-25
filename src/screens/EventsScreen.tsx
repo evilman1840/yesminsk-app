@@ -5,7 +5,7 @@ import { thumb, NO_PHOTO } from '../utils/thumb';
 import { Plus, Check, Clock, Loader2, Edit2, Trash2, Repeat2, Navigation, MapPinned, Share2, ChevronRight, CalendarDays, ChevronDown, Star, EyeOff, SlidersHorizontal, X, MapPin } from 'lucide-react';
 import { AppEvent, AudienceGender, audienceLabel, EventCategory, EVENT_CATEGORIES_CONFIG, LEGACY_CATEGORIES, isLegacyCategory, eventCategoryOf, isGathering, isUnclaimedExternal, EventTag, EVENT_TAGS, JoinOptions, EventWhen, EVENT_WHEN, matchesWhen, EventPayload, EventTemplate, TemplateField, CUSTOM_TEMPLATE, SUPPORT_RULES, MeetupCreateRequest, MeetupPlace, MeetupFormSource, PlaceItem, WishSummaryItem, WishWindow, PayTo, UserProfile } from '../types';
 import { telegramService } from '../services/telegram';
-import { api } from '../services/api';
+import { api, AnyaWeeklyComfort, AnyaWeeklyMood, AnyaWeeklyPlanResponse, AnyaWeeklyWhen } from '../services/api';
 import { BottomSheet } from '../components/ui/BottomSheet';
 import { HostDonateSheet } from '../components/common/HostDonateSheet';
 import { HostBadges, HostsReel, HostsSheet, PastReel, loadMonthHosts } from '../components/common/HostBadges';
@@ -52,6 +52,7 @@ import {
   matchesDateFilter,
   parseLocalDateKey
 } from '../components/events/EventsCalendarAndList';
+import { AnyaWeeklyCard } from '../components/events/AnyaWeeklyCard';
 
 export const MINSK_SPOTS_PRESETS: Array<{ name: string; aliases: string[]; coords: [number, number] }> = [
   { name: 'ул. Ленина 5', aliases: ['ленина 5', 'ленина, 5', 'ул. ленина 5', 'ленина'], coords: [53.8998, 27.5585] },
@@ -534,6 +535,36 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   useEffect(() => {
     refreshWishes();
   }, []);
+  const [anyaWeekly, setAnyaWeekly] = useState<AnyaWeeklyPlanResponse | null>(null);
+  const [anyaWeeklyLoading, setAnyaWeeklyLoading] = useState(true);
+  useEffect(() => {
+    let active = true;
+    api
+      .getAnyaWeeklyPlan()
+      .then((res) => {
+        if (active) setAnyaWeekly(res);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setAnyaWeeklyLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  const handleSaveAnyaWeeklyPlan = async (payload: {
+    when: AnyaWeeklyWhen;
+    mood?: AnyaWeeklyMood;
+    comfort?: AnyaWeeklyComfort;
+  }) => {
+    const res = await api.saveAnyaWeeklyPlan(payload);
+    setAnyaWeekly(res);
+    if (res.wishCreated) refreshWishes();
+  };
+  const handleToggleAnyaWeeklyNotify = async (enabled: boolean) => {
+    const res = await api.setAnyaWeeklyNotify(enabled);
+    setAnyaWeekly((prev) => (prev ? { ...prev, plan: res.plan } : prev));
+  };
   // Какое желание показать в баннере: мои (где есть ещё люди) важнее, ближайшее время важнее, больше людей — выше.
   // Через раз — самое лучшее, в остальные заходы по очереди следующие из BAR_WISHES.
   // «Погулять на неделе» в разных местах — одно и то же для баннера: берём то, где больше людей
@@ -707,8 +738,13 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     .sort((a, b) => a.rank - b.rank || a.i - b.i)
     .map(({ e }) => e);
   // Считаем только сходки. Организаторы один раз занимают место пятой вставки.
-  type FeedItem = { type: 'event'; ev: AppEvent } | { type: 'invitation'; slot: number } | { type: 'hosts' } | { type: 'past' };
+  const showAnyaWeekly =
+    !onlyMine && !onlyLiked && !onlyThreads && !selectedDateKey && eventWhen === 'all' && selectedCategory === 'all' && !onlyFree;
+  type FeedItem = { type: 'anya_weekly' } | { type: 'event'; ev: AppEvent } | { type: 'invitation'; slot: number } | { type: 'hosts' } | { type: 'past' };
   const feedItems: FeedItem[] = [];
+  if (showAnyaWeekly && anyaWeekly?.shouldShowCard) {
+    feedItems.push({ type: 'anya_weekly' });
+  }
   filteredEvents.forEach((ev, i) => {
     feedItems.push({ type: 'event', ev });
     if (onlyMine || onlyLiked || onlyThreads) return;
@@ -1640,6 +1676,20 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
           viewerCityId={myCityId}
           alwaysShowCity={belarusView}
           joiningId={joiningId}
+          topSlot={
+            showAnyaWeekly && (anyaWeeklyLoading || anyaWeekly) ? (
+              <AnyaWeeklyCard
+                variant="banner"
+                plan={anyaWeekly?.plan || null}
+                shouldShowCard={Boolean(anyaWeekly?.shouldShowCard)}
+                matchingEvents={anyaWeekly?.matchingEvents || []}
+                loading={anyaWeeklyLoading}
+                onSave={handleSaveAnyaWeeklyPlan}
+                onToggleNotify={handleToggleAnyaWeeklyNotify}
+                onOpenEvent={(id) => setDetailsEventId(String(id))}
+              />
+            ) : undefined
+          }
           onOpenDetails={(ev) => setDetailsEventId(String(ev.id))}
           onSuggestTime={(ev) => setTimeRequestEventId(String(ev.id))}
           onJoin={(ev) => (ev.myApproved ? setDetailsEventId(String(ev.id)) : setJoinEventId(String(ev.id)))}
@@ -1670,6 +1720,29 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
           className="h-full overflow-y-auto snap-y snap-mandatory no-scrollbar"
         >
           {feedItems.map((item, index) => {
+            if (item.type === 'anya_weekly') {
+              if (!anyaWeekly) return null;
+              return (
+                <AnyaWeeklyCard
+                  key="anya-weekly"
+                  variant="reel"
+                  plan={anyaWeekly.plan}
+                  shouldShowCard={anyaWeekly.shouldShowCard}
+                  matchingEvents={anyaWeekly.matchingEvents}
+                  onSave={handleSaveAnyaWeeklyPlan}
+                  onToggleNotify={handleToggleAnyaWeeklyNotify}
+                  onOpenEvent={(id) => setDetailsEventId(String(id))}
+                  onDismissUnsure={() => {
+                    const list = listRef.current;
+                    if (list) list.scrollTo({ top: list.clientHeight, behavior: 'smooth' });
+                  }}
+                  onScrollToMeetups={() => {
+                    const list = listRef.current;
+                    if (list) list.scrollTo({ top: list.clientHeight, behavior: 'smooth' });
+                  }}
+                />
+              );
+            }
             if (item.type === 'invitation') {
               return <InvitationReel screen="meetups" key={`invitation-${item.slot}`} slot={item.slot} seed={ideaSeed}
                 viewer={currentUser || {}} wishes={reelWishes} places={places} onCreate={openRequest}

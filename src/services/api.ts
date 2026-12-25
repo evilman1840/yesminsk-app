@@ -82,6 +82,41 @@ export const onServerWaking = (listener: (isWaking: boolean) => void) => {
   };
 };
 
+export type AnyaWeeklyWhen = 'today' | 'tomorrow' | 'weekend' | 'unsure';
+export type AnyaWeeklyMood = 'coffee' | 'walk' | 'games' | 'people' | 'anything';
+export type AnyaWeeklyComfort = 'duo' | 'small' | 'big' | 'meet_at_door';
+
+export interface AnyaWeeklyPlan {
+  when: AnyaWeeklyWhen;
+  mood: AnyaWeeklyMood | null;
+  comfort: AnyaWeeklyComfort | null;
+  wishId: string | null;
+  notifyWhenFound?: boolean;
+  notifiedAt?: string | null;
+  updatedAt: string | null;
+  nextAskAt: string | null;
+}
+
+export interface AnyaWeeklyPlanMatch {
+  id: string;
+  title: string;
+  dateTime: string;
+  locationName: string;
+  price?: number;
+  priceNote?: string;
+  category?: string;
+  participantsCount: number;
+  maxParticipants?: number;
+  welcomeNote?: string;
+  reason: string;
+}
+
+export interface AnyaWeeklyPlanResponse {
+  plan: AnyaWeeklyPlan | null;
+  shouldShowCard: boolean;
+  matchingEvents: AnyaWeeklyPlanMatch[];
+}
+
 class ApiService {
   /**
    * Универсальный метод отправки запросов с передачей Telegram initData в заголовках
@@ -713,6 +748,21 @@ class ApiService {
   }
   async cancelWish(id: string): Promise<void> {
     await this.request(`/wishes/${id}`, { method: 'DELETE' });
+  }
+
+  // Еженедельная карточка Ани «Когда тебя можно позвать погулять?»
+  async getAnyaWeeklyPlan(): Promise<AnyaWeeklyPlanResponse> {
+    return this.request('/anya/weekly-plan');
+  }
+  async saveAnyaWeeklyPlan(data: {
+    when: AnyaWeeklyWhen;
+    mood?: AnyaWeeklyMood;
+    comfort?: AnyaWeeklyComfort;
+  }): Promise<AnyaWeeklyPlanResponse & { wishCreated?: boolean }> {
+    return this.request('/anya/weekly-plan', { method: 'POST', body: JSON.stringify(data) });
+  }
+  async setAnyaWeeklyNotify(enabled: boolean): Promise<{ plan: AnyaWeeklyPlan }> {
+    return this.request('/anya/weekly-plan/notify', { method: 'POST', body: JSON.stringify({ enabled }) });
   }
 
   // Шаблоны сходок: «Кофе и поболтать», «Кино»…
