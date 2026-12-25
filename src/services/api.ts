@@ -82,12 +82,15 @@ export const onServerWaking = (listener: (isWaking: boolean) => void) => {
   };
 };
 
-export type AnyaWeeklyWhen = 'today' | 'tomorrow' | 'weekend' | 'unsure';
+export type AnyaWeeklyWhen = 'today' | 'tomorrow' | 'weekend' | 'dates' | 'unsure';
+export type AnyaWeeklyTimeSlot = 'morning' | 'day' | 'evening' | 'night';
 export type AnyaWeeklyMood = 'coffee' | 'walk' | 'games' | 'people' | 'anything';
 export type AnyaWeeklyComfort = 'duo' | 'small' | 'big' | 'meet_at_door';
 
 export interface AnyaWeeklyPlan {
   when: AnyaWeeklyWhen;
+  customDates?: string[];
+  timeSlots?: AnyaWeeklyTimeSlot[];
   mood: AnyaWeeklyMood | null;
   comfort: AnyaWeeklyComfort | null;
   wishId: string | null;
@@ -756,6 +759,8 @@ class ApiService {
   }
   async saveAnyaWeeklyPlan(data: {
     when: AnyaWeeklyWhen;
+    customDates?: string[];
+    timeSlots?: AnyaWeeklyTimeSlot[];
     mood?: AnyaWeeklyMood;
     comfort?: AnyaWeeklyComfort;
   }): Promise<AnyaWeeklyPlanResponse & { wishCreated?: boolean }> {

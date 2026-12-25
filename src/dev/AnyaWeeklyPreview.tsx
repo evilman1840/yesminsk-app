@@ -5,6 +5,7 @@ import type {
   AnyaWeeklyMood,
   AnyaWeeklyPlan,
   AnyaWeeklyPlanMatch,
+  AnyaWeeklyTimeSlot,
   AnyaWeeklyWhen
 } from '../services/api';
 
@@ -40,6 +41,8 @@ export const AnyaWeeklyPreview: React.FC = () => {
 
   const handleSave = async (payload: {
     when: AnyaWeeklyWhen;
+    customDates?: string[];
+    timeSlots?: AnyaWeeklyTimeSlot[];
     mood?: AnyaWeeklyMood;
     comfort?: AnyaWeeklyComfort;
   }) => {
@@ -47,6 +50,8 @@ export const AnyaWeeklyPreview: React.FC = () => {
     const now = new Date().toISOString();
     setPlan({
       when: payload.when,
+      customDates: payload.customDates || [],
+      timeSlots: payload.timeSlots || [],
       mood: payload.mood || null,
       comfort: payload.comfort || null,
       wishId: 'demo-wish',

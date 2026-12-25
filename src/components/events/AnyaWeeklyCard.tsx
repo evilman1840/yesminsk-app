@@ -1,20 +1,34 @@
-import React, { useEffect, useState } from 'react';
-import { Bell, Check, ChevronDown, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Bell, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 import {
   AnyaWeeklyComfort,
   AnyaWeeklyMood,
   AnyaWeeklyPlan,
   AnyaWeeklyPlanMatch,
+  AnyaWeeklyTimeSlot,
   AnyaWeeklyWhen
 } from '../../services/api';
 import { telegramService } from '../../services/telegram';
 import { askBotAccess } from '../../services/botAccess';
 
-const WHEN_OPTIONS: Array<{ value: AnyaWeeklyWhen; label: string; short: string }> = [
-  { value: 'today', label: 'Сегодня вечером', short: 'сегодня вечером' },
+const QUICK_WHEN_OPTIONS: Array<{ value: Exclude<AnyaWeeklyWhen, 'dates' | 'unsure'>; label: string; short: string }> = [
+  { value: 'today', label: 'Сегодня', short: 'сегодня' },
   { value: 'tomorrow', label: 'Завтра', short: 'завтра' },
-  { value: 'weekend', label: 'На выходных', short: 'на выходных' },
-  { value: 'unsure', label: 'Пока не знаю', short: 'пока не знаю' }
+  { value: 'weekend', label: 'Выходные', short: 'на выходных' }
+];
+
+const TIME_SLOT_OPTIONS: Array<{
+  value: AnyaWeeklyTimeSlot;
+  emoji: string;
+  label: string;
+  hours: string;
+  short: string;
+  endHour: number; // до какого часа по Минску слот ещё не прошёл для «Сегодня»
+}> = [
+  { value: 'morning', emoji: '🌅', label: 'Утром', hours: '8:00 - 12:00', short: 'утром', endHour: 12 },
+  { value: 'day', emoji: '☀️', label: 'Днём', hours: '12:00 - 17:00', short: 'днём', endHour: 17 },
+  { value: 'evening', emoji: '🌆', label: 'Вечером', hours: '17:00 - 22:00', short: 'вечером', endHour: 22 },
+  { value: 'night', emoji: '🌙', label: 'Ночью', hours: 'после 22:00', short: 'ночью', endHour: 29 }
 ];
 
 const MOOD_OPTIONS: Array<{ value: AnyaWeeklyMood; emoji: string; label: string; short: string }> = [
@@ -32,6 +46,9 @@ const COMFORT_OPTIONS: Array<{ value: AnyaWeeklyComfort; emoji: string; label: s
   { value: 'meet_at_door', emoji: '🚪', label: 'Главное, чтобы кто-нибудь встретил', short: 'чтобы встретили' }
 ];
 
+const WEEKDAY_HEADERS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+const SHORT_MONTHS = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+
 const shortDateFmt = new Intl.DateTimeFormat('ru-RU', {
   timeZone: 'Europe/Minsk',
   weekday: 'short',
@@ -41,6 +58,76 @@ const shortDateFmt = new Intl.DateTimeFormat('ru-RU', {
   minute: '2-digit'
 });
 
+function currentMinskNow(): { hour: number; todayKey: string; year: number; month: number; day: number } {
+  const m = new Date(Date.now() + 3 * 3600 * 1000);
+  const year = m.getUTCFullYear();
+  const month = m.getUTCMonth();
+  const day = m.getUTCDate();
+  const hour = m.getUTCHours();
+  const todayKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  return { hour, todayKey, year, month, day };
+}
+
+interface CalendarCell {
+  key: string;
+  dayNum: number;
+  monthShort: string;
+  isToday: boolean;
+  isWeekend: boolean;
+  disabled: boolean;
+}
+
+function buildTwoWeekCalendar(): CalendarCell[] {
+  const { year, month, day, todayKey } = currentMinskNow();
+  const todayUtc = new Date(Date.UTC(year, month, day));
+  // Понедельник текущей недели (0=Пн .. 6=Вс)
+  const jsDow = todayUtc.getUTCDay(); // 0=Вс, 1=Пн..
+  const mondayOffset = jsDow === 0 ? -6 : 1 - jsDow;
+  const startMonday = new Date(Date.UTC(year, month, day + mondayOffset));
+  const maxDateKey = (() => {
+    const maxD = new Date(Date.UTC(year, month, day + 14));
+    return `${maxD.getUTCFullYear()}-${String(maxD.getUTCMonth() + 1).padStart(2, '0')}-${String(maxD.getUTCDate()).padStart(2, '0')}`;
+  })();
+
+  // Строим 2 или 3 недели так, чтобы поместились ближайшие 14 дней
+  const totalCells = mondayOffset <= -4 ? 21 : 14;
+  const cells: CalendarCell[] = [];
+  for (let i = 0; i < totalCells; i++) {
+    const d = new Date(Date.UTC(startMonday.getUTCFullYear(), startMonday.getUTCMonth(), startMonday.getUTCDate() + i));
+    const y = d.getUTCFullYear();
+    const mo = d.getUTCMonth();
+    const da = d.getUTCDate();
+    const key = `${y}-${String(mo + 1).padStart(2, '0')}-${String(da).padStart(2, '0')}`;
+    const col = i % 7;
+    cells.push({
+      key,
+      dayNum: da,
+      monthShort: SHORT_MONTHS[mo],
+      isToday: key === todayKey,
+      isWeekend: col >= 5,
+      disabled: key < todayKey || key > maxDateKey
+    });
+  }
+  return cells;
+}
+
+function formatDateKeysShort(keys?: string[]): string {
+  if (!keys?.length) return '';
+  const sorted = [...keys].sort();
+  const parts = sorted.slice(0, 3).map((k) => {
+    const [, m, d] = k.split('-').map(Number);
+    return `${d} ${SHORT_MONTHS[(m || 1) - 1]}`;
+  });
+  return sorted.length > 3 ? `${parts.join(', ')} +${sorted.length - 3}` : parts.join(', ');
+}
+
+function formatTimeSlotsShort(slots?: AnyaWeeklyTimeSlot[]): string {
+  if (!slots || slots.length === 0 || slots.length >= TIME_SLOT_OPTIONS.length) return '';
+  return TIME_SLOT_OPTIONS.filter((o) => slots.includes(o.value))
+    .map((o) => o.short)
+    .join(', ');
+}
+
 function formatMatchPrice(ev: AnyaWeeklyPlanMatch): string {
   if (ev.priceNote) return ev.priceNote;
   if (typeof ev.price === 'number' && ev.price > 0) return `${ev.price} BYN`;
@@ -48,11 +135,25 @@ function formatMatchPrice(ev: AnyaWeeklyPlanMatch): string {
 }
 
 function planSummaryText(plan: AnyaWeeklyPlan, includeComfort = false): string {
-  const whenShort = WHEN_OPTIONS.find((w) => w.value === plan.when)?.short || '';
+  let whenShort = '';
+  if (plan.when === 'dates') {
+    whenShort = formatDateKeysShort(plan.customDates) || 'выбранные дни';
+  } else {
+    whenShort = QUICK_WHEN_OPTIONS.find((w) => w.value === plan.when)?.short || '';
+  }
+  const slotsShort = formatTimeSlotsShort(plan.timeSlots);
   const moodShort = plan.mood ? MOOD_OPTIONS.find((m) => m.value === plan.mood)?.short : '';
   const comfortShort =
     includeComfort && plan.comfort ? COMFORT_OPTIONS.find((c) => c.value === plan.comfort)?.short : '';
-  return [whenShort, moodShort, comfortShort].filter(Boolean).join(' · ');
+  return [whenShort, slotsShort, moodShort, comfortShort].filter(Boolean).join(' · ');
+}
+
+export interface AnyaWeeklySavePayload {
+  when: AnyaWeeklyWhen;
+  customDates?: string[];
+  timeSlots?: AnyaWeeklyTimeSlot[];
+  mood?: AnyaWeeklyMood;
+  comfort?: AnyaWeeklyComfort;
 }
 
 export interface AnyaWeeklyCardProps {
@@ -61,11 +162,7 @@ export interface AnyaWeeklyCardProps {
   shouldShowCard: boolean;
   matchingEvents: AnyaWeeklyPlanMatch[];
   loading?: boolean;
-  onSave: (payload: {
-    when: AnyaWeeklyWhen;
-    mood?: AnyaWeeklyMood;
-    comfort?: AnyaWeeklyComfort;
-  }) => Promise<void>;
+  onSave: (payload: AnyaWeeklySavePayload) => Promise<void>;
   onToggleNotify?: (enabled: boolean) => Promise<void>;
   onOpenEvent: (eventId: string) => void;
   onDismissUnsure?: () => void;
@@ -88,16 +185,20 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
 }) => {
   const [expanded, setExpanded] = useState(shouldShowCard);
   const [step, setStep] = useState<Step>(shouldShowCard ? 'when' : 'done');
-  const [pickedWhen, setPickedWhen] = useState<AnyaWeeklyWhen | null>(plan?.when || null);
+  const [pickedWhen, setPickedWhen] = useState<AnyaWeeklyWhen | null>(
+    plan?.when && plan.when !== 'unsure' ? plan.when : null
+  );
+  const [calendarOpen, setCalendarOpen] = useState(plan?.when === 'dates');
+  const [pickedDates, setPickedDates] = useState<string[]>(plan?.customDates || []);
+  const [pickedSlots, setPickedSlots] = useState<AnyaWeeklyTimeSlot[]>(plan?.timeSlots || []);
   const [pickedMood, setPickedMood] = useState<AnyaWeeklyMood | null>(plan?.mood || null);
   const [saving, setSaving] = useState(false);
   const [notifying, setNotifying] = useState(false);
   const [error, setError] = useState('');
-  const [lastPayload, setLastPayload] = useState<{
-    when: AnyaWeeklyWhen;
-    mood?: AnyaWeeklyMood;
-    comfort?: AnyaWeeklyComfort;
-  } | null>(null);
+  const [lastPayload, setLastPayload] = useState<AnyaWeeklySavePayload | null>(null);
+
+  const calendarCells = useMemo(() => buildTwoWeekCalendar(), []);
+  const minskHour = currentMinskNow().hour;
 
   // Синхронизируем начальное состояние, когда ответ сервера пришёл уже после монтирования
   const [initialized, setInitialized] = useState(!loading);
@@ -106,10 +207,13 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
       setInitialized(true);
       setExpanded(shouldShowCard);
       setStep(shouldShowCard ? 'when' : 'done');
-      setPickedWhen(plan?.when || null);
+      setPickedWhen(plan?.when && plan.when !== 'unsure' ? plan.when : null);
+      setCalendarOpen(plan?.when === 'dates');
+      setPickedDates(plan?.customDates || []);
+      setPickedSlots(plan?.timeSlots || []);
       setPickedMood(plan?.mood || null);
     }
-  }, [loading, initialized, shouldShowCard, plan?.when, plan?.mood]);
+  }, [loading, initialized, shouldShowCard, plan]);
 
   if (loading) {
     if (variant === 'reel') return null;
@@ -126,7 +230,8 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
             <div className="h-5 w-4/5 rounded-full bg-zine-border/60" />
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-3 gap-2">
+          <div className="h-11 rounded-zine-sm bg-zine-border/50" />
           <div className="h-11 rounded-zine-sm bg-zine-border/50" />
           <div className="h-11 rounded-zine-sm bg-zine-border/50" />
         </div>
@@ -134,16 +239,18 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
     );
   }
 
-  // Если человек выбрал «Пока не знаю» и неделя ещё не прошла — тихо прячемся
+  // Если человек выбрал «Пока не знаю» и неделя ещё не прошла - тихо прячемся
   if (!shouldShowCard && plan?.when === 'unsure' && !expanded) {
     return null;
   }
 
-  const submit = async (payload: {
-    when: AnyaWeeklyWhen;
-    mood?: AnyaWeeklyMood;
-    comfort?: AnyaWeeklyComfort;
-  }) => {
+  const isSlotPastForToday = (slot: AnyaWeeklyTimeSlot): boolean => {
+    if (pickedWhen !== 'today') return false;
+    const opt = TIME_SLOT_OPTIONS.find((o) => o.value === slot);
+    return opt ? minskHour >= opt.endHour : false;
+  };
+
+  const submit = async (payload: AnyaWeeklySavePayload) => {
     if (saving) return;
     setSaving(true);
     setError('');
@@ -166,14 +273,66 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
     }
   };
 
-  const handleWhenClick = (when: AnyaWeeklyWhen) => {
-    telegramService.haptic('light');
+  const handleQuickWhenClick = (when: Exclude<AnyaWeeklyWhen, 'dates' | 'unsure'>) => {
+    telegramService.haptic('selection');
     setError('');
     setPickedWhen(when);
-    if (when === 'unsure') {
-      void submit({ when: 'unsure' });
-      return;
+    setCalendarOpen(false);
+    if (when === 'today') {
+      // Убираем уже прошедшие сегодня слоты
+      setPickedSlots((prev) =>
+        prev.filter((s) => {
+          const opt = TIME_SLOT_OPTIONS.find((o) => o.value === s);
+          return opt ? minskHour < opt.endHour : true;
+        })
+      );
     }
+  };
+
+  const handleToggleCalendar = () => {
+    telegramService.haptic('selection');
+    setError('');
+    const nextOpen = !calendarOpen;
+    setCalendarOpen(nextOpen);
+    if (nextOpen) {
+      setPickedWhen('dates');
+    } else if (pickedWhen === 'dates' && pickedDates.length === 0) {
+      setPickedWhen(null);
+    }
+  };
+
+  const handleToggleDate = (dateKey: string) => {
+    telegramService.haptic('selection');
+    setError('');
+    setPickedWhen('dates');
+    setPickedDates((prev) => {
+      if (prev.includes(dateKey)) {
+        return prev.filter((k) => k !== dateKey);
+      }
+      return [...prev, dateKey].sort();
+    });
+  };
+
+  const handleToggleSlot = (slot: AnyaWeeklyTimeSlot) => {
+    if (isSlotPastForToday(slot)) return;
+    telegramService.haptic('selection');
+    setPickedSlots((prev) => {
+      const next = prev.includes(slot) ? prev.filter((s) => s !== slot) : [...prev, slot];
+      // Если выбраны все доступные 4 части суток - сбрасываем в «В любое время»
+      return next.length === TIME_SLOT_OPTIONS.length ? [] : next;
+    });
+  };
+
+  const hasValidDaySelection =
+    pickedWhen === 'today' ||
+    pickedWhen === 'tomorrow' ||
+    pickedWhen === 'weekend' ||
+    (pickedWhen === 'dates' && pickedDates.length > 0);
+
+  const handleStep1Next = () => {
+    if (!hasValidDaySelection) return;
+    telegramService.haptic('light');
+    setError('');
     setStep('mood');
   };
 
@@ -187,8 +346,12 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
   const handleComfortClick = (comfort?: AnyaWeeklyComfort) => {
     telegramService.haptic('light');
     if (!pickedWhen || pickedWhen === 'unsure') return;
+    const validSlots =
+      pickedWhen === 'today' ? pickedSlots.filter((s) => !isSlotPastForToday(s)) : pickedSlots;
     void submit({
       when: pickedWhen,
+      ...(pickedWhen === 'dates' ? { customDates: pickedDates } : {}),
+      ...(validSlots.length > 0 ? { timeSlots: validSlots } : {}),
       ...(pickedMood ? { mood: pickedMood } : {}),
       ...(comfort ? { comfort } : {})
     });
@@ -197,6 +360,11 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
   const startEdit = () => {
     telegramService.haptic('selection');
     setError('');
+    setPickedWhen(plan?.when && plan.when !== 'unsure' ? plan.when : null);
+    setCalendarOpen(plan?.when === 'dates');
+    setPickedDates(plan?.customDates || []);
+    setPickedSlots(plan?.timeSlots || []);
+    setPickedMood(plan?.mood || null);
     setStep('when');
     setExpanded(true);
   };
@@ -246,7 +414,6 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
 
   const cardInner = (
     <div className="relative overflow-hidden rounded-zine border-2 border-zine-terracotta/35 bg-zine-cardElevated p-4 sm:p-5 shadow-zine">
-      {/* Тёплая декоративная полоска в духе зина */}
       <div
         className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-zine-mustard/20 blur-2xl"
         aria-hidden="true"
@@ -260,11 +427,11 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
         {/* Шапка с Аней и прогрессом */}
         <div className="flex items-start gap-3">
           <div className="relative shrink-0">
-            <div className="w-[62px] h-[62px] rounded-2xl bg-zine-mustard/20 border border-zine-terracotta/25 overflow-hidden flex items-end justify-center">
+            <div className="w-[58px] h-[58px] rounded-2xl bg-zine-mustard/20 border border-zine-terracotta/25 overflow-hidden flex items-end justify-center">
               <img
                 src={anyaPose}
                 alt="Аня, помощница ГУЛЯЙ!"
-                className="w-[58px] h-[58px] object-contain"
+                className="w-[54px] h-[54px] object-contain"
               />
             </div>
             <span
@@ -286,7 +453,7 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
                 </span>
               )}
             </div>
-            <h2 className="mt-1 font-serif font-bold text-[19px] leading-snug text-zine-ink">
+            <h2 className="mt-1 font-serif font-bold text-[18px] leading-snug text-zine-ink">
               {step === 'when' && 'Когда тебя можно позвать погулять? 🤗'}
               {step === 'mood' && 'А чего сейчас хочется?'}
               {step === 'comfort' && 'Как тебе будет комфортнее?'}
@@ -298,29 +465,192 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
           </div>
         </div>
 
-        {/* Шаг 1: Когда */}
+        {/* Шаг 1: Дни + время суток */}
         {step === 'when' && (
-          <div className="mt-4 space-y-2.5">
-            <p className="text-sm2 text-zine-inkMuted">
-              Три коротких тапа, и я сразу покажу подходящие сходки без лишнего шума.
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              {WHEN_OPTIONS.map((opt) => (
+          <div className="mt-3.5 space-y-2.5">
+            {/* Быстрые кнопки дней */}
+            <div className="grid grid-cols-3 gap-1.5">
+              {QUICK_WHEN_OPTIONS.map((opt) => {
+                const active = pickedWhen === opt.value && !calendarOpen;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    disabled={saving}
+                    aria-pressed={active}
+                    onClick={() => handleQuickWhenClick(opt.value)}
+                    className={`min-h-[46px] px-2 py-2 rounded-zine-sm border text-[14px] leading-tight font-bold text-center flex items-center justify-center active:scale-[0.98] transition-transform cursor-pointer disabled:opacity-60 ${
+                      active
+                        ? 'bg-zine-terracotta border-zine-terracotta text-white shadow-sm'
+                        : 'bg-zine-paper border-zine-terracotta/30 text-zine-ink'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Широкая кнопка выбора конкретных дней */}
+            <button
+              type="button"
+              disabled={saving}
+              aria-expanded={calendarOpen}
+              onClick={handleToggleCalendar}
+              className={`w-full min-h-[46px] px-3.5 py-2 rounded-zine-sm border text-sm2 font-bold flex items-center justify-between gap-2 active:scale-[0.98] transition-transform cursor-pointer ${
+                pickedWhen === 'dates'
+                  ? 'border-zine-terracotta bg-zine-terracotta/12 text-zine-ink'
+                  : 'border-zine-border bg-zine-paper text-zine-ink'
+              }`}
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <CalendarDays size={17} className="shrink-0 text-zine-terracotta" aria-hidden="true" />
+                <span className="truncate">
+                  {pickedDates.length > 0
+                    ? `Дни: ${formatDateKeysShort(pickedDates)}`
+                    : 'Выбрать конкретные дни'}
+                </span>
+              </span>
+              <ChevronDown
+                size={17}
+                className={`shrink-0 text-zine-inkMuted transition-transform ${calendarOpen ? 'rotate-180' : ''}`}
+                aria-hidden="true"
+              />
+            </button>
+
+            {/* Раскрывающийся мини-календарь на 2 недели */}
+            {calendarOpen && (
+              <div className="rounded-zine-sm border border-zine-border bg-zine-paper p-2.5 space-y-1.5">
+                <div className="grid grid-cols-7 gap-1 text-center">
+                  {WEEKDAY_HEADERS.map((wd, idx) => (
+                    <span
+                      key={wd}
+                      className={`text-[11px] font-bold ${idx >= 5 ? 'text-zine-terracotta' : 'text-zine-inkMuted'}`}
+                    >
+                      {wd}
+                    </span>
+                  ))}
+                </div>
+                <div className="grid grid-cols-7 gap-1">
+                  {calendarCells.map((cell) => {
+                    const selected = pickedDates.includes(cell.key);
+                    const showMonth = cell.dayNum === 1 || cell.isToday;
+                    return (
+                      <button
+                        key={cell.key}
+                        type="button"
+                        disabled={cell.disabled || saving}
+                        aria-pressed={selected}
+                        aria-label={`${cell.dayNum} ${cell.monthShort}`}
+                        onClick={() => handleToggleDate(cell.key)}
+                        className={`min-h-[44px] rounded-lg flex flex-col items-center justify-center leading-none transition-transform active:scale-95 cursor-pointer disabled:opacity-30 disabled:cursor-default ${
+                          selected
+                            ? 'bg-zine-terracotta text-white font-bold shadow-sm'
+                            : cell.isToday
+                              ? 'border border-zine-terracotta/50 bg-zine-mustard/15 text-zine-ink font-bold'
+                              : cell.isWeekend
+                                ? 'bg-zine-card text-zine-terracotta font-semibold'
+                                : 'bg-zine-card/70 text-zine-ink font-semibold'
+                        }`}
+                      >
+                        <span className="text-[14px] tabular-nums">{cell.dayNum}</span>
+                        {showMonth && (
+                          <span
+                            className={`mt-0.5 text-[10px] ${
+                              selected ? 'text-white/90' : 'text-zine-inkMuted'
+                            }`}
+                          >
+                            {cell.isToday ? 'сег' : cell.monthShort}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Выбор времени суток - появляется сразу после выбора дня/дат */}
+            {hasValidDaySelection && (
+              <div className="pt-1 space-y-2">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-cap font-bold text-zine-ink">В какое время?</span>
+                  <span className="text-cap text-zine-inkMuted">можно отметить несколько</span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  {TIME_SLOT_OPTIONS.map((slot) => {
+                    const past = isSlotPastForToday(slot.value);
+                    const active = !past && pickedSlots.includes(slot.value);
+                    return (
+                      <button
+                        key={slot.value}
+                        type="button"
+                        disabled={past || saving}
+                        aria-pressed={active}
+                        onClick={() => handleToggleSlot(slot.value)}
+                        className={`min-h-[48px] px-2.5 py-1.5 rounded-zine-sm border text-left flex items-center gap-2 active:scale-[0.98] transition-transform cursor-pointer disabled:opacity-35 disabled:cursor-default ${
+                          active
+                            ? 'border-zine-terracotta bg-zine-terracotta/15 text-zine-ink'
+                            : 'border-zine-border bg-zine-paper text-zine-ink'
+                        }`}
+                      >
+                        <span className="text-[17px] leading-none shrink-0" aria-hidden="true">
+                          {slot.emoji}
+                        </span>
+                        <span className="min-w-0 flex-1 leading-tight">
+                          <span className="block text-[13px] font-bold">{slot.label}</span>
+                          <span className="block text-[11px] text-zine-inkMuted tabular-nums">
+                            {past ? 'уже прошло' : slot.hours}
+                          </span>
+                        </span>
+                        {active && <Check size={15} className="shrink-0 text-zine-terracotta" aria-hidden="true" />}
+                      </button>
+                    );
+                  })}
+                </div>
+
                 <button
-                  key={opt.value}
                   type="button"
                   disabled={saving}
-                  onClick={() => handleWhenClick(opt.value)}
-                  className={`min-h-[50px] px-2.5 py-2 rounded-zine-sm border text-[14px] leading-tight font-bold text-center flex items-center justify-center active:scale-[0.98] transition-transform cursor-pointer disabled:opacity-60 ${
-                    opt.value === 'unsure'
-                      ? 'bg-zine-card border-zine-border text-zine-inkMuted'
-                      : 'bg-zine-paper border-zine-terracotta/30 text-zine-ink hover:border-zine-terracotta'
+                  aria-pressed={pickedSlots.length === 0}
+                  onClick={() => {
+                    telegramService.haptic('selection');
+                    setPickedSlots([]);
+                  }}
+                  className={`w-full min-h-[44px] px-3 rounded-zine-sm border text-cap font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform cursor-pointer ${
+                    pickedSlots.length === 0
+                      ? 'border-zine-terracotta bg-zine-terracotta/12 text-zine-terracotta'
+                      : 'border-zine-border bg-zine-paper text-zine-inkMuted'
                   }`}
                 >
-                  {opt.label}
+                  {pickedSlots.length === 0 && <Check size={14} aria-hidden="true" />}
+                  <span>В любое время дня</span>
                 </button>
-              ))}
-            </div>
+
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={handleStep1Next}
+                  className="w-full min-h-[48px] px-4 rounded-zine-sm bg-zine-terracotta text-white text-sm2 font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform cursor-pointer shadow-sm"
+                >
+                  <span>Дальше</span>
+                  <ChevronRight size={17} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => {
+                telegramService.haptic('light');
+                void submit({ when: 'unsure' });
+              }}
+              className="w-full min-h-[44px] px-3 rounded-zine-sm text-cap font-bold text-zine-inkMuted active:scale-[0.98] transition-transform cursor-pointer"
+            >
+              Пока не знаю своих планов
+            </button>
           </div>
         )}
 

@@ -5,7 +5,7 @@ import { thumb, NO_PHOTO } from '../utils/thumb';
 import { Plus, Check, Clock, Loader2, Edit2, Trash2, Repeat2, Navigation, MapPinned, Share2, ChevronRight, CalendarDays, ChevronDown, Star, EyeOff, SlidersHorizontal, X, MapPin } from 'lucide-react';
 import { AppEvent, AudienceGender, audienceLabel, EventCategory, EVENT_CATEGORIES_CONFIG, LEGACY_CATEGORIES, isLegacyCategory, eventCategoryOf, isGathering, isUnclaimedExternal, EventTag, EVENT_TAGS, JoinOptions, EventWhen, EVENT_WHEN, matchesWhen, EventPayload, EventTemplate, TemplateField, CUSTOM_TEMPLATE, SUPPORT_RULES, MeetupCreateRequest, MeetupPlace, MeetupFormSource, PlaceItem, WishSummaryItem, WishWindow, PayTo, UserProfile } from '../types';
 import { telegramService } from '../services/telegram';
-import { api, AnyaWeeklyComfort, AnyaWeeklyMood, AnyaWeeklyPlanResponse, AnyaWeeklyWhen } from '../services/api';
+import { api, AnyaWeeklyComfort, AnyaWeeklyMood, AnyaWeeklyPlanResponse, AnyaWeeklyTimeSlot, AnyaWeeklyWhen } from '../services/api';
 import { BottomSheet } from '../components/ui/BottomSheet';
 import { HostDonateSheet } from '../components/common/HostDonateSheet';
 import { HostBadges, HostsReel, HostsSheet, PastReel, loadMonthHosts } from '../components/common/HostBadges';
@@ -554,6 +554,8 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   }, []);
   const handleSaveAnyaWeeklyPlan = async (payload: {
     when: AnyaWeeklyWhen;
+    customDates?: string[];
+    timeSlots?: AnyaWeeklyTimeSlot[];
     mood?: AnyaWeeklyMood;
     comfort?: AnyaWeeklyComfort;
   }) => {
