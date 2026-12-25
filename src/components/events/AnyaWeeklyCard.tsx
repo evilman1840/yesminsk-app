@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Bell, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
+import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 import {
   AnyaWeeklyComfort,
   AnyaWeeklyMood,
@@ -178,7 +178,6 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
   matchingEvents,
   loading = false,
   onSave,
-  onToggleNotify,
   onOpenEvent,
   onDismissUnsure,
   onScrollToMeetups
@@ -193,7 +192,6 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
   const [pickedSlots, setPickedSlots] = useState<AnyaWeeklyTimeSlot[]>(plan?.timeSlots || []);
   const [pickedMood, setPickedMood] = useState<AnyaWeeklyMood | null>(plan?.mood || null);
   const [saving, setSaving] = useState(false);
-  const [notifying, setNotifying] = useState(false);
   const [error, setError] = useState('');
   const [lastPayload, setLastPayload] = useState<AnyaWeeklySavePayload | null>(null);
 
@@ -255,6 +253,9 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
     setSaving(true);
     setError('');
     setLastPayload(payload);
+    if (payload.when !== 'unsure') {
+      void askBotAccess().catch(() => {});
+    }
     try {
       await onSave(payload);
       telegramService.haptic('success');
@@ -388,11 +389,11 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
           className="w-9 h-9 rounded-full object-cover border border-zine-terracotta/30 shrink-0"
         />
         <span className="min-w-0 flex-1">
-          <span className="block font-hand text-[17px] leading-none text-zine-terracotta">
-            {hasActivePlan ? 'Аня запомнила планы' : 'Аня рядом на эту неделю'}
+          <span className="block font-hand text-[18px] leading-none text-zine-terracotta">
+            {hasActivePlan ? 'Аня запомнила' : 'Подбор от Ани'}
           </span>
           <span className="mt-0.5 block text-sm2 font-semibold text-zine-ink truncate">
-            {hasActivePlan && plan ? planSummaryText(plan) : 'Планы пока не указаны'}
+            {hasActivePlan && plan ? planSummaryText(plan) : 'Когда тебя позвать?'}
           </span>
         </span>
         {hasActivePlan && matchingEvents.length > 0 ? (
@@ -402,7 +403,7 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
           </span>
         ) : (
           <span className="shrink-0 text-cap font-bold text-zine-terracotta flex items-center gap-0.5">
-            {hasActivePlan ? 'Открыть' : 'Указать'}
+            {hasActivePlan ? 'Открыть' : 'Выбрать'}
             <ChevronRight size={16} aria-hidden="true" />
           </span>
         )}
@@ -444,13 +445,13 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
           </div>
 
           <div className="min-w-0 flex-1 pt-0.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-hand text-[20px] leading-none text-zine-terracotta">
-                {step === 'done' ? 'Аня запомнила на неделю' : 'Аня спрашивает раз в неделю'}
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="font-hand text-[19px] leading-none text-zine-terracotta whitespace-nowrap">
+                {step === 'done' ? 'Аня запомнила' : 'Подбор от Ани'}
               </span>
               {step !== 'done' && (
-                <span className="shrink-0 flex items-center gap-2">
-                  <span className="text-cap font-bold text-zine-inkMuted tabular-nums">
+                <span className="shrink-0 flex items-center gap-1.5">
+                  <span className="text-[12px] font-bold text-zine-inkMuted tabular-nums whitespace-nowrap">
                     {stepIndex} из 3
                   </span>
                   {variant === 'banner' && !shouldShowCard && (
@@ -460,7 +461,7 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
                         telegramService.haptic('selection');
                         setExpanded(false);
                       }}
-                      className="text-cap font-bold text-zine-terracotta active:scale-95 transition-transform cursor-pointer"
+                      className="text-[12px] font-bold text-zine-terracotta whitespace-nowrap active:scale-95 transition-transform cursor-pointer"
                     >
                       Свернуть
                     </button>
@@ -757,78 +758,48 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
             )}
 
             {matchingEvents.length > 0 ? (
-              <div className="space-y-2">
-                {matchingEvents.map((ev) => (
-                  <button
-                    key={ev.id}
-                    type="button"
-                    onClick={() => {
-                      telegramService.haptic('light');
-                      onOpenEvent(ev.id);
-                    }}
-                    className="w-full min-h-[54px] rounded-zine-sm border border-zine-border bg-zine-paper px-3.5 py-2.5 flex items-center gap-2.5 text-left active:scale-[0.98] transition-transform cursor-pointer"
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-serif text-body font-bold text-zine-ink leading-snug line-clamp-2">
-                        {ev.title}
-                      </span>
-                      <span className="mt-1 block text-cap text-zine-inkMuted">
-                        {shortDateFmt.format(new Date(ev.dateTime))} · {formatMatchPrice(ev)}
-                      </span>
-                      {ev.locationName && (
-                        <span className="mt-0.5 block text-cap text-zine-inkMuted truncate">
-                          {ev.locationName}
+              <div className="space-y-2.5">
+                <div className="space-y-2">
+                  {matchingEvents.map((ev) => (
+                    <button
+                      key={ev.id}
+                      type="button"
+                      onClick={() => {
+                        telegramService.haptic('light');
+                        onOpenEvent(ev.id);
+                      }}
+                      className="w-full min-h-[54px] rounded-zine-sm border border-zine-border bg-zine-paper px-3.5 py-2.5 flex items-center gap-2.5 text-left active:scale-[0.98] transition-transform cursor-pointer"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-serif text-body font-bold text-zine-ink leading-snug line-clamp-2">
+                          {ev.title}
                         </span>
-                      )}
-                      {ev.reason && (
-                        <span className="mt-0.5 block text-cap font-semibold text-zine-sage">
-                          {ev.reason}
+                        <span className="mt-1 block text-cap text-zine-inkMuted">
+                          {shortDateFmt.format(new Date(ev.dateTime))} · {formatMatchPrice(ev)}
                         </span>
-                      )}
-                    </span>
-                    <ChevronRight size={18} className="shrink-0 text-zine-terracotta" aria-hidden="true" />
-                  </button>
-                ))}
+                        {ev.locationName && (
+                          <span className="mt-0.5 block text-cap text-zine-inkMuted truncate">
+                            {ev.locationName}
+                          </span>
+                        )}
+                        {ev.reason && (
+                          <span className="mt-0.5 block text-cap font-semibold text-zine-sage">
+                            {ev.reason}
+                          </span>
+                        )}
+                      </span>
+                      <ChevronRight size={18} className="shrink-0 text-zine-terracotta" aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
+                <p className="rounded-zine-sm bg-zine-mustard/12 border border-zine-border/70 px-3 py-2.5 text-cap text-zine-inkMuted leading-relaxed">
+                  Если на это время появится ещё что-то интересное для тебя, я позову тебя в боте и покажу тут в приложении. Спасибо, что уделяешь время! 🤗
+                </p>
               </div>
             ) : (
-              <div className="space-y-2.5">
-                <p className="text-sm2 text-zine-inkMuted leading-relaxed">
-                  На это время пока тихо, но если появится подходящая сходка, я могу написать тебе один раз в Telegram. Позвать?
-                </p>
-                {plan?.notifyWhenFound ? (
-                  <div className="rounded-zine-sm border border-zine-sage/35 bg-zine-sage/12 px-3.5 py-2.5 flex items-center gap-2 text-sm2 font-semibold text-zine-ink">
-                    <Check size={17} className="shrink-0 text-zine-sage" aria-hidden="true" />
-                    <span>Договорились! Напишу в Telegram, как только появится подходящая сходка</span>
-                  </div>
-                ) : (
-                  onToggleNotify && (
-                    <button
-                      type="button"
-                      disabled={notifying}
-                      onClick={async () => {
-                        if (notifying) return;
-                        telegramService.haptic('light');
-                        setNotifying(true);
-                        setError('');
-                        try {
-                          await askBotAccess().catch(() => {});
-                          await onToggleNotify(true);
-                          telegramService.haptic('success');
-                        } catch (err: any) {
-                          telegramService.haptic('error');
-                          setError(err?.message || 'Не получилось включить уведомление. Попробуй ещё раз');
-                        } finally {
-                          setNotifying(false);
-                        }
-                      }}
-                      className="w-full min-h-[48px] px-4 rounded-zine-sm bg-zine-terracotta text-white text-sm2 font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer disabled:opacity-60"
-                    >
-                      <Bell size={17} aria-hidden="true" />
-                      <span>{notifying ? 'Сохраняю...' : 'Да, напиши мне'}</span>
-                    </button>
-                  )
-                )}
-              </div>
+              <p className="rounded-zine-sm bg-zine-mustard/12 border border-zine-border/70 px-3.5 py-2.5 text-sm2 text-zine-inkMuted leading-relaxed">
+                На это время пока тихо, но если появится что-то интересное для тебя, я позову тебя в боте и покажу тут в приложении. Спасибо, что уделяешь время! 🤗
+              </p>
             )}
 
             <div className="flex items-center justify-between gap-2 pt-0.5">
