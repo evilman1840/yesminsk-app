@@ -1,7 +1,7 @@
 import { AMBASSADOR_GOAL, invitationBadge } from '../../texts/belarus';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { ChevronRight, EyeOff, Heart, MapPin, Menu, Pencil, Play, Sparkles, X } from 'lucide-react';
+import { ChevronRight, EyeOff, Heart, MapPin, Menu, Pencil, Play, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { BottomSheet } from '../ui/BottomSheet';
 import { LiveStatusText, useLiveStatus } from './LiveStatus';
@@ -651,8 +651,8 @@ export const ProfileAccountSheet: React.FC<{
       <BottomSheet title="Мой профиль" onClose={onClose}>
         <div className="space-y-3.5">
           {/* Шапка карточки аккаунта + кольцо заполненности + живые бейджики */}
-          <div className="p-4 rounded-zine bg-zine-card border border-zine-border space-y-3">
-            <div className="flex items-center gap-3.5">
+          <div className="p-3.5 rounded-zine bg-zine-card border border-zine-border space-y-2">
+            <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={completeness.percent < 100 ? handleFillMissingClick : () => {
@@ -753,18 +753,22 @@ export const ProfileAccountSheet: React.FC<{
                 onClose();
                 telegramService.shareApp();
               }}
-              className="w-full flex items-center gap-2.5 p-3 rounded-zine-sm bg-zine-mustard text-zine-ink dark:text-zine-paper shadow-zine-sm text-left active:scale-[0.98] transition-transform"
+              className="w-full min-h-[40px] flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-zine-mustard text-zine-ink dark:text-zine-paper shadow-zine-sm text-left active:scale-[0.98] transition-transform cursor-pointer"
             >
-              <span aria-hidden className="relative grid place-items-center shrink-0 w-10 h-10 rounded-full bg-zine-cardElevated text-zine-terracotta -rotate-12">
-                <Heart size={23} fill="currentColor" />
-                <Sparkles size={15} className="absolute -top-1 -right-1 text-zine-ink dark:text-zine-paper" />
+              <span className="flex items-center gap-2 min-w-0">
+                <span aria-hidden className="relative grid place-items-center shrink-0 w-6 h-6 rounded-full bg-zine-cardElevated text-zine-terracotta -rotate-12">
+                  <Heart size={13} fill="currentColor" />
+                </span>
+                <span className="font-serif font-bold text-[13.5px] leading-tight truncate">
+                  Дружба начинается с&nbsp;тебя
+                </span>
               </span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-serif font-bold text-lead leading-tight">Дружба начинается с&nbsp;тебя</span>
-                <span className="flex items-center gap-1 mt-1 text-sm2 font-semibold">Позвать друзей <ChevronRight size={16} aria-hidden /></span>
+              <span className="shrink-0 flex items-center gap-1 text-[11.5px] font-extrabold whitespace-nowrap">
                 {award && !ambassador && (
-                  <span className="block mt-1 text-xs font-bold">{award.label} · 🏅 {invited}/{AMBASSADOR_GOAL}</span>
+                  <span className="opacity-85">🏅 {invited}/{AMBASSADOR_GOAL} ·</span>
                 )}
+                <span>Позвать</span>
+                <ChevronRight size={14} aria-hidden />
               </span>
             </button>
 
@@ -773,7 +777,7 @@ export const ProfileAccountSheet: React.FC<{
                 type="button"
                 data-analytics="account_interests"
                 onClick={handleFillMissingClick}
-                className="w-full min-h-[52px] p-3 rounded-zine-sm bg-zine-terracotta/10 border border-zine-terracotta/30 flex items-center justify-between gap-3 text-left active:scale-[0.98] transition-transform cursor-pointer"
+                className="w-full min-h-[46px] px-3 py-2 rounded-zine-sm bg-zine-terracotta/10 border border-zine-terracotta/30 flex items-center justify-between gap-2.5 text-left active:scale-[0.98] transition-transform cursor-pointer"
               >
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-1.5 text-sm2 font-bold text-zine-ink leading-snug">
@@ -786,52 +790,57 @@ export const ProfileAccountSheet: React.FC<{
                     100% - повысит твои шансы найти своих в 3 раза.
                   </span>
                 </span>
-                <ChevronRight size={18} className="shrink-0 text-zine-terracotta" aria-hidden />
+                <ChevronRight size={17} className="shrink-0 text-zine-terracotta" aria-hidden />
               </button>
             )}
 
-            {award && ambassador && (
-              <button type="button" className="w-full p-4 flex items-center justify-between gap-2 rounded-zine-sm bg-zine-mustard/15 text-left text-zine-ink active:scale-[0.98] transition-transform"
-                onClick={() => {
-                  telegramService.haptic('selection');
-                  onClose();
-                  telegramService.shareAmbassador(user.name || '');
-                }}>
-                <span>
-                  <span className="block font-serif font-bold text-body">{award.label}</span>
-                  <span className="block mt-1 text-sm2">Зажигаю дружбу · Моя открытка</span>
-                </span>
-                <ChevronRight size={18} className="shrink-0" aria-hidden />
-              </button>
-            )}
-            {hasAnyBadge && (
-              <button
-                type="button"
-                onClick={() => {
-                  telegramService.haptic('selection');
-                  setBadgesInfoOpen(true);
-                }}
-                className="w-full flex flex-wrap items-center gap-1.5 text-left cursor-pointer active:opacity-80"
-              >
-                {totalHosted > 0 && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-zine-cardElevated border border-zine-border text-xs font-bold text-zine-ink">
-                    <span aria-hidden>{user.hostActive ? '🔥' : '🌱'}</span>
-                    <span>Организатор · {totalHosted}</span>
-                  </span>
+            {(Boolean(award && ambassador) || hasAnyBadge) && (
+              <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                {award && ambassador && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      telegramService.haptic('selection');
+                      onClose();
+                      telegramService.shareAmbassador(user.name || '');
+                    }}
+                    className="h-7 px-2.5 rounded-full bg-zine-mustard/18 border border-zine-mustard/40 text-[11px] font-bold text-zine-ink inline-flex items-center gap-1 whitespace-nowrap active:scale-[0.97] transition-transform cursor-pointer"
+                  >
+                    <span>{award.label}</span>
+                    <span className="text-zine-inkMuted font-semibold">· открытка</span>
+                    <ChevronRight size={12} className="shrink-0 opacity-75" aria-hidden />
+                  </button>
                 )}
-                {user.isSupporter && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-zine-terracotta/12 border border-zine-terracotta/30 text-xs font-bold text-zine-terracotta">
-                    <span aria-hidden>🍩</span>
-                    <span>Поддерживаю</span>
-                  </span>
+                {hasAnyBadge && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      telegramService.haptic('selection');
+                      setBadgesInfoOpen(true);
+                    }}
+                    className="inline-flex flex-wrap items-center gap-1 text-left cursor-pointer active:opacity-80"
+                  >
+                    {totalHosted > 0 && (
+                      <span className="inline-flex items-center gap-1 h-7 px-2 rounded-full bg-zine-cardElevated border border-zine-border text-[11px] font-bold text-zine-ink whitespace-nowrap">
+                        <span aria-hidden>{user.hostActive ? '🔥' : '🌱'}</span>
+                        <span>Орг · {totalHosted}</span>
+                      </span>
+                    )}
+                    {user.isSupporter && (
+                      <span className="inline-flex items-center gap-1 h-7 px-2 rounded-full bg-zine-terracotta/12 border border-zine-terracotta/30 text-[11px] font-bold text-zine-terracotta whitespace-nowrap">
+                        <span aria-hidden>🍩</span>
+                        <span>Поддерживаю</span>
+                      </span>
+                    )}
+                    {totalAttended > 0 && (
+                      <span className="inline-flex items-center gap-1 h-7 px-2 rounded-full bg-zine-cardElevated border border-zine-border text-[11px] font-bold text-zine-ink whitespace-nowrap">
+                        <span aria-hidden>{attBadge.emoji}</span>
+                        <span>Сходки · {totalAttended}</span>
+                      </span>
+                    )}
+                  </button>
                 )}
-                {totalAttended > 0 && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-zine-cardElevated border border-zine-border text-xs font-bold text-zine-ink">
-                    <span aria-hidden>{attBadge.emoji}</span>
-                    <span>{attendedLabel(totalAttended)}</span>
-                  </span>
-                )}
-              </button>
+              </div>
             )}
           </div>
 
