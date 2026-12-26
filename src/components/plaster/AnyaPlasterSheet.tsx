@@ -1542,13 +1542,13 @@ export const AnyaSynergySheet: React.FC<{
           }}
         >
           <div className="w-10 h-1 rounded-full bg-zine-border mx-auto mt-2.5" />
-          <header className="px-4 pt-2.5 pb-2 flex items-center justify-between gap-2">
+          <header className="px-3.5 pt-2.5 pb-2 flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={handleJumpProfile}
-              className="flex items-center gap-3 min-w-0 text-left cursor-pointer active:opacity-80"
+              className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer active:opacity-80"
             >
-              <div className="relative w-12 h-8 shrink-0">
+              <div className="relative w-11 h-8 shrink-0">
                 {viewerAvatarUrl ? (
                   <img
                     src={viewerAvatarUrl}
@@ -1563,17 +1563,17 @@ export const AnyaSynergySheet: React.FC<{
                 <img
                   src={user.avatarUrl}
                   alt={user.firstName}
-                  className="absolute left-[18px] top-0 w-8 h-8 rounded-full object-cover border-2 border-zine-cardElevated"
+                  className="absolute left-[15px] top-0 w-8 h-8 rounded-full object-cover border-2 border-zine-cardElevated"
                 />
-                <span className="absolute left-[14px] -bottom-0.5 w-4 h-4 rounded-full bg-zine-terracotta text-white text-[9px] flex items-center justify-center border border-zine-cardElevated">
+                <span className="absolute left-[12px] -bottom-0.5 w-4 h-4 rounded-full bg-zine-terracotta text-white text-[9px] flex items-center justify-center border border-zine-cardElevated">
                   ✦
                 </span>
               </div>
               <div className="min-w-0">
-                <p className="text-cap font-extrabold uppercase tracking-wide text-zine-terracotta">
+                <p className="text-[11px] font-extrabold uppercase tracking-wide text-zine-terracotta truncate">
                   Ты и {user.firstName}
                 </p>
-                <h3 className="font-serif font-bold text-[17px] leading-snug truncate">
+                <h3 className="font-serif font-bold text-[15.5px] sm:text-[16.5px] leading-snug whitespace-nowrap">
                   Что у вас общего
                 </h3>
               </div>
@@ -1583,18 +1583,18 @@ export const AnyaSynergySheet: React.FC<{
               <button
                 type="button"
                 onClick={handleJumpProfile}
-                className="h-8 px-3 rounded-full bg-zine-card border border-zine-terracotta/40 text-zine-terracotta text-[12px] font-extrabold whitespace-nowrap inline-flex items-center gap-1 cursor-pointer active:scale-95 transition-transform"
+                className="h-8 px-2.5 rounded-full bg-zine-card border border-zine-terracotta/40 text-zine-terracotta text-[12px] font-extrabold whitespace-nowrap inline-flex items-center gap-1 cursor-pointer active:scale-95 transition-transform"
               >
-                <span>Вся анкета</span>
+                <span>Анкета</span>
                 <span aria-hidden="true">›</span>
               </button>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Закрыть"
-                className="w-10 h-10 rounded-full bg-zine-card text-zine-inkMuted flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-transform"
+                className="relative w-9 h-9 rounded-full bg-zine-card text-zine-inkMuted flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-transform before:absolute before:-inset-1 before:content-['']"
               >
-                <X size={20} />
+                <X size={19} />
               </button>
             </div>
           </header>

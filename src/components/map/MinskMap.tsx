@@ -317,9 +317,9 @@ const MinskMapContent: React.FC<{
   const avatarLayout = useMemo(() => {
     if (!ymaps) return null;
     const layout = (ymaps as any).templateLayoutFactory.createClass(
-      `<div style="position: relative;"><div class="ymaps-avatar-marker" style="position: absolute; left: -23px; top: -52px; width: 46px; height: 52px; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent;">
-        <div data-avatar-face class="rounded-full" style="width: 46px; height: 46px; border-radius: 50%; padding: 2px; background-color: #FAF7F2; border: 2.5px solid $[properties.borderColor]; box-shadow: 0 4px 14px rgba(43, 38, 35, 0.22); position: relative; box-sizing: border-box;">
-          <img src="$[properties.avatarUrl]" alt="$[properties.name]" style="width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; pointer-events: none;" onerror="this.src='/no-photo.svg'" />
+      `<div style="position: relative;"><div class="ymaps-avatar-marker" style="position: absolute; left: -23px; top: -52px; width: 46px; height: 52px; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; contain: layout style; backface-visibility: hidden; -webkit-backface-visibility: hidden;">
+        <div data-avatar-face class="rounded-full" style="width: 46px; height: 46px; border-radius: 50%; padding: 2px; background-color: #FAF7F2; border: 2.5px solid $[properties.borderColor]; box-shadow: 0 2px 7px rgba(43, 38, 35, 0.2); position: relative; box-sizing: border-box;">
+          <img src="$[properties.avatarUrl]" alt="$[properties.name]" decoding="async" style="width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; pointer-events: none;" onerror="this.src='/no-photo.svg'" />
           <span data-avatar-status aria-hidden="true" class="pointer-events-none absolute -bottom-0.5 -right-0.5 hidden h-2.5 w-2.5 rounded-full bg-zine-sage ring-1 ring-zine-paper"></span>
           <span data-avatar-serious aria-hidden="true" class="pointer-events-none absolute -top-1 -right-1 hidden h-4 w-4 items-center justify-center rounded-full bg-[#C77D86] text-[10px] leading-none text-white ring-1 ring-zine-paper">♥</span>
         </div>
@@ -400,17 +400,27 @@ const MinskMapContent: React.FC<{
             badge.style.left = showOnRight ? 'calc(100% + 5px)' : 'auto';
             badge.style.right = showOnRight ? 'auto' : 'calc(100% + 5px)';
           };
-          this.repositionStatus = reposition;
+          this.rafQueued = false;
+          const scheduleReposition = () => {
+            if (this.rafQueued) return;
+            this.rafQueued = true;
+            this.statusFrame = requestAnimationFrame(() => {
+              this.rafQueued = false;
+              reposition();
+            });
+          };
+          this.repositionStatus = scheduleReposition;
           reposition();
-          this.statusFrame = requestAnimationFrame(reposition);
-          mapInstance?.events.add('boundschange', reposition);
-          mapInstance?.events.add('actionend', reposition);
+          scheduleReposition();
+          mapInstance?.events.add('actionend', scheduleReposition);
+          mapInstance?.events.add('sizechange', scheduleReposition);
         },
         clear: function () {
           if (this.repositionStatus) {
             cancelAnimationFrame(this.statusFrame);
-            mapInstance?.events.remove('boundschange', this.repositionStatus);
+            this.rafQueued = false;
             mapInstance?.events.remove('actionend', this.repositionStatus);
+            mapInstance?.events.remove('sizechange', this.repositionStatus);
             this.repositionStatus = undefined;
           }
           layout.superclass.clear.call(this);
@@ -629,16 +639,30 @@ const MinskMapContent: React.FC<{
       setFeaturedPins(previous => previous.size === next.size &&
         Array.from(next).every(([id, side]) => previous.get(id) === side) ? previous : next);
     };
-    // Keep the same faces during a map gesture and choose new ones once the view settles.
-    const schedule = () => {
+    // Keep the same faces during a map gesture and choose new ones strictly once the gesture settles.
+    let gesturing = false;
+    const onActionBegin = () => {
+      gesturing = true;
       window.clearTimeout(timer);
-      timer = window.setTimeout(refresh, 120);
+    };
+    const schedule = () => {
+      if (gesturing) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(refresh, 110);
+    };
+    const onActionEnd = () => {
+      gesturing = false;
+      schedule();
     };
     refresh();
-    map.events.add(['boundschange', 'sizechange', 'actionend'], schedule);
+    map.events.add('actionbegin', onActionBegin);
+    map.events.add('actionend', onActionEnd);
+    map.events.add(['boundschange', 'sizechange'], schedule);
     return () => {
       window.clearTimeout(timer);
-      map.events.remove(['boundschange', 'sizechange', 'actionend'], schedule);
+      map.events.remove('actionbegin', onActionBegin);
+      map.events.remove('actionend', onActionEnd);
+      map.events.remove(['boundschange', 'sizechange'], schedule);
     };
   }, [mapInstance, statusCandidates, currentUserCoords, hasOwnNote, picking, statusTopInset]);
 
@@ -802,7 +826,7 @@ const MinskMapContent: React.FC<{
       const [dx, dy] = offsets[partner.id] ?? [0, 0];
       return (
         <Placemark
-          key={`partner-${partner.id}-${isZoomedIn ? 'big' : 'small'}-${dx}-${dy}`}
+          key={`partner-${partner.id}-${isZoomedIn ? 'big' : 'small'}`}
           geometry={partner.coordinates}
           properties={{
             partnerId: partner.id,
@@ -1314,7 +1338,17 @@ export const MinskMap: React.FC<MinskMapProps> = ({
     <div data-gulyai-map className="w-full h-full relative overflow-hidden bg-zine-paper">
       <style>{`
         .ymaps-2-1-79-ground-pane,
-        [class*="ground-pane"] { filter: sepia(20%) brightness(99%) contrast(94%) hue-rotate(-8deg) !important; }
+        [class*="ground-pane"] {
+          filter: sepia(20%) brightness(99%) contrast(94%) hue-rotate(-8deg) !important;
+          will-change: transform;
+          backface-visibility: hidden;
+          -webkit-backface-visibility: hidden;
+        }
+        [class*="places-pane"] {
+          will-change: transform;
+          backface-visibility: hidden;
+          -webkit-backface-visibility: hidden;
+        }
         .ymaps-2-1-79-inner-panes { background-color: #F4EFE7 !important; }
         html.dark [class*="ground-pane"] { filter: invert(92%) hue-rotate(180deg) brightness(95%) contrast(88%) sepia(12%) !important; }
         html.dark .ymaps-2-1-79-inner-panes { background-color: #1C1917 !important; }
@@ -1362,12 +1396,37 @@ export const MinskMap: React.FC<MinskMapProps> = ({
             }
             setMapInstance(ref);
             const z = ref.getZoom();
+            const initQuantized = Math.round(z * 2) / 2;
             setIsZoomedIn(z >= 15);
-            setMapZoom(z);
+            setMapZoom(initQuantized);
+
+            // Во время щипка двумя пальцами (actionbegin -> actionend) НЕ дёргаем React-состояние на каждом дробном кадре зума:
+            // Яндекс плавно масштабирует слои на GPU, а перестройка размеров меток и кластеров срабатывает один раз после жеста
+            let interacting = false;
+            let zoomSettleTimer: number | undefined;
+            const commitZoom = (rawZoom: number) => {
+              if (!Number.isFinite(rawZoom)) return;
+              const nextZoomedIn = rawZoom >= 15;
+              const quantized = Math.round(rawZoom * 2) / 2;
+              setIsZoomedIn((prev) => (prev === nextZoomedIn ? prev : nextZoomedIn));
+              setMapZoom((prev) => (Math.abs(prev - quantized) < 0.01 ? prev : quantized));
+            };
+            ref.events.add('actionbegin', () => {
+              interacting = true;
+              window.clearTimeout(zoomSettleTimer);
+            });
+            ref.events.add('actionend', () => {
+              interacting = false;
+              window.clearTimeout(zoomSettleTimer);
+              commitZoom(ref.getZoom());
+            });
             ref.events.add('boundschange', (e: any) => {
+              if (interacting) return;
               const nz = e.get('newZoom');
-              setIsZoomedIn(nz >= 15);
-              setMapZoom(nz);
+              const oz = e.get('oldZoom');
+              if (nz === oz) return;
+              window.clearTimeout(zoomSettleTimer);
+              zoomSettleTimer = window.setTimeout(() => commitZoom(nz), 90);
             });
           }
         }}

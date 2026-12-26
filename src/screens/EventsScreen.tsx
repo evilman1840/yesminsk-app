@@ -111,6 +111,63 @@ const stripCityPrefix = (line: string, cityName = 'Минск') => {
   return out.replace(/^Минск,\s*/i, '');
 };
 
+const anyaMeetupsWord = (n: number): string => {
+  const mod100 = Math.abs(n) % 100;
+  const mod10 = mod100 % 10;
+  if (mod100 >= 11 && mod100 <= 19) return 'сходок';
+  if (mod10 === 1) return 'сходку';
+  if (mod10 >= 2 && mod10 <= 4) return 'сходки';
+  return 'сходок';
+};
+
+// Короткая строка остаётся неподвижной, а если название сходки не поместилось — плавно едет бегущей строкой
+const AnyaBannerText: React.FC<{ text: string }> = ({ text }) => {
+  const boxRef = useRef<HTMLSpanElement>(null);
+  const measureRef = useRef<HTMLSpanElement>(null);
+  const [overflows, setOverflows] = useState(false);
+
+  useEffect(() => {
+    const box = boxRef.current;
+    const measure = measureRef.current;
+    if (!box || !measure) return;
+    const check = () => {
+      setOverflows(measure.scrollWidth > box.clientWidth + 2);
+    };
+    check();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(check);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [text]);
+
+  const durSec = Math.max(7, Math.min(16, Math.round(text.length * 0.22)));
+
+  return (
+    <span
+      ref={boxRef}
+      className={`relative min-w-0 flex-1 overflow-hidden whitespace-nowrap text-cap font-bold text-zine-ink ${
+        overflows ? 'zine-marquee-mask' : ''
+      }`}
+    >
+      {/* Невидимый эталон ширины одной строки для точного замера */}
+      <span ref={measureRef} aria-hidden="true" className="pointer-events-none invisible absolute left-0 top-0 whitespace-nowrap">
+        {text}
+      </span>
+      {overflows ? (
+        <span
+          className="zine-marquee-track"
+          style={{ ['--marquee-dur' as string]: `${durSec}s` }}
+        >
+          <span className="pr-8">{text}</span>
+          <span aria-hidden="true" className="pr-8">{text}</span>
+        </span>
+      ) : (
+        <span className="block truncate">{text}</span>
+      )}
+    </span>
+  );
+};
+
 // Яндекс: принимаем конкретное место (дом, улица, метро, парк) в пределах Беларуси
 const geocodeYandex = async (q: string, cityName = 'Минск', allowLocality = false): Promise<FoundPlace | null> => {
   const ymaps = (window as any).ymaps;
@@ -1677,11 +1734,13 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
               aria-hidden="true"
               className="w-7 h-7 rounded-full object-cover border border-zine-terracotta/30 shrink-0"
             />
-            <span className="min-w-0 flex-1 text-cap font-bold text-zine-ink truncate">
-              {anyaUnseenCount === 1
-                ? `Аня нашла сходку: ${anyaUnseenMatches[0]?.title || 'под твоё время'}`
-                : `Аня нашла ${anyaUnseenCount} новые сходки под твоё время`}
-            </span>
+            <AnyaBannerText
+              text={
+                anyaUnseenCount === 1
+                  ? `Аня нашла: ${anyaUnseenMatches[0]?.title || 'сходку для тебя'}`
+                  : `Аня нашла ${anyaUnseenCount} ${anyaMeetupsWord(anyaUnseenCount)} для тебя`
+              }
+            />
             <span className="shrink-0 rounded-full bg-zine-terracotta px-2.5 py-0.5 text-[11px] font-bold text-white flex items-center gap-0.5">
               Открыть
               <ChevronRight size={13} aria-hidden="true" />

@@ -378,6 +378,25 @@ textarea.field {
   .tractor-row, .tractor-drive { animation: none; }
 }
 
+/* Бегущая строка (включается только когда текст длиннее плашки): пауза в начале, затем плавный цикл */
+@keyframes zine-marquee {
+  0%, 18% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+.zine-marquee-track {
+  display: inline-flex;
+  width: max-content;
+  animation: zine-marquee var(--marquee-dur, 9s) linear infinite;
+  will-change: transform;
+}
+.zine-marquee-mask {
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 14px), transparent 100%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .zine-marquee-track { animation: none; }
+}
+
 /* Печка ГУЛЯЙ: моргает, дымит, огонь колышется; голодная дрожит, после доната жуёт */
 @keyframes pechka-blink { 0%, 94%, 100% { transform: scaleY(1) } 97% { transform: scaleY(.1) } }
 @keyframes pechka-puff { 0% { opacity: 0; transform: translateY(0) scale(.6) } 30% { opacity: .8 } 100% { opacity: 0; transform: translateY(-30px) scale(1.3) } }
