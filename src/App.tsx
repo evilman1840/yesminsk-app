@@ -109,9 +109,9 @@ import { MEETUP_TEXTS } from './texts/meetups';
 
 // Сколько анкет просим за раз: на карту — до 300 точек, в ленту «Люди» — лёгкими пачками по 30 с незаметной догрузкой
 const PEOPLE_PAGE = 300;
+const PEOPLE_FEED_PAGE = 30;
 import { loadBadgeSeenEvents, markBadgeSeenEvents } from './utils/seenEvents';
 import { isOwnPhoto } from './utils/thumb';
-const PEOPLE_FEED_PAGE = 30;
 
 
 // Точки районов, которые поправили ([lat, lng] было → стало): меняем сохранённую на телефоне, чтобы старая не вернулась в анкету
@@ -153,10 +153,10 @@ export const App: React.FC = () => {
     }
     return 'main';
   });
-  // Мини-игры: открыли по ссылке на партию или приглашению знакомого
-  const [gameLaunch, setGameLaunch] = useState<GameLaunch>({});
   const currentScreenRef = useRef(currentScreen);
   currentScreenRef.current = currentScreen;
+  // Мини-игры: открыли по ссылке на партию или приглашению знакомого
+  const [gameLaunch, setGameLaunch] = useState<GameLaunch>({});
 
   const tgUser = telegramService.getUser();
   const [currentUser, setCurrentUser] = useState({
@@ -549,6 +549,7 @@ export const App: React.FC = () => {
   const [isAgePromptDismissed, setIsAgePromptDismissed] = useState(false);
   // Для openUserById: актуальные списки без пересоздания функции
   const usersRef = useRef<UserProfile[]>([]);
+  const peopleUsersLenRef = useRef(0);
   const likedMeRef = useRef<UserProfile[]>([]);
   const matchesRef = useRef<UserProfile[]>([]);
   const currentUserIdRef = useRef<number>(0);
@@ -560,7 +561,6 @@ export const App: React.FC = () => {
   // Совет «добавь на экран телефона»: один раз, со второго открытия, если ещё не добавлено
   const [isHomeTipOpen, setIsHomeTipOpen] = useState(false);
   // Строка подсказок: может ли бот писать и открытые из неё шторки
-  const peopleUsersLenRef = useRef(0);
   const [isBotOk, setIsBotOk] = useState(botAccessOk);
   const [isBotBlocked, setIsBotBlocked] = useState(false); // бот упёрся в блокировку: человек остановил бота
   useEffect(() => onBotAccessChange(() => setIsBotOk(botAccessOk())), []);
@@ -700,7 +700,11 @@ export const App: React.FC = () => {
   const [peopleTotal, setPeopleTotal] = useState<number | null>(null);
   // Лента «Люди» грузится лёгкими порциями по 30; если пришла полная порция — можно догружать дальше
   const [hasMorePeople, setHasMorePeople] = useState(false);
+  const mapRequest = useRef(0);
   const peopleRequest = useRef(0); // новые фильтры — ответ на старую догрузку уже не нужен
+  const mapStaleRef = useRef(true);
+  const peopleStaleRef = useRef(true);
+  const backgroundSyncTimer = useRef<number | undefined>(undefined);
   const isLoadingMorePeople = useRef(false);
   // «Покажут город» и «Эмпаты» — не цели встречи: фильтруем на месте, с сервера берём всех
   const serverGoal = selectedGoal === 'guides' || selectedGoal === 'empaths' || selectedGoal === 'venting' ? 'all' : selectedGoal;
@@ -713,11 +717,7 @@ export const App: React.FC = () => {
     else mapStaleRef.current = false;
     const pageLimit = surface === 'people' ? PEOPLE_FEED_PAGE : PEOPLE_PAGE;
     try {
-  const mapRequest = useRef(0);
       if (!opts?.silent) setApiError(null);
-  const mapStaleRef = useRef(true);
-  const peopleStaleRef = useRef(true);
-  const backgroundSyncTimer = useRef<number | undefined>(undefined);
       const coords = currentUserCoordsRef.current || getSavedCoordinates();
       const filters = filterQuery(peopleFiltersRef.current);
       const scope = surface === 'map' && isBelarusMapViewRef.current ? 'all' : 'city';
@@ -781,17 +781,17 @@ export const App: React.FC = () => {
     }
   }, [serverGoal]);
 
-  // Обновить активную вкладку сразу, а соседнюю — тихо в фоне через полсекунды, чтобы переключение оставалось мгновенным
+  // Обновить активную вкладку сразу, а соседнюю — параллельно с минимальной задержкой, не дожидаясь тяжёлой карты на 300 точек
   const fetchNearbyUsers = useCallback(async () => {
     const activeSurface: 'map' | 'people' = currentScreenRef.current === 'feed' ? 'people' : 'map';
     const otherSurface: 'map' | 'people' = activeSurface === 'people' ? 'map' : 'people';
     if (otherSurface === 'people') peopleStaleRef.current = true;
     else mapStaleRef.current = true;
     window.clearTimeout(backgroundSyncTimer.current);
-    await fetchNearbyForSurface(activeSurface);
     backgroundSyncTimer.current = window.setTimeout(() => {
       void fetchNearbyForSurface(otherSurface, { silent: true });
-    }, 500);
+    }, 120);
+    await fetchNearbyForSurface(activeSurface);
   }, [fetchNearbyForSurface]);
 
   // Долистали «Людей» — следующие 30 анкет (без повторов: пока листали, кого-то могли пропустить)
@@ -820,6 +820,8 @@ export const App: React.FC = () => {
     }
   }, [hasMorePeople, serverGoal]);
 
+  // Переключение на «Карту» или «Люди»: если список уже прогрет и свежий — открываем за 0 мс без запроса
+  const isFirstScreenMount = useRef(true);
   useEffect(() => {
     if (isFirstScreenMount.current) {
       isFirstScreenMount.current = false;
@@ -840,8 +842,6 @@ export const App: React.FC = () => {
 
   // Поменяли фильтры — перезагружаем с сервера, когда человек перестал нажимать
   const isFirstFilters = useRef(true);
-  // Переключение на «Карту» или «Люди»: если список уже прогрет и свежий — открываем за 0 мс без запроса
-  const isFirstScreenMount = useRef(true);
   useEffect(() => {
     if (isFirstFilters.current) {
       isFirstFilters.current = false;
@@ -1622,6 +1622,7 @@ export const App: React.FC = () => {
     initUserData();
   }, []);
 
+  const isFirstGoal = useRef(true);
   useEffect(() => {
     if (isFirstGoal.current) {
       isFirstGoal.current = false;
@@ -1656,7 +1657,6 @@ export const App: React.FC = () => {
     area: string;
     cityId?: string;
     cityName?: string;
-  const isFirstGoal = useRef(true);
     cityCoords?: [number, number];
     isTourist?: boolean;
     isProfileActive?: boolean;
@@ -2713,7 +2713,7 @@ export const App: React.FC = () => {
                 myPrefs={{ preferredGender: currentUser.preferredGender, preferredAgeRange: currentUser.preferredAgeRange, openToSerious: currentUser.openToSerious }}
                 peopleFilters={peopleFilters}
                 onChangePeopleFilters={setPeopleFilters}
-                peopleTotal={peopleTotal ?? mapTotal}
+                peopleTotal={mapTotal ?? peopleTotal}
                 onSetShownLocation={async (c) => {
                   const r = await api.setShownLocation(c);
                   setCurrentUser(prev => ({ ...prev, shownCoordinates: r.shownCoordinates, locationManual: r.locationManual }));
@@ -2780,7 +2780,7 @@ export const App: React.FC = () => {
                 myPrefs={{ preferredGender: currentUser.preferredGender, preferredAgeRange: currentUser.preferredAgeRange, openToSerious: currentUser.openToSerious }}
                 peopleFilters={peopleFilters}
                 onChangePeopleFilters={setPeopleFilters}
-                peopleTotal={mapTotal ?? peopleTotal}
+                peopleTotal={peopleTotal ?? mapTotal}
                 hasMorePeople={hasMorePeople}
                 onLoadMorePeople={loadMorePeople}
                 myUsername={currentUser.username}
