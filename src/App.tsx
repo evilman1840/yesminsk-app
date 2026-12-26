@@ -267,7 +267,7 @@ export const App: React.FC = () => {
   // Игры: пока проверяет автор — вкладка и человечки на карте только у админов. Открыть всем — GAMES_OPEN=1 на сервере
   const [gamesOpen, setGamesOpen] = useState(false);
   const gamesOpenRef = useRef(false);
-  const [anyaPlasterOpen, setAnyaPlasterOpen] = useState(false);
+  const [anyaPlasterOpen, setAnyaPlasterOpen] = useState(true);
   const [myAnyaPlaster, setMyAnyaPlaster] = useState<AnyaPlasterOwn | null>(null);
   const [plasterWelcomeSeenAt, setPlasterWelcomeSeenAt] = useState<string | null>(null);
   const [plasterWelcomeDismissed, setPlasterWelcomeDismissed] = useState(false);
@@ -1260,10 +1260,10 @@ export const App: React.FC = () => {
         isAdminRef.current = Boolean(me.isAdmin);
         setGamesOpen(Boolean(me.gamesOpen));
         gamesOpenRef.current = Boolean(me.gamesOpen);
-        setAnyaPlasterOpen(Boolean(me.anyaPlasterOpen));
+        setAnyaPlasterOpen(me.anyaPlasterOpen !== false);
         setMyAnyaPlaster(me.anyaPlaster || null);
         setPlasterWelcomeSeenAt(me.plasterWelcomeSeenAt || null);
-        if (me.anyaPlasterOpen) {
+        if (me.anyaPlasterOpen !== false) {
           const sp = new URLSearchParams(window.location.search).get('tgWebAppStartParam')
             || (window as any).Telegram?.WebApp?.initDataUnsafe?.start_param
             || '';

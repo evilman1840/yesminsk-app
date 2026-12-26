@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import type { AnyaPlasterOwn, PlasterTabKey, UserProfile } from '../../types';
 import { api } from '../../services/api';
 import { telegramService } from '../../services/telegram';
+import { useBackButton } from '../../hooks/useTelegram';
 import { AnyaPlasterOverlay, PhoenixWingIcon } from './AnyaPlasterOverlay';
 
 /**
@@ -17,8 +19,9 @@ export const PlasterWelcomeSheet: React.FC<{
   onRemovePlaster: () => void;
 }> = ({ avatarUrl, plaster, onInspectOwn, onLater, onRemovePlaster }) => {
   const [removing, setRemoving] = useState(false);
+  useBackButton(onLater);
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[82] bg-black/55 backdrop-blur-[2px] flex items-end justify-center"
       onClick={onLater}
@@ -115,7 +118,8 @@ export const PlasterWelcomeSheet: React.FC<{
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
@@ -135,6 +139,7 @@ export const PlasterManageSheet: React.FC<{
   const [phrase, setPhrase] = useState(plaster.plasterPhrase);
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
+  useBackButton(onClose);
 
   const savePatch = async (patch: Parameters<typeof api.updateMyPlaster>[0], msg: string) => {
     setSaving(true);
@@ -191,7 +196,7 @@ export const PlasterManageSheet: React.FC<{
     }
   ];
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[80] bg-black/55 backdrop-blur-[2px] flex items-end justify-center"
       onClick={onClose}
@@ -378,7 +383,8 @@ export const PlasterManageSheet: React.FC<{
           {statusMsg && <p className="text-center text-sm2 font-bold text-zine-sage">{statusMsg}</p>}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

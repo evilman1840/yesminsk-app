@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import type { AnyaPlasterOwn, Gender } from '../../types';
 import { api } from '../../services/api';
 import { telegramService } from '../../services/telegram';
+import { useBackButton } from '../../hooks/useTelegram';
 import { PhoenixWingIcon } from './AnyaPlasterOverlay';
 
 interface AnyaInterviewSheetProps {
@@ -50,6 +52,8 @@ export const AnyaInterviewSheet: React.FC<AnyaInterviewSheetProps> = ({
   const [error, setError] = useState('');
   const [donePlaster, setDonePlaster] = useState<AnyaPlasterOwn | null>(null);
 
+  useBackButton(onClose);
+
   const appendChip = (current: string, chip: string, setter: (v: string) => void) => {
     telegramService.haptic('light');
     if (current.includes(chip)) return;
@@ -92,7 +96,7 @@ export const AnyaInterviewSheet: React.FC<AnyaInterviewSheetProps> = ({
     }
   };
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[88] bg-black/55 backdrop-blur-[2px] flex items-end justify-center"
       onClick={onClose}
@@ -429,6 +433,7 @@ export const AnyaInterviewSheet: React.FC<AnyaInterviewSheetProps> = ({
           )}
         </footer>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
