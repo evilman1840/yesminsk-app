@@ -80,7 +80,7 @@ export function LiveStatusEditor({ status, visible = true, onClose, onSave, onOp
   status?: LiveStatus | null;
   visible?: boolean;
   onClose: () => void;
-  onSave: (want: string, offer: string, hours: number) => Promise<{ pendingReview?: true }>;
+  onSave: (want: string, offer: string, hours: number, alsoWantNow?: boolean) => Promise<{ pendingReview?: true }>;
   onOpenActivity?: () => void;
   activityUnread?: number;
 }) {
@@ -100,6 +100,7 @@ export function LiveStatusEditor({ status, visible = true, onClose, onSave, onOp
     String(active ? Math.min(48, Math.max(1, Math.ceil((Date.parse(active.expiresAt) - Date.now()) / hourMs))) : quickDurations[1].value)
   );
   const [customHours, setCustomHours] = useState(() => Boolean(active) && !presetValues.includes(Number(hours)));
+  const [alsoWantNow, setAlsoWantNow] = useState(true);
   const [open, setOpen] = useState(true);
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
@@ -119,9 +120,14 @@ export function LiveStatusEditor({ status, visible = true, onClose, onSave, onOp
     setSaving(true);
     setFailure(null);
     try {
-      const { pendingReview } = await onSave(want, offer, targetDuration);
+      const { pendingReview } = await onSave(want, offer, targetDuration, alsoWantNow);
       if (pendingReview) toast('Статус скрыт до проверки', { style: toastStyle });
-      else if (targetDuration) toast.success('Планы на карте обновлены', { style: toastStyle });
+      else if (targetDuration) {
+        toast.success(
+          alsoWantNow ? 'Планы на карте и ⚡ в «Людях» включены' : 'Планы на карте обновлены',
+          { style: toastStyle }
+        );
+      }
       else toast.success('Статус снят', { style: toastStyle });
       telegramService.haptic('success');
       closeButton.current?.click();
@@ -315,6 +321,25 @@ export function LiveStatusEditor({ status, visible = true, onClose, onSave, onOp
                 )}
               </div>
             </fieldset>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={alsoWantNow}
+              onClick={() => {
+                telegramService.haptic('selection');
+                setAlsoWantNow((v) => !v);
+              }}
+              className={`flex min-h-[52px] w-full items-center justify-between gap-3 rounded-zine-sm border border-zine-border bg-zine-card px-3.5 py-2.5 text-left cursor-pointer ${press}`}
+            >
+              <span className="min-w-0">
+                <span className="block text-sm2 font-bold text-zine-ink">⚡ Поднять анкету в «Людях»</span>
+                <span className="mt-0.5 block text-cap text-zine-inkMuted">Заодно включит статус «Могу сейчас»</span>
+              </span>
+              <span aria-hidden className={`h-7 w-12 shrink-0 rounded-full p-0.5 transition-colors ${alsoWantNow ? 'bg-[#2FA36B]' : 'bg-zine-border'}`}>
+                <span className={`block h-6 w-6 rounded-full bg-white shadow transition-transform ${alsoWantNow ? 'translate-x-5' : 'translate-x-0'}`} />
+              </span>
+            </button>
 
             {active && (
               <button

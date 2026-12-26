@@ -28,7 +28,7 @@ import { askBotAccess, setBotAccessKnown, botAccessOk, onBotAccessChange } from 
 import { PeopleFilters, loadFilters, saveFilters, filterQuery } from './components/people/PeopleFilters';
 import { WantNowButton } from './components/common/WantNowButton';
 import { Notice, NoticeHelpList } from './components/common/NoticeBar';
-import type { AnyaPlasterOwn, AnyaPlasterPublic, PlasterTabKey } from './types';
+import { isAvailableNow, type AnyaPlasterOwn, type AnyaPlasterPublic, type PlasterTabKey } from './types';
 import { UserBottomSheet } from './components/common/UserBottomSheet';
 import { PhoenixWingIcon } from './components/plaster/AnyaPlasterOverlay';
 
@@ -706,6 +706,7 @@ export const App: React.FC = () => {
   // Сколько людей подходит под фильтры на сервере — для «Показать (N)» отдельно для карты и ленты
   const [mapTotal, setMapTotal] = useState<number | null>(null);
   const [peopleTotal, setPeopleTotal] = useState<number | null>(null);
+  const [serverAvailableCount, setServerAvailableCount] = useState<number | null>(null);
   // Лента «Люди» грузится лёгкими порциями по 30; если пришла полная порция — можно догружать дальше
   const [hasMorePeople, setHasMorePeople] = useState(false);
   const mapRequest = useRef(0);
@@ -742,8 +743,13 @@ export const App: React.FC = () => {
       if (request !== reqCounter.current) return;
 
       if (res.hasMeta) {
-        if (surface === 'people') setPeopleTotal(res.total);
-        else setMapTotal(res.total);
+        if (surface === 'people') {
+          setPeopleTotal(res.total);
+          if (typeof res.availableCount === 'number') setServerAvailableCount(res.availableCount);
+        } else {
+          setMapTotal(res.total);
+          if (typeof res.availableCount === 'number') setServerAvailableCount((prev) => prev ?? res.availableCount ?? null);
+        }
         if (res.cityStatus) setCityStatus(res.cityStatus);
       } else {
         // Страховка на минуту деплоя, если клиент обновился раньше сервера
@@ -2283,9 +2289,13 @@ export const App: React.FC = () => {
       .catch(() => {});
   };
 
-  const handleSaveLiveStatusGlobal = async (want: string, offer: string, hours: number) => {
-    const { liveStatus, pendingReview } = await api.setLiveStatus(want, offer, hours);
-    setCurrentUser((prev) => ({ ...prev, liveStatus }));
+  const handleSaveLiveStatusGlobal = async (want: string, offer: string, hours: number, alsoWantNow = true) => {
+    const { liveStatus, availableUntil, pendingReview } = await api.setLiveStatus(want, offer, hours, alsoWantNow);
+    setCurrentUser((prev) => ({
+      ...prev,
+      liveStatus,
+      ...(availableUntil !== undefined ? { availableUntil: availableUntil || null } : {})
+    }));
     return { pendingReview };
   };
 
@@ -2336,6 +2346,10 @@ export const App: React.FC = () => {
     hasActiveStatus: Boolean(currentLiveStatus(currentUser.liveStatus)),
     isVisible: currentUser.isProfileActive !== false
   };
+  const availableNearbyCount = useMemo(() => {
+    const localCount = peopleUsers.filter((u) => u.telegramId !== currentUser.telegramId && isAvailableNow(u)).length;
+    return serverAvailableCount !== null ? serverAvailableCount : localCount;
+  }, [peopleUsers, currentUser.telegramId, serverAvailableCount]);
   const drawerButton = !isMeLoaded ? null : currentScreen === 'events' ? (
     <ProfileAvatarButton {...avatarProps} menuUnread={drawerBadgeCount + forYouUnseenCount} onClick={openActivity} />
   ) : (
@@ -2908,6 +2922,9 @@ export const App: React.FC = () => {
                     onSet={handleSetAvailable}
                     onOpenProfile={() => handleNavigate('profile_edit')}
                     look="people"
+                    availableNearbyCount={availableNearbyCount}
+                    isFilteringAvailable={peopleFilters.availableOnly}
+                    onToggleAvailableFilter={(next) => setPeopleFilters((prev) => ({ ...prev, availableOnly: next }))}
                   />
                 }
               />

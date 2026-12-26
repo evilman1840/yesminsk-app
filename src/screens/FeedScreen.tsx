@@ -380,7 +380,9 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
             <div className="flex items-center gap-2 min-w-0 flex-1">
               {tab === 'all' && (
                 React.isValidElement<{ compact?: boolean }>(wantNowSlot)
-                  ? React.cloneElement(wantNowSlot, { compact: isMeetupInView || Boolean(activeGoal) || Boolean(hint) })
+                  ? React.cloneElement(wantNowSlot, {
+                      compact: isMeetupInView || Boolean(activeGoal) || Boolean(hint) || filters.availableOnly
+                    })
                   : wantNowSlot
               )}
               {tab === 'all' && isMeetupInView ? (
@@ -398,6 +400,19 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
                   {activeGoal.emoji && <span className="text-[16px] leading-none">{activeGoal.emoji}</span>}
                   <span className="truncate">{activeGoal.label}</span>
                   <X size={16} className="shrink-0 opacity-60" />
+                </button>
+              ) : tab === 'all' && filters.availableOnly ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    telegramService.haptic('selection');
+                    setFilters({ ...filters, availableOnly: false });
+                  }}
+                  className="h-9 pl-3 pr-2 rounded-full border border-[#2FA36B]/40 bg-[#2FA36B]/14 text-[#1F7A4D] dark:text-[#4CD08D] text-sm2 font-bold flex items-center gap-1.5 cursor-pointer truncate active:scale-[0.98] transition-transform"
+                >
+                  <span aria-hidden className="text-[14px] leading-none">⚡</span>
+                  <span className="truncate">Свободны сейчас</span>
+                  <X size={15} className="shrink-0 opacity-75" />
                 </button>
               ) : (
                 hint && <p className="px-1 text-cap font-semibold text-zine-inkMuted truncate">{hint}</p>

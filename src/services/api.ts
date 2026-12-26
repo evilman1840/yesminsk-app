@@ -266,7 +266,7 @@ class ApiService {
     filters?: Record<string, string>;
     offset?: number;
     limit?: number;
-  }): Promise<{ users: UserProfile[]; total: number | null; cityStatus?: CityStatus; hasMeta: boolean }> {
+  }): Promise<{ users: UserProfile[]; total: number | null; availableCount?: number | null; cityStatus?: CityStatus; hasMeta: boolean }> {
     const query = new URLSearchParams(params?.filters);
     if (params?.goal && params.goal !== 'all') query.set('goal', params.goal);
     if (params?.surface === 'people') query.set('surface', params.surface);
@@ -279,13 +279,14 @@ class ApiService {
     query.set('withMeta', '1');
 
     const queryString = `?${query.toString()}`;
-    const res = await this.request<UserProfile[] | { users: UserProfile[]; total?: number; cityStatus?: CityStatus }>(`/users/nearby${queryString}`);
+    const res = await this.request<UserProfile[] | { users: UserProfile[]; total?: number; availableCount?: number; cityStatus?: CityStatus }>(`/users/nearby${queryString}`);
     if (Array.isArray(res)) {
-      return { users: res, total: null, hasMeta: false };
+      return { users: res, total: null, availableCount: null, hasMeta: false };
     }
     return {
       users: Array.isArray(res?.users) ? res.users : [],
       total: typeof res?.total === 'number' ? res.total : 0,
+      availableCount: typeof res?.availableCount === 'number' ? res.availableCount : null,
       cityStatus: res?.cityStatus,
       hasMeta: true
     };
@@ -552,8 +553,13 @@ class ApiService {
     return this.request('/users/vent', { method: 'POST', body: JSON.stringify({ hours }) });
   }
 
-  async setLiveStatus(want: string, offer: string, hours: number): Promise<{ liveStatus: LiveStatus | null; pendingReview?: true }> {
-    return this.request('/users/live-status', { method: 'POST', body: JSON.stringify({ want, offer, hours }) });
+  async setLiveStatus(
+    want: string,
+    offer: string,
+    hours: number,
+    alsoWantNow = true
+  ): Promise<{ liveStatus: LiveStatus | null; availableUntil?: string | null; pendingReview?: true }> {
+    return this.request('/users/live-status', { method: 'POST', body: JSON.stringify({ want, offer, hours, alsoWantNow }) });
   }
 
   async setAvailable(hours: number): Promise<{ success: boolean; availableUntil: string | null }> {
