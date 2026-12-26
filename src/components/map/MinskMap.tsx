@@ -678,6 +678,10 @@ const MinskMapContent: React.FC<{
       const userIdStr = mapUserId(user);
       const side = !picking && activeStatus ? featuredPins.get(userIdStr) : undefined;
       const live = side ? activeStatus : null;
+      const p = user.anyaPlaster;
+      const isFullPlaster = Boolean(p?.plasterPhrase && p.vibe && p.unmasked?.include && p.key);
+      const hasAnyPlaster = Boolean(p?.plasterPhrase);
+      const pinZIndex = side ? 950 : isSelected ? 300 : activeStatus ? 200 : isFullPlaster ? 150 : hasAnyPlaster ? 125 : 100;
 
       const mark = (
         <Placemark
@@ -702,7 +706,7 @@ const MinskMapContent: React.FC<{
             ] },
             interactivityModel: 'default#geoObject', // жесты с метки уходят карте: щипок по аватарке тоже приближает
             cursor: 'pointer',
-            zIndex: side ? 950 : isSelected ? 300 : activeStatus ? 200 : 100,
+            zIndex: pinZIndex,
             hasBalloon: false
           } as any}
           onClick={(event: MapEvent) => {
