@@ -1324,6 +1324,27 @@ export const MinskMap: React.FC<MinskMapProps> = ({
         ${PARTNER_PIN_CSS}
       `}</style>
 
+      {/* Тёплая подложка «Тёплого зина» на долю секунды, пока загружается движок и первые тайлы Яндекс.Карт */}
+      {!mapInstance && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 z-10 pointer-events-none flex flex-col items-center justify-center bg-zine-paper overflow-hidden"
+        >
+          <svg className="absolute inset-0 w-full h-full opacity-35 text-zine-border" viewBox="0 0 400 720" fill="none" preserveAspectRatio="xMidYMid slice">
+            <path d="M-20 150 L420 110 M-20 310 L420 350 M-20 510 L420 470 M95 -20 L135 740 M275 -20 L240 740" stroke="currentColor" strokeWidth="1.5" />
+            <path d="M-20 220 C110 190, 175 295, 255 340 S355 430, 420 415" stroke="currentColor" strokeWidth="10" strokeLinecap="round" opacity="0.55" />
+            <circle cx="200" cy="340" r="96" stroke="currentColor" strokeWidth="1.2" strokeDasharray="5 6" />
+            <circle cx="200" cy="340" r="172" stroke="currentColor" strokeWidth="1" strokeDasharray="4 8" opacity="0.7" />
+          </svg>
+          <div className="relative px-4 py-2 rounded-full bg-zine-cardElevated/90 border border-zine-border shadow-zine-sm flex items-center gap-2 motion-safe:animate-pulse">
+            <span className="w-2.5 h-2.5 rounded-full bg-zine-terracotta" />
+            <span className="font-serif font-bold text-sm2 text-zine-ink">
+              {belarusView ? 'Открываем карту Беларуси…' : `Открываем карту · ${cityName || 'Минск'}…`}
+            </span>
+          </div>
+        </div>
+      )}
+
       <Map
         defaultState={{ center: cityCenter || MINSK_CENTER, zoom: defaultZoomForCity(cityId, expandedRadius), controls: [] }}
         // autoFitToViewport: карта сама растягивается, когда меняется высота экрана (например, закрыли строку подсказок)

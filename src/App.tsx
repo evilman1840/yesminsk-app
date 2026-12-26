@@ -14,11 +14,6 @@ import { MapScreen } from './screens/MapScreen';
 import { PARTNERS, type Partner } from './components/partners/partners';
 import { PartnerDiscountsSheet } from './components/partners/PartnerDiscountsSheet';
 import { PartnerSheet } from './components/partners/PartnerSheet';
-import { FeedScreen } from './screens/FeedScreen';
-import { EventsScreen } from './screens/EventsScreen';
-import { OnboardingScreen } from './screens/OnboardingScreen';
-import { ProfileFormScreen } from './screens/ProfileFormScreen';
-import { UserBottomSheet } from './components/common/UserBottomSheet';
 import { AgePrompt } from './components/common/AgePrompt';
 import { GenderPrompt } from './components/common/GenderPrompt';
 import { ACCOUNT_TEXTS } from './texts/account';
@@ -28,16 +23,28 @@ import { HelpSheet } from './components/common/HelpSheet';
 import { OpenUserContext } from './context/openUser';
 import { GoTogetherContext } from './context/connect';
 import { DuelSheet, markCoinSeen } from './components/common/ConnectSheets';
-import { DirectChatSheet, DirectChatsListSheet, DirectChatToast, DirectChatToastData } from './components/common/DirectChatSheet';
+import type { DirectChatToastData } from './components/common/DirectChatSheet';
 import { askBotAccess, setBotAccessKnown, botAccessOk, onBotAccessChange } from './services/botAccess';
 import { PeopleFilters, loadFilters, saveFilters, filterQuery } from './components/people/PeopleFilters';
 import { WantNowButton } from './components/common/WantNowButton';
 import { Notice, NoticeHelpList } from './components/common/NoticeBar';
 import type { AnyaPlasterOwn, AnyaPlasterPublic, PlasterTabKey } from './types';
+import { UserBottomSheet } from './components/common/UserBottomSheet';
 import { PhoenixWingIcon } from './components/plaster/AnyaPlasterOverlay';
-import { AnyaPlasterSheet, OpennessWingSheet } from './components/plaster/AnyaPlasterSheet';
-import { PlasterManageSheet, PlasterWelcomeSheet } from './components/plaster/AnyaOwnerSheets';
-import { AnyaInterviewSheet } from './components/plaster/AnyaInterviewSheet';
+
+// Второстепенные вкладки и тяжёлые шторки грузятся отдельными чанками, чтобы первый экран («Карта») стартовал мгновенно
+const FeedScreen = React.lazy(() => import('./screens/FeedScreen').then((m) => ({ default: m.FeedScreen })));
+const EventsScreen = React.lazy(() => import('./screens/EventsScreen').then((m) => ({ default: m.EventsScreen })));
+const OnboardingScreen = React.lazy(() => import('./screens/OnboardingScreen').then((m) => ({ default: m.OnboardingScreen })));
+const ProfileFormScreen = React.lazy(() => import('./screens/ProfileFormScreen').then((m) => ({ default: m.ProfileFormScreen })));
+const DirectChatSheet = React.lazy(() => import('./components/common/DirectChatSheet').then((m) => ({ default: m.DirectChatSheet })));
+const DirectChatsListSheet = React.lazy(() => import('./components/common/DirectChatSheet').then((m) => ({ default: m.DirectChatsListSheet })));
+const DirectChatToast = React.lazy(() => import('./components/common/DirectChatSheet').then((m) => ({ default: m.DirectChatToast })));
+const AnyaPlasterSheet = React.lazy(() => import('./components/plaster/AnyaPlasterSheet').then((m) => ({ default: m.AnyaPlasterSheet })));
+const OpennessWingSheet = React.lazy(() => import('./components/plaster/AnyaPlasterSheet').then((m) => ({ default: m.OpennessWingSheet })));
+const PlasterManageSheet = React.lazy(() => import('./components/plaster/AnyaOwnerSheets').then((m) => ({ default: m.PlasterManageSheet })));
+const PlasterWelcomeSheet = React.lazy(() => import('./components/plaster/AnyaOwnerSheets').then((m) => ({ default: m.PlasterWelcomeSheet })));
+const AnyaInterviewSheet = React.lazy(() => import('./components/plaster/AnyaInterviewSheet').then((m) => ({ default: m.AnyaInterviewSheet })));
 import { ActivityButton, ActivitySheet } from './components/common/ActivityCenter';
 import {
   AppSideDrawer,
@@ -62,9 +69,7 @@ import { TabBar, TabId } from './components/ui/TabBar';
 import { BottomSheet } from './components/ui/BottomSheet';
 import { MeetupDetailsSheet } from './components/common/MeetupDetailsSheet';
 import { GatherSuccess } from './components/events/GatherFields';
-import { ForYouSheet } from './components/common/SmartGatherBlock';
 import { SmartInviteSheet } from './components/common/SmartInviteSheet';
-import { WarmNewspaperScreen } from './components/common/WarmNewspaperScreen';
 import { HolidayMoodOverlay } from './components/common/HolidayMoodOverlay';
 import { AppPinchZoom } from './components/common/AppPinchZoom';
 import type { ForYouItem } from './types';
@@ -77,20 +82,23 @@ import { PollSheet } from './components/common/PollSheet';
 import { POLL_TEXTS } from './texts/poll';
 // Куда может вести кнопка после голоса в опросе
 const POLL_TABS: TabId[] = ['main', 'feed', 'events', 'places', 'games'];
-import { NewsScreen } from './screens/NewsScreen';
 import { isReleased, useSerial, SerialSource } from './serial/useSerial';
 import { EPISODES, SERIAL_PUBLIC } from './serial/episodes';
-import { SerialIntro } from './serial/SerialIntro';
-import { SerialPlayer } from './serial/SerialPlayer';
 import { SerialDefs, SerialResumeStrip, SerialSheet, SerialStrip, SerialTvProvider } from './serial/SerialBits';
 import type { SerialEpisode } from './serial/episodes';
-import { PlacesScreen } from './screens/PlacesScreen';
-import { GamesScreen } from './screens/GamesScreen';
 import type { GameLaunch } from './components/people/GameReel';
 import { FirstStepsCard } from './components/people/FirstSteps';
 import { ShareSheet } from './components/common/ShareSheet';
 import { CityPickerSheet, SelectedCityResult } from './components/common/CityPickerSheet';
-import { AdminAllEventsSheet } from './components/common/AdminAllEventsSheet';
+
+const ForYouSheet = React.lazy(() => import('./components/common/SmartGatherBlock').then((m) => ({ default: m.ForYouSheet })));
+const WarmNewspaperScreen = React.lazy(() => import('./components/common/WarmNewspaperScreen').then((m) => ({ default: m.WarmNewspaperScreen })));
+const NewsScreen = React.lazy(() => import('./screens/NewsScreen').then((m) => ({ default: m.NewsScreen })));
+const SerialIntro = React.lazy(() => import('./serial/SerialIntro').then((m) => ({ default: m.SerialIntro })));
+const SerialPlayer = React.lazy(() => import('./serial/SerialPlayer').then((m) => ({ default: m.SerialPlayer })));
+const PlacesScreen = React.lazy(() => import('./screens/PlacesScreen').then((m) => ({ default: m.PlacesScreen })));
+const GamesScreen = React.lazy(() => import('./screens/GamesScreen').then((m) => ({ default: m.GamesScreen })));
+const AdminAllEventsSheet = React.lazy(() => import('./components/common/AdminAllEventsSheet').then((m) => ({ default: m.AdminAllEventsSheet })));
 
 import { findCityBySlug, inCityPhrase } from './config/belarusCities';
 import type { CityStatus } from './types';
@@ -929,7 +937,13 @@ export const App: React.FC = () => {
   };
 
   useEffect(() => {
-    if (isMeLoaded) fetchForYou();
+    if (!isMeLoaded) return;
+    if (currentScreenRef.current === 'events') {
+      void fetchForYou();
+      return;
+    }
+    const t = window.setTimeout(() => void fetchForYou(), 450);
+    return () => window.clearTimeout(t);
   }, [isMeLoaded, fetchForYou]);
 
   useEffect(() => {
@@ -1197,8 +1211,30 @@ export const App: React.FC = () => {
     telegramService.init();
 
     const initUserData = async () => {
-      // Люди, сходки, места грузятся сразу, не дожидаясь анкеты
-      const dataPromise = Promise.all([fetchNearbyUsers(), fetchEvents(), fetchInbox(true), fetchNews(), fetchPlaces()]);
+      // Волна 1 (0 мс): грузим строго то, что рисует первый экран прямо сейчас, без очереди из 8 запросов!
+      const needPlacesNow = Boolean(
+        launchTargetInitial.create?.placeId || launchTargetInitial.placeId || launchTargetInitial.tab === 'places'
+      );
+      const startOnFeed =
+        launchTargetInitial.tab === 'feed' ||
+        launchTargetInitial.tab === 'likes' ||
+        currentScreenRef.current === 'feed';
+      const firstSurface: 'map' | 'people' = startOnFeed ? 'people' : 'map';
+      const secondSurface: 'map' | 'people' = firstSurface === 'people' ? 'map' : 'people';
+
+      const wave1EventsPromise = fetchEvents();
+      const wave1PlacesPromise = needPlacesNow ? fetchPlaces() : Promise.resolve([] as PlaceItem[]);
+      void fetchNearbyForSurface(firstSurface);
+
+      // Волна 2 (через 350 мс): когда первый экран уже получил канал, тихо прогреваем «Людей», чаты, места, новости и чанки вкладок
+      window.setTimeout(() => {
+        void fetchNearbyForSurface(secondSurface, { silent: true });
+        void fetchInbox(true);
+        void fetchNews();
+        if (!needPlacesNow) void fetchPlaces();
+        void import('./screens/FeedScreen');
+        void import('./screens/EventsScreen');
+      }, 350);
       try {
         // Сервер перезапускается или просыпается — пробуем ещё (около 20 секунд)
         let me: any = null;
@@ -1470,7 +1506,7 @@ export const App: React.FC = () => {
         setCurrentScreen(prev => (prev === 'main' ? 'events' : prev));
         void loadSmartInvite(target.smartInviteId);
       }
-      const [, loadedEvents, , , loadedPlaces] = await dataPromise;
+      const [loadedEvents, loadedPlaces] = await Promise.all([wave1EventsPromise, wave1PlacesPromise]);
 
       if (target.tab === 'events') {
         setCurrentScreen(prev => (prev === 'main' ? 'events' : prev));
@@ -1771,6 +1807,25 @@ export const App: React.FC = () => {
     });
     setSelectedUser(null);
   };
+
+  // Кружки на «Карте» приходят облегчёнными (_mapLite): шторка человека открывается за 0 мс, а доп. фото и пластырь тихо дотягиваются следом
+  useEffect(() => {
+    const id = selectedUser?.telegramId;
+    if (!id || !(selectedUser as any)?._mapLite) return;
+    let cancelled = false;
+    api
+      .getPublicUser(id)
+      .then((full) => {
+        if (cancelled || !full) return;
+        const merged: UserProfile = { ...selectedUser, ...full, ...({ _mapLite: false } as any) };
+        setSelectedUser((prev) => (prev?.telegramId === id ? merged : prev));
+        setMapUsers((prev) => prev.map((u) => (u.telegramId === id ? merged : u)));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedUser]);
 
   // 👋 Пообщаться / 🙈 Скрыть
   // Открыть анкету по id (аватарки в «Кто идёт» и т.п.): сначала из того, что уже загружено, потом с сервера
@@ -2485,8 +2540,8 @@ export const App: React.FC = () => {
       query={{
         apikey: import.meta.env.VITE_YANDEX_MAPS_KEY || '',
         lang: 'ru_RU',
-        // Только нужные модули, а не весь API: так карта не тормозит сразу после открытия
-        load: 'Map,Placemark,Clusterer,templateLayoutFactory,geocode'
+        // Только модули отрисовки карты на старте; geocode догружается по требованию при поиске адреса
+        load: 'Map,Placemark,Clusterer,templateLayoutFactory'
       }}
     >
       <div className="flex justify-center bg-zine-paper font-sans text-zine-ink">
@@ -2547,6 +2602,15 @@ export const App: React.FC = () => {
           <NavDrawerProvider value={drawerButton}>
           <SerialTvProvider value={profileAvatarButton}>
           <div className="flex-1 min-h-0 relative">
+          <React.Suspense
+            fallback={
+              <div className="h-full w-full bg-zine-paper p-4 flex flex-col gap-3 motion-safe:animate-pulse" role="status">
+                <div className="h-11 rounded-full bg-zine-card" />
+                <div className="flex-1 rounded-zine bg-zine-card" />
+                <div className="h-12 rounded-full bg-zine-card" />
+              </div>
+            }
+          >
             {currentScreen === 'onboarding' && (
               <OnboardingScreen
                 initialCitySlug={launchTargetInitial.citySlug}
@@ -2952,6 +3016,7 @@ export const App: React.FC = () => {
                 />
               )
             )}
+          </React.Suspense>
           </div>
           </SerialTvProvider>
           </NavDrawerProvider>
@@ -2986,6 +3051,7 @@ export const App: React.FC = () => {
             </>
           )}
 
+          <React.Suspense fallback={null}>
           {smartInvite && !sharedEvent && isTab && (
             <SmartInviteSheet
               items={smartInvite.items}
@@ -3872,6 +3938,7 @@ export const App: React.FC = () => {
               }}
             />
           )}
+          </React.Suspense>
         </div>
       </div>
     </YMaps>

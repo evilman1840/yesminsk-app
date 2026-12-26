@@ -114,7 +114,11 @@ const stripCityPrefix = (line: string, cityName = 'Минск') => {
 // Яндекс: принимаем конкретное место (дом, улица, метро, парк) в пределах Беларуси
 const geocodeYandex = async (q: string, cityName = 'Минск', allowLocality = false): Promise<FoundPlace | null> => {
   const ymaps = (window as any).ymaps;
-  if (!ymaps || typeof ymaps.geocode !== 'function') return null;
+  if (!ymaps) return null;
+  if (typeof ymaps.geocode !== 'function' && typeof ymaps.load === 'function') {
+    await ymaps.load(['geocode']).catch(() => {});
+  }
+  if (typeof ymaps.geocode !== 'function') return null;
   const res = await ymaps.geocode(withCity(q, cityName), { results: 1 });
   const obj = res.geoObjects?.get?.(0);
   if (!obj) return null;
