@@ -522,6 +522,8 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
               user={user}
               tab={tab}
               isFirst={index === 0 && !hasIntro}
+              eagerPhoto={index < 2}
+              nextAvatarUrl={filteredUsers[index + 1]?.avatarUrl}
               myGoals={myGoals}
               anyaPlasterOpen={anyaPlasterOpen}
               viewerProfile={viewer as Partial<UserProfile>}
@@ -636,7 +638,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   );
 };
 
-// Невидимая отметка в конце списка: за пару экранов до конца просим следующие 300 анкет
+// Невидимая отметка в конце списка: за 6 анкет до конца пачки просим следующие 30 анкет
 const LoadMoreSentinel: React.FC<{ onVisible: () => void }> = ({ onVisible }) => {
   const ref = useRef<HTMLDivElement>(null);
   const onVisibleRef = useRef(onVisible);
@@ -644,7 +646,10 @@ const LoadMoreSentinel: React.FC<{ onVisible: () => void }> = ({ onVisible }) =>
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const io = new IntersectionObserver(([entry]) => entry.isIntersecting && onVisibleRef.current(), { rootMargin: '200% 0px' });
+    const io = new IntersectionObserver(
+      ([entry]) => entry.isIntersecting && onVisibleRef.current(),
+      { root: el.parentElement, rootMargin: '0px 0px 600% 0px' }
+    );
     io.observe(el);
     return () => io.disconnect();
   }, []);
@@ -658,6 +663,8 @@ export const PersonReel: React.FC<{
   user: UserProfile;
   tab: FeedTab;
   isFirst: boolean;
+  eagerPhoto?: boolean;
+  nextAvatarUrl?: string;
   myGoals?: ActivityGoal[];
   anyaPlasterOpen?: boolean;
   viewerProfile?: Partial<UserProfile>;
@@ -677,7 +684,7 @@ export const PersonReel: React.FC<{
   onOpenWingInfo?: () => void;
   showFirstPlasterCoach?: boolean;
   onDismissPlasterCoach?: () => void;
-}> = ({ user, tab, isFirst, myGoals, anyaPlasterOpen = false, viewerProfile, viewerAvatarUrl, synergyPreview, onOpen, onReact, onSkip, onDeclineWave, onUnmatch, onGoTogether, onHello, onDuel, chatThread, onOpenWishKind, onOpenPlaster, onOpenWingInfo, showFirstPlasterCoach, onDismissPlasterCoach }) => {
+}> = ({ user, tab, isFirst, eagerPhoto = isFirst, nextAvatarUrl, myGoals, anyaPlasterOpen = false, viewerProfile, viewerAvatarUrl, synergyPreview, onOpen, onReact, onSkip, onDeclineWave, onUnmatch, onGoTogether, onHello, onDuel, chatThread, onOpenWishKind, onOpenPlaster, onOpenWingInfo, showFirstPlasterCoach, onDismissPlasterCoach }) => {
   const [busy, setBusy] = useState<ReactionType | 'unmatch' | 'decline' | null>(null);
   const [isConfirmingHide, setIsConfirmingHide] = useState(false);
   const [isConfirmingUnmatch, setIsConfirmingUnmatch] = useState(false);
@@ -687,14 +694,24 @@ export const PersonReel: React.FC<{
   const goals = goalsOf(user);
   // Карточка на экране полсекунды — посмотрели (лицо замечаешь и при быстром листании): в следующий раз человек будет ниже
   const seenRef = useRef<HTMLDivElement>(null);
+  const nextPreloadedRef = useRef<string>('');
   useEffect(() => {
     const el = seenRef.current;
     if (!el) return;
     let timer: number | undefined;
     const io = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting) timer = window.setTimeout(() => markPersonSeen(user.telegramId), 500);
-        else window.clearTimeout(timer);
+        if (entry.isIntersecting) {
+          timer = window.setTimeout(() => markPersonSeen(user.telegramId), 500);
+          // Пока человек смотрит текущую карточку, заранее прогреваем главное фото следующей анкеты в ленте
+          if (nextAvatarUrl && nextPreloadedRef.current !== nextAvatarUrl) {
+            nextPreloadedRef.current = nextAvatarUrl;
+            const img = new Image();
+            img.src = nextAvatarUrl;
+          }
+        } else {
+          window.clearTimeout(timer);
+        }
       },
       { threshold: 0.6 }
     );
@@ -703,7 +720,7 @@ export const PersonReel: React.FC<{
       io.disconnect();
       window.clearTimeout(timer);
     };
-  }, [user.telegramId]);
+  }, [user.telegramId, nextAvatarUrl]);
   // Главное фото и ещё до 5
   const gallery = [user.avatarUrl, ...(user.photos || []).map(photoSrc)];
   const [photoIndex, setPhotoIndex] = useState(0);
@@ -835,7 +852,17 @@ export const PersonReel: React.FC<{
           user.mutualSerious ? 'ring-2 ring-[#C77D86]' : ''
         }`}
       >
-        <img src={gallery[photoIndex] || user.avatarUrl} alt={user.firstName} draggable={false} onClick={onOpen} onLoad={preloadNext} className="absolute inset-0 h-full w-full object-cover cursor-pointer" loading="lazy" />
+        <img
+          src={gallery[photoIndex] || user.avatarUrl}
+          alt={user.firstName}
+          draggable={false}
+          onClick={onOpen}
+          onLoad={preloadNext}
+          className="absolute inset-0 h-full w-full object-cover cursor-pointer"
+          loading={eagerPhoto ? 'eager' : 'lazy'}
+          fetchPriority={isFirst ? 'high' : undefined}
+          decoding="async"
+        />
         {/* Несколько фото: тап слева и справа листает, как в сторис; по центру - анкета */}
         {gallery.length > 1 && (
           <>
@@ -1128,6 +1155,8 @@ export const PersonReel: React.FC<{
                   <img
                     src={viewerAvatarUrl}
                     alt="Ты"
+                    loading={eagerPhoto ? 'eager' : 'lazy'}
+                    decoding="async"
                     className="absolute left-0 top-0 w-[30px] h-[30px] rounded-full object-cover border-2 border-zine-cardElevated"
                   />
                 ) : (
@@ -1138,6 +1167,8 @@ export const PersonReel: React.FC<{
                 <img
                   src={user.avatarUrl}
                   alt={user.firstName}
+                  loading={eagerPhoto ? 'eager' : 'lazy'}
+                  decoding="async"
                   className="absolute left-[17px] top-0 w-[30px] h-[30px] rounded-full object-cover border-2 border-zine-cardElevated"
                 />
                 <span className="absolute left-[13px] -bottom-0.5 w-[15px] h-[15px] rounded-full bg-zine-terracotta text-white text-[9px] flex items-center justify-center border-[1.5px] border-zine-cardElevated">

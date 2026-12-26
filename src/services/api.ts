@@ -231,12 +231,14 @@ class ApiService {
     radiusKm?: number;
     filters?: Record<string, string>;
     offset?: number;
+    limit?: number;
   }): Promise<UserProfile[]> {
     const query = new URLSearchParams(params?.filters);
     if (params?.goal && params.goal !== 'all') query.set('goal', params.goal);
     if (params?.surface === 'people') query.set('surface', params.surface);
     if (params?.scope === 'all') query.set('scope', 'all');
     if (params?.offset) query.set('offset', String(params.offset));
+    if (params?.limit) query.set('limit', String(params.limit));
     if (params?.lat) query.set('lat', params.lat.toString());
     if (params?.lng) query.set('lng', params.lng.toString());
     if (params?.radiusKm) query.set('radiusKm', params.radiusKm.toString());
@@ -251,6 +253,42 @@ class ApiService {
       }
       throw err;
     }
+  }
+
+  // Загрузка списка людей вместе с total и cityStatus за один запрос (со страховкой на случай старого ответа-массива)
+  async getNearbyUsersWithMeta(params?: {
+    goal?: string;
+    surface?: 'people' | 'map';
+    scope?: 'city' | 'all';
+    lat?: number;
+    lng?: number;
+    radiusKm?: number;
+    filters?: Record<string, string>;
+    offset?: number;
+    limit?: number;
+  }): Promise<{ users: UserProfile[]; total: number | null; cityStatus?: CityStatus; hasMeta: boolean }> {
+    const query = new URLSearchParams(params?.filters);
+    if (params?.goal && params.goal !== 'all') query.set('goal', params.goal);
+    if (params?.surface === 'people') query.set('surface', params.surface);
+    if (params?.scope === 'all') query.set('scope', 'all');
+    if (params?.offset) query.set('offset', String(params.offset));
+    if (params?.limit) query.set('limit', String(params.limit));
+    if (params?.lat) query.set('lat', params.lat.toString());
+    if (params?.lng) query.set('lng', params.lng.toString());
+    if (params?.radiusKm) query.set('radiusKm', params.radiusKm.toString());
+    query.set('withMeta', '1');
+
+    const queryString = `?${query.toString()}`;
+    const res = await this.request<UserProfile[] | { users: UserProfile[]; total?: number; cityStatus?: CityStatus }>(`/users/nearby${queryString}`);
+    if (Array.isArray(res)) {
+      return { users: res, total: null, hasMeta: false };
+    }
+    return {
+      users: Array.isArray(res?.users) ? res.users : [],
+      total: typeof res?.total === 'number' ? res.total : 0,
+      cityStatus: res?.cityStatus,
+      hasMeta: true
+    };
   }
 
   // Сколько анкет видно всего (на карту приходят только самые активные)

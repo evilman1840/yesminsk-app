@@ -107,10 +107,11 @@ import { FEED_TEXTS } from './texts/feed';
 import { GoTogetherSheet } from './components/common/BuddySheets';
 import { MEETUP_TEXTS } from './texts/meetups';
 
-// Сколько анкет сервер отдаёт за раз (PEOPLE_PAGE на сервере)
+// Сколько анкет просим за раз: на карту — до 300 точек, в ленту «Люди» — лёгкими пачками по 30 с незаметной догрузкой
 const PEOPLE_PAGE = 300;
 import { loadBadgeSeenEvents, markBadgeSeenEvents } from './utils/seenEvents';
 import { isOwnPhoto } from './utils/thumb';
+const PEOPLE_FEED_PAGE = 30;
 
 
 // Точки районов, которые поправили ([lat, lng] было → стало): меняем сохранённую на телефоне, чтобы старая не вернулась в анкету
@@ -154,6 +155,8 @@ export const App: React.FC = () => {
   });
   // Мини-игры: открыли по ссылке на партию или приглашению знакомого
   const [gameLaunch, setGameLaunch] = useState<GameLaunch>({});
+  const currentScreenRef = useRef(currentScreen);
+  currentScreenRef.current = currentScreen;
 
   const tgUser = telegramService.getUser();
   const [currentUser, setCurrentUser] = useState({
@@ -243,9 +246,13 @@ export const App: React.FC = () => {
     return null;
   });
 
-  const [users, setUsers] = useState<UserProfile[]>([]);
-  const [usersSurface, setUsersSurface] = useState<'map' | 'people'>('map');
-  const usersSurfaceRef = useRef<'map' | 'people'>('map');
+  // Раздельные списки для «Карты» и «Людей»: переключение вкладок мгновенное, без сброса и скелетона
+  const [mapUsers, setMapUsers] = useState<UserProfile[]>([]);
+  const [peopleUsers, setPeopleUsers] = useState<UserProfile[]>([]);
+  const updateAllUserLists = useCallback((updater: (prev: UserProfile[]) => UserProfile[]) => {
+    setMapUsers(updater);
+    setPeopleUsers(updater);
+  }, []);
   const [events, setEvents] = useState<AppEvent[]>([]);
   const [isAdmin, setIsAdmin] = useState(false);
   const isAdminRef = useRef(false); // для разбора ссылки при запуске: состояние ещё не обновилось
@@ -277,7 +284,12 @@ export const App: React.FC = () => {
   const [selectedUser, setSelectedUser] = useState<UserProfile | null>(null);
   const [selectedGoal, setSelectedGoal] = useState<GoalFilter>('all');
   const [apiError, setApiError] = useState<string | null>(null);
-  const [isUsersLoaded, setIsUsersLoaded] = useState(false);
+  const [isMapUsersLoaded, setIsMapUsersLoaded] = useState(false);
+  const [isPeopleUsersLoaded, setIsPeopleUsersLoaded] = useState(false);
+  const isMapUsersLoadedRef = useRef(false);
+  const isPeopleUsersLoadedRef = useRef(false);
+  isMapUsersLoadedRef.current = isMapUsersLoaded;
+  isPeopleUsersLoadedRef.current = isPeopleUsersLoaded;
   // Анкета пришла с сервера? До этого форму не показываем — иначе она заполнится пустыми значениями и «Сохранить» их перезапишет
   // Анкета с сервера получена. Пока нет — анкету не показываем и не сохраняем,
   // иначе значения по умолчанию (25 лет, пустое описание) затрут настоящие
@@ -540,13 +552,15 @@ export const App: React.FC = () => {
   const likedMeRef = useRef<UserProfile[]>([]);
   const matchesRef = useRef<UserProfile[]>([]);
   const currentUserIdRef = useRef<number>(0);
-  usersRef.current = users;
+  usersRef.current = peopleUsers.length ? [...peopleUsers, ...mapUsers] : mapUsers;
+  peopleUsersLenRef.current = peopleUsers.length;
   likedMeRef.current = likedMe;
   matchesRef.current = matches;
   currentUserIdRef.current = currentUser.telegramId;
   // Совет «добавь на экран телефона»: один раз, со второго открытия, если ещё не добавлено
   const [isHomeTipOpen, setIsHomeTipOpen] = useState(false);
   // Строка подсказок: может ли бот писать и открытые из неё шторки
+  const peopleUsersLenRef = useRef(0);
   const [isBotOk, setIsBotOk] = useState(botAccessOk);
   const [isBotBlocked, setIsBotBlocked] = useState(false); // бот упёрся в блокировку: человек остановил бота
   useEffect(() => onBotAccessChange(() => setIsBotOk(botAccessOk())), []);
@@ -681,83 +695,153 @@ export const App: React.FC = () => {
     peopleFiltersRef.current = peopleFilters;
     saveFilters(peopleFilters);
   }, [peopleFilters]);
-  // Сколько людей подходит под фильтры на сервере — для «Показать (N)»
+  // Сколько людей подходит под фильтры на сервере — для «Показать (N)» отдельно для карты и ленты
+  const [mapTotal, setMapTotal] = useState<number | null>(null);
   const [peopleTotal, setPeopleTotal] = useState<number | null>(null);
-  // Сервер отдаёт по 300; пришло ровно столько — в «Людях» можно догрузить ещё
+  // Лента «Люди» грузится лёгкими порциями по 30; если пришла полная порция — можно догружать дальше
   const [hasMorePeople, setHasMorePeople] = useState(false);
   const peopleRequest = useRef(0); // новые фильтры — ответ на старую догрузку уже не нужен
   const isLoadingMorePeople = useRef(false);
   // «Покажут город» и «Эмпаты» — не цели встречи: фильтруем на месте, с сервера берём всех
   const serverGoal = selectedGoal === 'guides' || selectedGoal === 'empaths' || selectedGoal === 'venting' ? 'all' : selectedGoal;
 
-  // Загрузка пользователей с бэкенда
-  const fetchNearbyUsers = useCallback(async () => {
-    const request = ++peopleRequest.current;
-    const surface = usersSurfaceRef.current;
+  // Загрузка списка для конкретной вкладки («Карта» или «Люди») за один запрос вместе с total
+  const fetchNearbyForSurface = useCallback(async (surface: 'map' | 'people', opts?: { silent?: boolean }) => {
+    const reqCounter = surface === 'people' ? peopleRequest : mapRequest;
+    const request = ++reqCounter.current;
+    if (surface === 'people') peopleStaleRef.current = false;
+    else mapStaleRef.current = false;
+    const pageLimit = surface === 'people' ? PEOPLE_FEED_PAGE : PEOPLE_PAGE;
     try {
-      setApiError(null);
+  const mapRequest = useRef(0);
+      if (!opts?.silent) setApiError(null);
+  const mapStaleRef = useRef(true);
+  const peopleStaleRef = useRef(true);
+  const backgroundSyncTimer = useRef<number | undefined>(undefined);
       const coords = currentUserCoordsRef.current || getSavedCoordinates();
       const filters = filterQuery(peopleFiltersRef.current);
       const scope = surface === 'map' && isBelarusMapViewRef.current ? 'all' : 'city';
-      const [data] = await Promise.all([
-        api.getNearbyUsers({ goal: serverGoal, surface, scope, lat: coords[0], lng: coords[1], radiusKm: 25, filters }),
+      const res = await api.getNearbyUsersWithMeta({
+        goal: serverGoal,
+        surface,
+        scope,
+        lat: coords[0],
+        lng: coords[1],
+        radiusKm: 25,
+        filters,
+        limit: pageLimit
+      });
+      if (request !== reqCounter.current) return;
+
+      if (res.hasMeta) {
+        if (surface === 'people') setPeopleTotal(res.total);
+        else setMapTotal(res.total);
+        if (res.cityStatus) setCityStatus(res.cityStatus);
+      } else {
+        // Страховка на минуту деплоя, если клиент обновился раньше сервера
         api
           .getNearbyCount({ goal: serverGoal, surface, scope, filters })
           .then((r) => {
-            if (request !== peopleRequest.current) return;
-            setPeopleTotal(r.total);
+            if (request !== reqCounter.current) return;
+            if (surface === 'people') setPeopleTotal(r.total);
+            else setMapTotal(r.total);
             if (r.cityStatus) setCityStatus(r.cityStatus);
           })
-          .catch(() => {})
-      ]);
+          .catch(() => {});
+      }
 
-      if (Array.isArray(data) && request === peopleRequest.current) {
-        setUsers(data);
-        setUsersSurface(surface);
-        setHasMorePeople(data.length >= PEOPLE_PAGE);
-        setIsUsersLoaded(true);
+      if (surface === 'people') {
+        setPeopleUsers(res.users);
+        setHasMorePeople(res.users.length >= PEOPLE_FEED_PAGE);
+        setIsPeopleUsersLoaded(true);
+        // Заранее прогреваем главные фото первых двух анкет, чтобы при открытии «Людей» лица появились без паузы
+        res.users.slice(0, 2).forEach((u) => {
+          if (u.avatarUrl) {
+            const img = new Image();
+            img.src = u.avatarUrl;
+          }
+        });
+      } else {
+        setMapUsers(res.users);
+        setIsMapUsersLoaded(true);
       }
     } catch (err: any) {
-      if (request !== peopleRequest.current) return;
+      if (request !== reqCounter.current) return;
+      if (surface === 'people') peopleStaleRef.current = true;
+      else mapStaleRef.current = true;
       if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('devCity')) {
-        setIsUsersLoaded(true);
+        if (surface === 'people') setIsPeopleUsersLoaded(true);
+        else setIsMapUsersLoaded(true);
         return;
       }
-      console.warn('Ошибка загрузки пользователей:', err);
-      setApiError('Не получилось загрузить людей рядом. Попробуй ещё раз 🙏');
+      if (!opts?.silent) {
+        console.warn('Ошибка загрузки пользователей:', err);
+        setApiError('Не получилось загрузить людей рядом. Попробуй ещё раз 🙏');
+      }
     }
   }, [serverGoal]);
 
-  // Долистали «Людей» — следующие 300 (без повторов: пока листали, кого-то могли пропустить)
+  // Обновить активную вкладку сразу, а соседнюю — тихо в фоне через полсекунды, чтобы переключение оставалось мгновенным
+  const fetchNearbyUsers = useCallback(async () => {
+    const activeSurface: 'map' | 'people' = currentScreenRef.current === 'feed' ? 'people' : 'map';
+    const otherSurface: 'map' | 'people' = activeSurface === 'people' ? 'map' : 'people';
+    if (otherSurface === 'people') peopleStaleRef.current = true;
+    else mapStaleRef.current = true;
+    window.clearTimeout(backgroundSyncTimer.current);
+    await fetchNearbyForSurface(activeSurface);
+    backgroundSyncTimer.current = window.setTimeout(() => {
+      void fetchNearbyForSurface(otherSurface, { silent: true });
+    }, 500);
+  }, [fetchNearbyForSurface]);
+
+  // Долистали «Людей» — следующие 30 анкет (без повторов: пока листали, кого-то могли пропустить)
   const loadMorePeople = useCallback(async () => {
-    if (usersSurface !== 'people' || usersSurfaceRef.current !== 'people' || !hasMorePeople || isLoadingMorePeople.current) return;
+    if (!hasMorePeople || isLoadingMorePeople.current) return;
     isLoadingMorePeople.current = true;
     const request = peopleRequest.current;
     try {
-      const data = await api.getNearbyUsers({ goal: serverGoal, surface: 'people', filters: filterQuery(peopleFiltersRef.current), offset: users.length });
+      const data = await api.getNearbyUsers({
+        goal: serverGoal,
+        surface: 'people',
+        filters: filterQuery(peopleFiltersRef.current),
+        offset: peopleUsersLenRef.current,
+        limit: PEOPLE_FEED_PAGE
+      });
       if (request !== peopleRequest.current || !Array.isArray(data)) return;
-      setUsers((prev) => {
+      setPeopleUsers((prev) => {
         const have = new Set(prev.map((u) => u.telegramId));
         return [...prev, ...data.filter((u) => !have.has(u.telegramId))];
       });
-      setHasMorePeople(data.length >= PEOPLE_PAGE);
+      setHasMorePeople(data.length >= PEOPLE_FEED_PAGE);
     } catch {
       // не догрузилось — попробуем, когда снова долистают
     } finally {
       isLoadingMorePeople.current = false;
     }
-  }, [hasMorePeople, serverGoal, users.length, usersSurface]);
+  }, [hasMorePeople, serverGoal]);
 
   useEffect(() => {
-    if (currentScreen !== 'main' && currentScreen !== 'feed') return;
-    const surface = currentScreen === 'feed' ? 'people' : 'map';
-    if (surface === usersSurfaceRef.current) return;
-    usersSurfaceRef.current = surface;
-    void fetchNearbyUsers();
-  }, [currentScreen, fetchNearbyUsers]);
+    if (isFirstScreenMount.current) {
+      isFirstScreenMount.current = false;
+      return;
+    }
+    if (currentScreen === 'feed') {
+      if (!isPeopleUsersLoadedRef.current || peopleStaleRef.current) {
+        void fetchNearbyForSurface('people');
+      }
+    } else if (currentScreen === 'main') {
+      if (!isMapUsersLoadedRef.current || mapStaleRef.current) {
+        void fetchNearbyForSurface('map');
+      }
+    }
+  }, [currentScreen, fetchNearbyForSurface]);
+
+  useEffect(() => () => window.clearTimeout(backgroundSyncTimer.current), []);
 
   // Поменяли фильтры — перезагружаем с сервера, когда человек перестал нажимать
   const isFirstFilters = useRef(true);
+  // Переключение на «Карту» или «Люди»: если список уже прогрет и свежий — открываем за 0 мс без запроса
+  const isFirstScreenMount = useRef(true);
   useEffect(() => {
     if (isFirstFilters.current) {
       isFirstFilters.current = false;
@@ -1295,7 +1379,7 @@ export const App: React.FC = () => {
               invitedCount: 3,
               hostedCount: 1
             }));
-            setUsers([
+            const mockCityUsers: UserProfile[] = [
               {
                 id: '9001',
                 telegramId: 9001,
@@ -1333,7 +1417,11 @@ export const App: React.FC = () => {
                 cityName: found.name,
                 invitedCount: 1
               }
-            ]);
+            ];
+            setMapUsers(mockCityUsers);
+            setPeopleUsers(mockCityUsers);
+            setIsMapUsersLoaded(true);
+            setIsPeopleUsersLoaded(true);
             setApiError(null);
             setMeFailed(false);
             setIsMeLoaded(true);
@@ -1351,8 +1439,6 @@ export const App: React.FC = () => {
             setCurrentScreen('onboarding');
           } else if (devScreen === 'feed') {
             setApiError(null);
-            setUsersSurface('people');
-            usersSurfaceRef.current = 'people';
             setCurrentScreen('feed');
           } else if (devScreen === 'profile') {
             setApiError(null);
@@ -1537,7 +1623,11 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    fetchNearbyUsers();
+    if (isFirstGoal.current) {
+      isFirstGoal.current = false;
+      return;
+    }
+    void fetchNearbyUsers();
   }, [selectedGoal, fetchNearbyUsers]);
 
   // Сохранение профиля
@@ -1566,6 +1656,7 @@ export const App: React.FC = () => {
     area: string;
     cityId?: string;
     cityName?: string;
+  const isFirstGoal = useRef(true);
     cityCoords?: [number, number];
     isTourist?: boolean;
     isProfileActive?: boolean;
@@ -1664,7 +1755,7 @@ export const App: React.FC = () => {
   // Пожаловались на человека — убираем его отовсюду у того, кто пожаловался
   const handleUserReported = (userOrId: UserProfile | number) => {
     const id = typeof userOrId === 'number' ? userOrId : userOrId.telegramId;
-    setUsers(prev => prev.filter(u => u.telegramId !== id));
+    updateAllUserLists(prev => prev.filter(u => u.telegramId !== id));
     setLikedMe(prev => prev.filter(u => u.telegramId !== id));
     setMatches(prev => prev.filter(u => u.telegramId !== id));
     setDirectChatsSummary((prev) => {
@@ -1718,7 +1809,7 @@ export const App: React.FC = () => {
   // «Пропустить» свайпом: убираем из ленты сейчас, вернётся через 3 дня
   const handleSkip = (user: UserProfile) => {
     const id = user.telegramId;
-    setUsers(prev => prev.filter(u => u.telegramId !== id));
+    updateAllUserLists(prev => prev.filter(u => u.telegramId !== id));
     api.skipUser(id).catch(() => {});
   };
   const handleDeclineWave = async (user: UserProfile) => {
@@ -1726,10 +1817,11 @@ export const App: React.FC = () => {
     await api.declineWave(id);
     inboxRequest.current++; // Ответ на запрос, начатый до отказа, может ещё содержать этот привет.
     setLikedMe(prev => prev.filter(u => u.telegramId !== id));
-    setUsers(prev => prev.map(u => u.telegramId === id && !u.isMatch ? { ...u, likedMe: false } : u));
+    updateAllUserLists(prev => prev.map(u => u.telegramId === id && !u.isMatch ? { ...u, likedMe: false } : u));
   };
   const handleUnskip = (user: UserProfile, index: number) => {
-    setUsers(prev => (prev.some(u => u.telegramId === user.telegramId) ? prev : [...prev.slice(0, index), user, ...prev.slice(index)]));
+    setPeopleUsers(prev => (prev.some(u => u.telegramId === user.telegramId) ? prev : [...prev.slice(0, index), user, ...prev.slice(index)]));
+    setMapUsers(prev => (prev.some(u => u.telegramId === user.telegramId) ? prev : [user, ...prev]));
     api.skipUser(user.telegramId, true).catch(() => {});
   };
 
@@ -1772,7 +1864,7 @@ export const App: React.FC = () => {
 
       if (type === 'dislike') {
         // Человек скрыт навсегда — убираем отовсюду
-        setUsers(prev => prev.filter(u => u.telegramId !== id));
+        updateAllUserLists(prev => prev.filter(u => u.telegramId !== id));
         setLikedMe(prev => prev.filter(u => u.telegramId !== id));
         setMatches(prev => prev.filter(u => u.telegramId !== id));
         setSelectedUser(null);
@@ -1782,7 +1874,7 @@ export const App: React.FC = () => {
       setWaveQuota((result as any).waves); // сколько 👋 осталось на сегодня
       const updated: UserProfile = { ...user, ...(result.user || {}), iLiked: true, isMatch: result.isMatch };
       const patch = (list: UserProfile[]) => list.map(u => (u.telegramId === id ? { ...u, ...updated } : u));
-      setUsers(patch);
+      updateAllUserLists(patch);
       setSelectedUser(prev => (prev?.telegramId === id ? { ...prev, ...updated } : prev));
       setLikedMe(prev => prev.filter(u => u.telegramId !== id));
 
@@ -1830,7 +1922,7 @@ export const App: React.FC = () => {
     await api.unmatchUser(id);
     const undone = (u: UserProfile) => (u.telegramId === id ? { ...u, iLiked: false, isMatch: false, username: undefined } : u);
     setMatches(prev => prev.filter(u => u.telegramId !== id));
-    setUsers(prev => prev.map(undone));
+    updateAllUserLists(prev => prev.map(undone));
     setSelectedUser(prev => (prev ? undone(prev) : prev));
   };
 
@@ -2047,8 +2139,8 @@ export const App: React.FC = () => {
     const next = !isBelarusMapViewRef.current;
     isBelarusMapViewRef.current = next;
     setIsBelarusMapView(next);
-    void Promise.all([fetchNearbyUsers(), fetchEvents(next ? 'all' : 'city')]);
-  }, [fetchEvents, fetchNearbyUsers]);
+    void Promise.all([fetchNearbyForSurface('map'), fetchEvents(next ? 'all' : 'city')]);
+  }, [fetchEvents, fetchNearbyForSurface]);
 
   const handleUpdateLocation = useCallback((coords: [number, number]) => {
     try {
@@ -2207,7 +2299,7 @@ export const App: React.FC = () => {
       onClick: () => handleNavigate('profile_edit')
     },
     { id: 'bio', title: 'Напиши пару слов о себе', done: currentUser.bio.trim().length > 0, onClick: () => handleNavigate('profile_edit') },
-    { id: 'hello', title: 'Нажми 👋 у того, с кем хочешь пообщаться', done: matches.length > 0 || users.some(u => u.iLiked) },
+    { id: 'hello', title: 'Нажми 👋 у того, с кем хочешь пообщаться', done: matches.length > 0 || peopleUsers.some(u => u.iLiked) || mapUsers.some(u => u.iLiked) },
     { id: 'event', title: 'Запишись на сходку или собери свою', done: events.some(e => e.isJoined), onClick: () => handleNavigate('events') }
   ];
   // Все советы доступны в «Я → Подсказки»; снизу только одно предложение по ситуации.
@@ -2608,7 +2700,7 @@ export const App: React.FC = () => {
 
             {currentScreen === 'main' && (
               <MapScreen
-                users={usersSurface === 'map' ? users : []}
+                users={mapUsers}
                 events={events}
                 currentUser={currentUser}
                 selectedUser={selectedUser}
@@ -2621,7 +2713,7 @@ export const App: React.FC = () => {
                 myPrefs={{ preferredGender: currentUser.preferredGender, preferredAgeRange: currentUser.preferredAgeRange, openToSerious: currentUser.openToSerious }}
                 peopleFilters={peopleFilters}
                 onChangePeopleFilters={setPeopleFilters}
-                peopleTotal={peopleTotal}
+                peopleTotal={peopleTotal ?? mapTotal}
                 onSetShownLocation={async (c) => {
                   const r = await api.setShownLocation(c);
                   setCurrentUser(prev => ({ ...prev, shownCoordinates: r.shownCoordinates, locationManual: r.locationManual }));
@@ -2632,7 +2724,7 @@ export const App: React.FC = () => {
                   !sharedEvent && !matchPopupUser && !isActivityOpen && !isPollOpen && !isHomeTipOpen &&
                   !isDonateOpen && !isHostDonateOpen && !noticeSheet}
                 onOpenNews={() => handleNavigate('news')}
-                fewPeople={usersSurface === 'map' && isUsersLoaded && !apiError && users.length < 3}
+                fewPeople={isMapUsersLoaded && !apiError && mapUsers.length < 3}
                 places={places}
                 mapMode={mapMode}
                 onChangeMapMode={setMapMode}
@@ -2679,8 +2771,8 @@ export const App: React.FC = () => {
               <FeedScreen
                 openTab={feedOpenTab}
                 onPlayGame={gamesOpen ? openGames : undefined}
-                users={usersSurface === 'people' ? users : []}
-                peopleLoading={usersSurface !== 'people' && !apiError}
+                users={peopleUsers}
+                peopleLoading={!isPeopleUsersLoaded && !apiError}
                 likedMe={likedMe}
                 matches={matches}
                 isTourist={currentUser.isTourist}
@@ -2688,7 +2780,7 @@ export const App: React.FC = () => {
                 myPrefs={{ preferredGender: currentUser.preferredGender, preferredAgeRange: currentUser.preferredAgeRange, openToSerious: currentUser.openToSerious }}
                 peopleFilters={peopleFilters}
                 onChangePeopleFilters={setPeopleFilters}
-                peopleTotal={peopleTotal}
+                peopleTotal={mapTotal ?? peopleTotal}
                 hasMorePeople={hasMorePeople}
                 onLoadMorePeople={loadMorePeople}
                 myUsername={currentUser.username}
