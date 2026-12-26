@@ -538,16 +538,6 @@ class ApiService {
     await this.request(`/serial/${ep}/try`, { method: 'POST' }, true);
   }
 
-  // Баннер доната в момент радости: есть ли свежая сходка с оценкой «😍 Отлично»
-  async getDonateJoy(): Promise<{ title: string | null }> {
-    return this.request('/donate/joy', {}, true);
-  }
-
-  // Что произошло с баннером: показан, нажали оплату, «накормлена», закрыт. Ошибки не важны
-  logDonateBanner(event: 'shown' | 'pay' | 'done' | 'close', variant: string, reason: string, rub?: number): void {
-    this.request('/donate/banner', { method: 'POST', body: JSON.stringify({ event, variant, reason, rub }) }, true).catch(() => {});
-  }
-
   // Ссылка на оплату звёздами Telegram
   async createDonateInvoice(stars: number): Promise<{ url: string }> {
     return this.request('/donate/invoice', {

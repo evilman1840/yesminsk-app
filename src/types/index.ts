@@ -403,7 +403,6 @@ export interface AppEvent {
   smartReason?: string;
   likesCount?: number;
   isLiked?: boolean;
-  donateBannerEligible?: boolean; // только в ответе на создание второй и следующих сходок
   distanceMeters?: number; // от моего места из анкеты (сервер считает)
   title: string;
   description: string;

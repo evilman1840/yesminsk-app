@@ -200,7 +200,6 @@ export interface EventsScreenProps {
   currentUser?: DraftCardUser;
   currentUserId?: number;
   onCreateEvent?: (eventData: EventPayload) => Promise<any>;
-  onCreatedDonateBanner?: (event: AppEvent) => boolean;
   onUpdateEvent?: (eventId: string, eventData: EventPayload) => Promise<any>;
   onDeleteEvent?: (eventId: string) => Promise<any> | void;
   // options — с кем идёшь; null — «Не пойду». Вернёт обновлённую сходку или null
@@ -329,7 +328,6 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   currentUser,
   currentUserId: propUserId,
   onCreateEvent,
-  onCreatedDonateBanner,
   onUpdateEvent,
   onDeleteEvent,
   onJoin,
@@ -1387,7 +1385,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
       closeModal();
       telegramService.haptic('success');
       onRefreshEvents?.();
-      if (createdEvent && !onCreatedDonateBanner?.(createdEvent)) setPublished(createdEvent);
+      if (createdEvent) setPublished(createdEvent);
     } catch (err: any) {
       failForm(err.message || M.saveFailed, 'server');
     } finally {
