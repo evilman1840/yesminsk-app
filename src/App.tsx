@@ -1808,16 +1808,16 @@ export const App: React.FC = () => {
     setSelectedUser(null);
   };
 
-  // Кружки на «Карте» приходят облегчёнными (_mapLite): шторка человека открывается за 0 мс, а доп. фото и пластырь тихо дотягиваются следом
+  // Кружки на «Карте» приходят без галереи доп. фото (_mapNoGallery): шторка человека открывается за 0 мс, а доп. фото тихо дотягиваются следом
   useEffect(() => {
     const id = selectedUser?.telegramId;
-    if (!id || !(selectedUser as any)?._mapLite) return;
+    if (!id || (!((selectedUser as any)?._mapNoGallery) && !((selectedUser as any)?._mapLite))) return;
     let cancelled = false;
     api
       .getPublicUser(id)
       .then((full) => {
         if (cancelled || !full) return;
-        const merged: UserProfile = { ...selectedUser, ...full, ...({ _mapLite: false } as any) };
+        const merged: UserProfile = { ...selectedUser, ...full, ...({ _mapNoGallery: false, _mapLite: false } as any) };
         setSelectedUser((prev) => (prev?.telegramId === id ? merged : prev));
         setMapUsers((prev) => prev.map((u) => (u.telegramId === id ? merged : u)));
       })

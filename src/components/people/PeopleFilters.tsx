@@ -155,7 +155,7 @@ export const applyPeopleFilters = (users: UserProfile[], f: PeopleFilters, my: M
     if (f.recentOnly && !u.activeRecently) return false;
     if (f.goesWith.length > 0 && (!u.goesWith || !f.goesWith.includes(u.goesWith))) return false;
     const pTabs = f.plasterTabs || [];
-    if (f.plasterOnly || pTabs.length > 0) {
+    if ((f.plasterOnly || pTabs.length > 0) && !(u as any)._mapLite) {
       if (!u.anyaPlaster?.plasterPhrase) return false;
       if (pTabs.includes('vibe') && (!u.anyaPlaster.vibe || u.anyaPlaster.vibe.visible === false)) return false;
       if (pTabs.includes('unmasked') && (!u.anyaPlaster.unmasked?.include || u.anyaPlaster.unmasked.visible === false)) return false;
