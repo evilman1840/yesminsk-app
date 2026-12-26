@@ -4,7 +4,7 @@
 export const FEED_TEXTS = {
   skipStamp: '⏭ Пропустить',
   skipHint: 'пропустить',
-  skipped: 'вернётся через 3 дня',
+  skipped: 'Покажем снова через 3 дня',
   declineWave: 'Отклонить привет',
   waveDeclined: 'Привет убран из списка',
   waveDeclineFailed: 'Не получилось убрать привет. Попробуй ещё раз',

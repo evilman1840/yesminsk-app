@@ -5,28 +5,32 @@ import React, { useEffect, useRef } from 'react';
  */
 export const UndoToast: React.FC<{
   text: string;
+  subtext?: string;
   onUndo: () => void;
   onDone: () => void;
   topClass?: string;
-  compact?: boolean; // одна компактная строка поверх шапки, чтобы не перекрывать анкету ниже
+  compact?: boolean; // компактная плашка поверх шапки, чтобы не перекрывать анкету ниже
   durationMs?: number;
   secondary?: { label: string; ariaLabel?: string; onClick: () => void }; // ещё одно действие, например «скрыть навсегда»
-}> = ({ text, onUndo, onDone, topClass = 'top-[118px]', compact = false, durationMs, secondary }) => {
+}> = ({ text, subtext, onUndo, onDone, topClass = 'top-[118px]', compact = false, durationMs, secondary }) => {
   const onDoneRef = useRef(onDone);
   onDoneRef.current = onDone;
-  const timeout = durationMs ?? (compact ? 4000 : secondary ? 6000 : 4500);
+  const timeout = durationMs ?? (compact ? 4500 : secondary ? 6000 : 4500);
   useEffect(() => {
     const timer = window.setTimeout(() => onDoneRef.current(), timeout);
     return () => window.clearTimeout(timer);
-  }, [text, timeout]);
+  }, [text, subtext, timeout]);
 
   if (compact) {
     return (
       <div
         role="status"
-        className={`absolute ${topClass} inset-x-3 z-40 h-[44px] pl-3.5 pr-1.5 rounded-full bg-zine-ink text-zine-paper shadow-md flex items-center gap-2 animate-in fade-in duration-150`}
+        className={`absolute ${topClass} inset-x-3 z-40 min-h-[46px] py-1.5 pl-3.5 pr-1.5 rounded-full bg-zine-ink text-zine-paper shadow-md flex items-center gap-2 animate-in fade-in duration-150`}
       >
-        <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{text}</span>
+        <div className="min-w-0 flex-1 leading-tight">
+          <p className="truncate text-[13px] font-semibold">{text}</p>
+          {subtext && <p className="text-[11.5px] font-medium text-zine-paper/75 leading-snug">{subtext}</p>}
+        </div>
         {secondary && (
           <button
             type="button"

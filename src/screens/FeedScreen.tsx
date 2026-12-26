@@ -434,7 +434,8 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
           <UndoToast
             compact
             topClass="bottom-2"
-            text={`⏭ ${justSkipped.user.firstName} ${FEED_TEXTS.skipped}`}
+            text={`Скрыто: ${justSkipped.user.firstName}`}
+            subtext={FEED_TEXTS.skipped}
             onDone={() => setJustSkipped(null)}
             onUndo={() => {
               onUnskip?.(justSkipped.user, Math.max(0, justSkipped.index));

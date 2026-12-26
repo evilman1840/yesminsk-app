@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Send } from 'lucide-react';
 import {
   type ActivityGoal,
@@ -10,6 +11,7 @@ import {
 } from '../../types';
 import { api } from '../../services/api';
 import { telegramService } from '../../services/telegram';
+import { useBackButton } from '../../hooks/useTelegram';
 import { useOpenUser } from '../../context/openUser';
 import { formatUserAreaLabel } from '../../config/belarusCities';
 import { PhoenixWingIcon } from './AnyaPlasterOverlay';
@@ -941,6 +943,18 @@ export const AnyaPlasterSheet: React.FC<AnyaPlasterSheetProps> = ({
   const [anyaAnswer, setAnyaAnswer] = useState('');
   const [askError, setAskError] = useState('');
 
+  useBackButton(onClose);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  useBackButton(onClose);
+
   useEffect(() => {
     setTab(availableTabs.some((t) => t.key === initialTab) ? initialTab : availableTabs[0]?.key || 'vibe');
   }, [initialTab]);
@@ -1025,7 +1039,7 @@ export const AnyaPlasterSheet: React.FC<AnyaPlasterSheetProps> = ({
     'Комфортнее вдвоём или компанией?'
   ];
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[84] bg-black/55 backdrop-blur-[2px] flex items-end justify-center"
       onClick={onClose}
@@ -1035,7 +1049,7 @@ export const AnyaPlasterSheet: React.FC<AnyaPlasterSheetProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md max-h-[88vh] bg-zine-paper text-zine-ink rounded-t-[28px] border-t border-zine-border flex flex-col overflow-hidden shadow-2xl"
+        className="w-full max-w-md max-h-[calc(var(--tg-viewport-stable-height,100vh)*0.88)] bg-zine-paper text-zine-ink rounded-t-[28px] border-t border-zine-border flex flex-col overflow-hidden shadow-2xl"
         style={{
           paddingBottom: 'max(16px, env(safe-area-inset-bottom, 0px))',
           transform: dragY > 0 ? `translateY(${dragY}px)` : undefined,
@@ -1408,7 +1422,8 @@ export const AnyaPlasterSheet: React.FC<AnyaPlasterSheetProps> = ({
           </footer>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
@@ -1436,6 +1451,16 @@ export const AnyaSynergySheet: React.FC<{
   const [asking, setAsking] = useState(false);
   const [anyaAnswer, setAnyaAnswer] = useState('');
   const [askError, setAskError] = useState('');
+
+  useBackButton(onClose);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const handleJumpProfile = () => {
     telegramService.haptic('selection');
@@ -1481,7 +1506,7 @@ export const AnyaSynergySheet: React.FC<{
     }
   };
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[84] bg-black/55 backdrop-blur-[2px] flex items-end justify-center"
       onClick={onClose}
@@ -1491,7 +1516,7 @@ export const AnyaSynergySheet: React.FC<{
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md max-h-[86vh] bg-zine-paper text-zine-ink rounded-t-[28px] border-t border-zine-border flex flex-col overflow-hidden shadow-2xl"
+        className="w-full max-w-md max-h-[calc(var(--tg-viewport-stable-height,100vh)*0.86)] bg-zine-paper text-zine-ink rounded-t-[28px] border-t border-zine-border flex flex-col overflow-hidden shadow-2xl"
         style={{
           paddingBottom: 'max(16px, env(safe-area-inset-bottom, 0px))',
           transform: dragY > 0 ? `translateY(${dragY}px)` : undefined,
@@ -1499,10 +1524,22 @@ export const AnyaSynergySheet: React.FC<{
         }}
       >
         <div
-          className="shrink-0 touch-none select-none"
+          className="shrink-0 touch-none select-none cursor-grab active:cursor-grabbing"
           onTouchStart={(e) => onHeaderTouchStart(e.touches[0].clientY)}
           onTouchMove={(e) => onHeaderTouchMove(e.touches[0].clientY)}
           onTouchEnd={(e) => onHeaderTouchEnd(e.changedTouches[0].clientY)}
+          onPointerDown={(e) => {
+            if (e.pointerType === 'mouse' && !(e.target as HTMLElement).closest('button')) {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              onHeaderTouchStart(e.clientY);
+            }
+          }}
+          onPointerMove={(e) => {
+            if (e.pointerType === 'mouse') onHeaderTouchMove(e.clientY);
+          }}
+          onPointerUp={(e) => {
+            if (e.pointerType === 'mouse') onHeaderTouchEnd(e.clientY);
+          }}
         >
           <div className="w-10 h-1 rounded-full bg-zine-border mx-auto mt-2.5" />
           <header className="px-4 pt-2.5 pb-2 flex items-center justify-between gap-2">
@@ -1555,15 +1592,15 @@ export const AnyaSynergySheet: React.FC<{
                 type="button"
                 onClick={onClose}
                 aria-label="Закрыть"
-                className="w-9 h-9 rounded-full bg-zine-card text-zine-inkMuted flex items-center justify-center shrink-0 cursor-pointer"
+                className="w-10 h-10 rounded-full bg-zine-card text-zine-inkMuted flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-transform"
               >
-                <X size={19} />
+                <X size={20} />
               </button>
             </div>
           </header>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-4 pb-3 space-y-3">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-3 space-y-3">
           <div className="rounded-zine bg-zine-cardElevated border border-zine-terracotta/30 p-3.5 space-y-2.5">
             <p className="font-serif font-bold text-[17px] leading-snug text-zine-ink">
               {synergy.line}
@@ -1694,7 +1731,8 @@ export const AnyaSynergySheet: React.FC<{
           </footer>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
@@ -1702,7 +1740,9 @@ export const OpennessWingSheet: React.FC<{
   hasOwnWing?: boolean;
   onStartInterview: () => void;
   onClose: () => void;
-}> = ({ hasOwnWing = false, onStartInterview, onClose }) => (
+}> = ({ hasOwnWing = false, onStartInterview, onClose }) => {
+  useBackButton(onClose);
+  return createPortal(
   <div
     className="fixed inset-0 z-[85] bg-black/55 backdrop-blur-[2px] flex items-end justify-center"
     onClick={onClose}
@@ -1761,5 +1801,7 @@ export const OpennessWingSheet: React.FC<{
         </button>
       )}
     </div>
-  </div>
-);
+  </div>,
+  document.body
+  );
+};
