@@ -22,3 +22,10 @@ test('font files are local and main image scanning stays disabled',()=>{
  for(const name of ['Caveat','Lora','Plus Jakarta Sans']) assert.ok(css.includes(name));
  for(const [,file] of css.matchAll(/url\(\.\/(.*?)\)/g)) assert.ok(existsSync(new URL('../public/fonts/'+file,import.meta.url)));
 });
+test('privacy and cookies use a static page before the Telegram bridge',()=>{
+ const { rewrites }=JSON.parse(read('vercel.json'));
+ for(const path of ['/privacy','/cookies']){
+  assert.equal(rewrites.find(rule=>[path,'/:path+'].includes(rule.source))?.destination,'/privacy.html');
+ }
+ assert.doesNotMatch(renderPrivacyHtml(),/<script/i);
+});
