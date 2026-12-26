@@ -1330,7 +1330,7 @@ export const AnyaPlasterSheet: React.FC<AnyaPlasterSheetProps> = ({
                     Помощница Аня подскажет по этой анкете
                   </p>
                   <p className="text-cap text-zine-inkMuted leading-snug mt-0.5">
-                    Посоветует, чем вы похожи и с чего проще начать разговор. Ответ увидишь только ты.
+                    Вопрос и интересы могут получить Google Gemini или Anthropic. Не пиши контакты и личные подробности.
                   </p>
                 </div>
               </div>
@@ -1640,7 +1640,7 @@ export const AnyaSynergySheet: React.FC<{
                     Помощница Аня подскажет по этой анкете
                   </p>
                   <p className="text-cap text-zine-inkMuted leading-snug mt-0.5">
-                    Посоветует, чем вы похожи и с чего проще начать разговор. Ответ увидишь только ты.
+                    Вопрос и интересы могут получить Google Gemini или Anthropic. Не пиши контакты и личные подробности.
                   </p>
                 </div>
               </div>

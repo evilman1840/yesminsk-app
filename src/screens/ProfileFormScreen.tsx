@@ -15,7 +15,6 @@ import { compressImage, dataUrlBytes } from '../utils/compressImage';
 import { PhotoPicker, PickedPhoto, photoFromUrl } from '../components/common/PhotoPicker';
 import { PHOTO_TEXTS } from '../texts/photos';
 import { GENDER_TEXTS, AGE_TEXTS, FACE_TEXTS } from '../texts/profile';
-import { photoHasFace } from '../services/faceDetect';
 import { ACCOUNT_TEXTS } from '../texts/account';
 import { HOME_TEXTS } from '../texts/home';
 import { BotAccessBanner } from '../components/common/BotAccessBanner';
@@ -46,7 +45,6 @@ interface ProfileFormScreenProps {
     openToCasual?: boolean;
     casualPace?: CasualPace;
     photoOnly?: boolean;
-    faceStatus?: 'ok' | 'no' | 'pending';
     bio?: string;
     username?: string;
     goals?: ActivityGoal[];
@@ -233,10 +231,6 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
   const [justSaved, setJustSaved] = useState(false);
   const [themePref, setThemePref] = useState<ThemePreference>(() => telegramService.getThemePreference());
   const [photoOnly, setPhotoOnly] = useState<boolean>(Boolean(initialData?.photoOnly));
-  // Проверка лица на только что выбранном фото (в телефоне): null — фото не меняли или проверить не вышло
-  const [faceCheck, setFaceCheck] = useState<{ src: string; face: boolean | null } | null>(null);
-  const isNewAvatar = avatarUrl !== initialData?.avatarUrl;
-  const showNoFace = isNewAvatar ? faceCheck?.src === avatarUrl && faceCheck.face === false : initialData?.faceStatus === 'no';
 
   const [isLocating, setIsLocating] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -345,8 +339,6 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
       const compressed = await compressImage(file);
       setAvatarUrl(compressed);
       telegramService.haptic('success');
-      // Лицо на фото — подсказка сразу, не дожидаясь сервера
-      photoHasFace(compressed).then((face) => setFaceCheck({ src: compressed, face }));
     } catch {
       setErrorText('Не получилось обработать фото. Попробуй другое');
     } finally {
@@ -553,7 +545,6 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
                   <span className={`block w-6 h-6 rounded-full bg-white shadow transition-transform ${photoOnly ? 'translate-x-6' : 'translate-x-0'}`} />
                 </span>
               </button>
-              {photoOnly && showNoFace && <p className="-mt-1 text-sm2 font-semibold text-zine-terracotta">{FACE_TEXTS.myPhotoNoFace}</p>}
 
               {/* Приватные форматы общения и границы: видны только тем, кто выбрал то же самое */}
               <div className="pt-4 border-t border-zine-border/70 space-y-3">
@@ -755,7 +746,6 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
                 </button>
               </div>
 
-              {showNoFace && <p className="mt-3 w-full p-3 rounded-zine-sm bg-zine-card text-sm2 text-zine-ink text-left">{FACE_TEXTS.noFace}</p>}
 
               {showUrlInput && (
                 <div className="w-full mt-2 flex gap-2">
@@ -924,7 +914,7 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
           {/* Город или село Беларуси + район (для Минска) или точка (для других городов) */}
           <Section
             title="Где ты в Беларуси?"
-            subtitle="Точный адрес никто не увидит: метка смещается на 500-800 м, а на карте её всегда можно передвинуть"
+            subtitle="Метка GPS смещается. Если ставишь точку вручную, другие увидят её там, где ты выберешь"
           >
             <button
               type="button"

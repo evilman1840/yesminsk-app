@@ -207,18 +207,19 @@ class ApiService {
   }
 
   async agreeToRules(
-    legalVersion?: string,
+    legalVersion: string,
+    choices: {terms:boolean; privacy:boolean},
     extra?: { cityId?: string; cityName?: string; cityCoords?: [number, number]; coordinates?: [number, number]; inviterId?: number }
   ): Promise<{ success: boolean; user?: any; cityStatus?: CityStatus }> {
     return this.request<{ success: boolean; user?: any; cityStatus?: CityStatus }>('/users/agree-rules', {
       method: 'POST',
-      body: JSON.stringify({ legalVersion, ...(extra || {}) })
+      body: JSON.stringify({ legalVersion, ...(extra || {}), termsAccepted: choices.terms, privacyAccepted: choices.privacy })
     });
   }
 
   // Принять новую редакцию Соглашения и Политики (для уже зарегистрированных)
-  async acceptLegal(version: string): Promise<void> {
-    await this.request('/users/accept-legal', { method: 'POST', body: JSON.stringify({ version }) });
+  async acceptLegal(version: string, choices: {terms:boolean; privacy:boolean}): Promise<void> {
+    await this.request('/users/accept-legal', { method: 'POST', body: JSON.stringify({ version, termsAccepted: choices.terms, privacyAccepted: choices.privacy }) });
   }
 
   async getNearbyUsers(params?: {

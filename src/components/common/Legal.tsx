@@ -80,7 +80,7 @@ export const LegalCheckboxes: React.FC<{
 /**
  * Для тех, кто зарегистрировался до документов: принять новую редакцию. Закрыть без принятия нельзя
  */
-export const LegalUpdateOverlay: React.FC<{ onAccept: () => Promise<void>; onDecline: () => Promise<void> }> = ({ onAccept, onDecline }) => {
+export const LegalUpdateOverlay: React.FC<{ onAccept: (choices: Record<LegalKind,boolean>) => Promise<void>; onDecline: () => Promise<void> }> = ({ onAccept, onDecline }) => {
   // Отказаться так же просто, как согласиться: удалить аккаунт (отзыв согласия)
   const [isDeclining, setIsDeclining] = useState(false);
   const [choices, setChoices] = useState({ terms: false, privacy: false });
@@ -99,7 +99,7 @@ export const LegalUpdateOverlay: React.FC<{ onAccept: () => Promise<void>; onDec
     setBusy(true);
     setError(null);
     try {
-      await onAccept();
+      await onAccept(choices);
       telegramService.haptic('success');
     } catch {
       setError(T.failed);

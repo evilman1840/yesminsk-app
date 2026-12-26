@@ -12,7 +12,7 @@ import { BELARUS_TEXTS as BT } from '../texts/belarus';
 interface OnboardingScreenProps {
   initialCitySlug?: string;
   initialSuggestedCity?: (SelectedCityResult & { inviterName?: string }) | null;
-  onAgree: (city: SelectedCityResult) => Promise<void>;
+  onAgree: (city: SelectedCityResult, choices: {terms:boolean; privacy:boolean}) => Promise<void>;
 }
 
 // Что внутри — главные акценты: люди и живые встречи
@@ -35,7 +35,7 @@ const FEATURES = [
 const RULES = [
   { Icon: Cake, text: 'Только 18+. Заметили кого-то младше? Пожалуйтесь на анкету' },
   { Icon: HeartHandshake, text: 'Дружеское общение по умолчанию, а большее только по взаимному согласию' },
-  { Icon: ShieldCheck, text: 'Метка на карте смещена на 500-800 м, где ты живёшь, никто не узнает' }
+  { Icon: ShieldCheck, text: 'Метка GPS смещена. Если ставишь точку вручную, выбери место в стороне от дома' }
 ];
 
 /**
@@ -76,7 +76,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ initialCityS
     setBusy(true);
     setFailed(false);
     try {
-      await onAgree(selectedCity);
+      await onAgree(selectedCity, choices);
     } catch {
       setFailed(true);
       telegramService.haptic('error');

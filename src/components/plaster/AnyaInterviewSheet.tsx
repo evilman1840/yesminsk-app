@@ -258,6 +258,7 @@ export const AnyaInterviewSheet: React.FC<AnyaInterviewSheetProps> = ({
 
           {step === 3 && (
             <>
+              <p className="text-sm2 text-zine-inkMuted">Первые два ответа и интересы могут получить Google Gemini или Anthropic. Не указывай имена, контакты и адреса. Ответы об отношениях остаются в ГУЛЯЙ!</p>
               <div className="space-y-2">
                 <label className="block font-serif font-bold text-[16px]">
                   1. Если позовут встретиться в последний момент, как обычно реагируешь?

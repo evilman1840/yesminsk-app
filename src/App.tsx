@@ -174,7 +174,6 @@ export const App: React.FC = () => {
     openToCasual: false,
     casualPace: 'chat_first' as import('./types').CasualPace,
     photoOnly: false, // «Только с теми, у кого есть фото»
-    faceStatus: 'pending' as 'ok' | 'no' | 'pending', // видно ли лицо на главном фото (проверяет сервер)
     goals: ['walk'] as ActivityGoal[],
     goal: 'walk' as ActivityGoal,
     customGoal: '',
@@ -1192,7 +1191,6 @@ export const App: React.FC = () => {
             openToCasual: Boolean(me.openToCasual),
             casualPace: me.casualPace || prev.casualPace,
             photoOnly: Boolean(me.photoOnly),
-            faceStatus: me.faceStatus || 'pending',
             // Пока анкета не заполнена, интересы не подставляем (иначе стоял бы «Погулять» по умолчанию)
             goals: me.profileCompleted ? me.goals || (me.goal ? [me.goal] : prev.goals) : [],
             profileCompleted: Boolean(me.profileCompleted),
@@ -1650,7 +1648,6 @@ export const App: React.FC = () => {
       ...formData,
       questionnaire: saved?.questionnaire || formData.questionnaire || prev.questionnaire,
       avatarUrl: formData.avatarUrl || prev?.avatarUrl, // фото не меняли — оставляем прежнее
-      faceStatus: formData.avatarUrl ? 'pending' : prev.faceStatus, // новое фото сервер проверит заново
       profileCompleted: prev.profileCompleted || Boolean(formData.ageConfirmed && formData.goals?.length),
       photos: formData.photos ? formData.photos.map((id) => `/api/photos/${encodeURIComponent(id)}?v=2`) : prev.photos,
       coordinates: coords
@@ -1965,9 +1962,9 @@ export const App: React.FC = () => {
     return deleteAccountRequest.current;
   };
 
-  const handleAgreeRules = async (pickedCity: SelectedCityResult) => {
+  const handleAgreeRules = async (pickedCity: SelectedCityResult, choices: {terms:boolean; privacy:boolean}) => {
     const coords = pickedCity.coordinates || pickedCity.cityCoords;
-    const res = await api.agreeToRules(LEGAL_VERSION, {
+    const res = await api.agreeToRules(LEGAL_VERSION, choices, {
       cityId: pickedCity.cityId,
       cityName: pickedCity.cityName,
       cityCoords: pickedCity.cityCoords,
@@ -3502,8 +3499,8 @@ export const App: React.FC = () => {
           {/* Зарегистрировались до документов (или редакция обновилась) — принять Соглашение и Политику */}
           {isMeLoaded && currentUser.hasAgreedToRules && currentUser.legalVersion !== LEGAL_VERSION && currentScreen !== 'onboarding' && currentScreen !== 'deleted' && currentScreen !== 'banned' && (
             <LegalUpdateOverlay
-              onAccept={async () => {
-                await api.acceptLegal(LEGAL_VERSION);
+              onAccept={async (choices) => {
+                await api.acceptLegal(LEGAL_VERSION, choices);
                 setCurrentUser((prev) => ({ ...prev, legalVersion: LEGAL_VERSION }));
               }}
               onDecline={handleDeleteAccount}

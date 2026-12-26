@@ -297,9 +297,7 @@ export function renderBridgeHtml(target, origin = "https://gulyai.app", disableA
   <meta name="twitter:description" content="${escapeHtml(target.subtitle)}" />
   <meta name="twitter:image" content="${escapeHtml(ogImage)}" />
 
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Lora:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/fonts/local.css" />
 
   <style>
     :root {
@@ -584,7 +582,7 @@ export function renderBridgeHtml(target, origin = "https://gulyai.app", disableA
     </div>
 
     <footer class="legal-footer">
-      <span>Без cookies</span>
+      <span>Без рекламных cookies</span>
       <span aria-hidden="true">·</span>
       <a href="/privacy">Политика конфиденциальности</a>
     </footer>
@@ -656,10 +654,8 @@ export function renderPrivacyHtml() {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Политика конфиденциальности и cookies · ГУЛЯЙ!</title>
-  <meta name="description" content="Политика обработки персональных данных и сведения о cookies для сайта gulyai.app и приложения ГУЛЯЙ! по Закону Республики Беларусь № 99-З." />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Lora:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <meta name="description" content="Конфиденциальность и статистика переходов на сайте gulyai.app и в приложении ГУЛЯЙ!" />
+  <link rel="stylesheet" href="/fonts/local.css" />
   <style>
     :root {
       color-scheme: light dark;
@@ -781,29 +777,25 @@ export function renderPrivacyHtml() {
     <article class="doc">
       <span class="badge">ГУЛЯЙ! · Документы</span>
       <h1>Политика конфиденциальности и cookies</h1>
-      <p>Составлена в соответствии с Законом Республики Беларусь от 7 мая 2021 г. № 99-З «О защите персональных данных». Оператор: <strong>Позднев Михаил</strong> (физическое лицо). Связь: Telegram <strong>@evilman1840</strong>.</p>
-
+      <p>Редакция от 26 декабря 2026 г. Оператор: <strong>Позднев Михаил</strong>, физическое лицо. Telegram <strong>@evilman1840</strong>.</p>
       <section class="highlight">
-        <h2>1. Сайт gulyai.app и файлы cookies</h2>
-        <p>Страница перехода <strong>gulyai.app</strong> <strong>не устанавливает файлы cookies</strong>, не сохраняет рекламные трекеры и не собирает персональные данные посетителей.</p>
-        <p>Чтобы понимать, из каких площадок и городов приходят люди (например, из Threads, Instagram или Telegram), сервер фиксирует только обезличенный факт перехода: источник (Referer или UTM-метку), выбранный город из ссылки и тип устройства (iOS, Android или компьютер). IP-адрес и данные, позволяющие установить личность, в аналитику не передаются.</p>
+        <h2>1. Сайт и cookies</h2>
+        <p>Сайт gulyai.app открывает нужный раздел ГУЛЯЙ!. Для выдачи страницы Vercel получает сетевой запрос, включая IP, адрес страницы, параметры приглашения, сведения о браузере и источник перехода. В приглашении может быть номер участника Telegram.</p>
+        <p>Код страницы перехода не устанавливает рекламные cookies. Шрифты загружаются с нашего сайта. После перехода в Telegram действуют также условия Telegram.</p>
       </section>
-
       <section>
-        <h2>2. Приложение «ГУЛЯЙ!» в Telegram</h2>
-        <p>Полная Политика обработки персональных данных и Пользовательское соглашение доступны внутри мини-приложения «ГУЛЯЙ!» (при первом входе и в разделе «Я» -> «Документы»).</p>
-        <p>Внутри приложения обрабатываются данные, необходимые для работы сервиса (анкета, город, участие в сходках, переписка в чатах и настройки). Точный адрес и личный username Telegram скрыты от посторонних.</p>
+        <h2>2. Статистика переходов</h2>
+        <p>Чтобы сравнивать источники посещений, до регистрации можем передать в PostHog EU время, случайный номер посещения, город ссылки, тип устройства, группу источника и вид перехода. Не отправляем в этом событии исходную ссылку, коды приглашения и произвольные рекламные метки. Определение географии по IP в событии отключено.</p>
+        <p>PostHog EU хранит данные в Германии. Срок зависит от настроек проекта. Vercel использует распределённую инфраструктуру. Обработка возможна за пределами Беларуси, где условия защиты и удаления могут отличаться.</p>
       </section>
-
       <section>
-        <h2>3. Поставщики и аналитика</h2>
-        <p>Для работы сервиса и обезличенной статистики используются Telegram, Vercel (выдача интерфейса и страницы gulyai.app), Render и MongoDB Atlas (сервер и база данных в Германии, Франкфурт), Яндекс Карты (карта без передачи анкет) и PostHog Cloud EU (обезличенная статистика без записи экрана, без IP-адресов и без персональных профилей).</p>
-        <p>Оператор не продаёт данные и не использует их для сторонней рекламы.</p>
+        <h2>3. Приложение в Telegram</h2>
+        <p>В приложении обрабатываются сведения Telegram, анкеты, фотографии, геолокация, встречи, переписка, жалобы, действия и настройки. В браузере могут сохраняться координаты, город и отметки о просмотрах. Их можно очистить в настройках устройства или браузера.</p>
+        <p>Для работы используем Telegram, Render, MongoDB Atlas, Vercel, Яндекс Карты, OpenStreetMap Nominatim и PostHog. Для отдельных текстовых функций используем Google Gemini и Anthropic. Автоматическую проверку лица отключили. Данные не продаём.</p>
       </section>
-
       <section>
-        <h2>4. Права пользователя и удаление данных</h2>
-        <p>По Закону Республики Беларусь № 99-З (ст. 10-15) ты вправе в любой момент отозвать согласие, запросить сведения об обработке, исправить или удалить свои данные. Удалить аккаунт в приложении можно самостоятельно в один шаг («Я» -> «Удалить аккаунт») либо написав Оператору в Telegram <strong>@evilman1840</strong>.</p>
+        <h2>4. Как управлять данными</h2>
+        <p>Политику обработки персональных данных и соглашение можно открыть при первом входе и в разделе «Я». Там же можно исправить анкету или выбрать «Удалить аккаунт». Удаление не стирает автоматически все внешние копии. По вопросам доступа, исправления, удаления, передачи и отзыва согласия напиши @evilman1840.</p>
       </section>
 
       <a class="cta" href="https://t.me/yesminsk_app_bot/start" target="_top" rel="noopener noreferrer">Открыть ГУЛЯЙ! в Telegram</a>
@@ -890,7 +882,7 @@ export function shouldTrackBridgeRequest(req, cleanSegment, src) {
 async function trackBridgeVisit(req, target, query, cleanSegment) {
   const token = (process.env.POSTHOG_PROJECT_TOKEN || "").trim();
   const host = (process.env.POSTHOG_HOST || "https://eu.i.posthog.com").trim().replace(/\/+$/, "");
-  if (!token || !/^phc_[a-zA-Z0-9_-]+$/.test(token)) return;
+  if (host !== "https://eu.i.posthog.com" || !token || !/^phc_[a-zA-Z0-9_-]+$/.test(token)) return;
 
   const src = detectBridgeSource(req, query);
   if (!shouldTrackBridgeRequest(req, cleanSegment, src)) return;
@@ -912,11 +904,14 @@ async function trackBridgeVisit(req, target, query, cleanSegment) {
     $ip: null,
     app: "gulyai",
     origin: "bridge",
-    bridge_path: target.shortDisplayPath,
+    // Не отправлять путь, коды приглашения, ID, домены и произвольные метки.
+    bridge_path: startAppType,
     city_slug: target.city ? target.city.s : "all",
     city_name: target.city ? target.city.n : "Вся Беларусь",
     start_app_type: startAppType,
-    ...src
+    device_type: src.device_type,
+    source_channel: ['threads','instagram','telegram','tiktok','youtube','vk','google','yandex','facebook','direct']
+      .includes(src.source_channel) ? src.source_channel : 'other'
   };
   for (const k of Object.keys(properties)) {
     if (properties[k] === undefined) delete properties[k];
