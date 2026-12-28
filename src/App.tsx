@@ -3341,6 +3341,14 @@ export const App: React.FC = () => {
             <React.Suspense fallback={null}>
               <ContactSheet
                 previewAvatar={contact.summary?.preview && contact.summary.root ? currentUser.avatarUrl : undefined}
+                onSelfTest={() => {
+                  contact.close();
+                  setIsActivityOpen(false);
+                  setIsDirectChatsOpen(false);
+                  setDirectChatWith(null);
+                  setIsAccountOpen(false);
+                  handleNavigate('main');
+                }}
                 page={contact.page}
                 summary={contact.summary}
                 banned={currentScreen === 'banned'}

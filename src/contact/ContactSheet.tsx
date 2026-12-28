@@ -23,6 +23,7 @@ import { BottomSheet } from '../components/ui/BottomSheet';
 import { telegramService } from '../services/telegram';
 import { call, labels, Page, Person, Settings, Summary, Topic } from './useContact';
 type Props = {
+  onSelfTest: () => void;
   page: Page;
   previewAvatar?: string;
   summary?: Summary;
@@ -520,7 +521,7 @@ function Bubble({ item, read, ownerPortrait }: { item: Entry; read: number; owne
     </div>
   );
 }
-function Conversation({ page, summary, banned, refresh, close, show, previewAvatar }: Props) {
+function Conversation({ page, summary, banned, refresh, close, show, previewAvatar, onSelfTest }: Props) {
   const desk = !!page.desk;
   const [chat, set] = useState<Chat>(),
     [text, write] = useState(''),
@@ -541,6 +542,7 @@ function Conversation({ page, summary, banned, refresh, close, show, previewAvat
   const history = () => show({ desk, list: true });
   const writable = !desk || summary?.reply;
   const target = summary?.preview ? 'Только себе' : chat?.name || page.to?.name;
+  const selfTest = summary?.preview && desk && !page.id && !page.to && topic === 'question';
   const allowed =
     writable &&
     !error &&
@@ -646,12 +648,20 @@ function Conversation({ page, summary, banned, refresh, close, show, previewAvat
     lock(true);
     try {
       key.current ||= crypto.randomUUID();
-      const result = await call<{ id: string }>('send', {
+      const pending = call<{ id: string }>('send', {
         desk,
         ...(chat ? { id: chat.id } : { topic, to: page.to?.account }),
         text,
         key: key.current
       });
+      if (selfTest) {
+        onSelfTest();
+        toast('Тестовое сообщение через 10 секунд');
+        await pending;
+        refresh();
+        return;
+      }
+      const result = await pending;
       write('');
       if (draft.current) draft.current.style.height = 'auto';
       key.current = '';
@@ -715,7 +725,9 @@ function Conversation({ page, summary, banned, refresh, close, show, previewAvat
         </div>
       )}
       {desk && target && (
-        <p className="text-cap font-bold text-zine-terracotta mb-1 truncate">Кому пишешь · {target}</p>
+        <p className="text-cap font-bold text-zine-terracotta mb-1 truncate">
+          {selfTest ? 'Только тебе · Отправка через 10 секунд' : 'Кому пишешь · ' + target}
+        </p>
       )}
       {allowed ? (
         <div className="flex items-end gap-2 pb-2 [@media(max-height:630px)]:pb-0">
