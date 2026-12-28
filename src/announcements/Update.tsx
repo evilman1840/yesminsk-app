@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { CardSession } from './cardSession';
+import React, { useMemo, useEffect, useRef, useState } from 'react';
 import { ArrowRight, X } from 'lucide-react';
 import { api, type NewsItem, type UpdateTarget } from '../services/api';
 import { telegramService } from '../services/telegram';
@@ -10,7 +11,11 @@ export const actionLabels = {
   places: 'Посмотреть места',
   news: 'Читать новость'
 };
-export type Post = NewsItem & { finishPreview?: () => void; announcement: NonNullable<NewsItem['announcement']> };
+export type Post = NewsItem & {
+  session?: CardSession;
+  finishPreview?: () => void;
+  announcement: NonNullable<NewsItem['announcement']>;
+};
 type Open = (target: UpdateTarget) => void;
 
 export function useUpdate(news: NewsItem[], account: number | undefined, target?: string) {
@@ -23,6 +28,7 @@ export function useUpdate(news: NewsItem[], account: number | undefined, target?
   const id = post?.id;
   const [status, setStatus] = useState<{ key: string; show: boolean; opened: boolean }>();
   const key = account && id ? account + ':' + id : '';
+  const session = useMemo(() => new CardSession(), [key]);
   const opened = useRef('');
   const [minute, tick] = useState(0);
   useEffect(() => {
@@ -37,7 +43,8 @@ export function useUpdate(news: NewsItem[], account: number | undefined, target?
       api
         .announcement(id, 'state')
         .then((data) => {
-          if (active && opened.current !== key) setStatus({ key, ...data });
+          if (active && opened.current !== key)
+            setStatus({ key, ...data, show: data.show || (!data.opened && session.pendingOrClaimed) });
         })
         .catch(() => {});
     };
@@ -48,18 +55,19 @@ export function useUpdate(news: NewsItem[], account: number | undefined, target?
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', load);
     };
-  }, [key, id, minute]);
+  }, [key, id, minute, session]);
   useEffect(() => {
     if (!id || !key || target !== post?.announcement.target || opened.current === key) return;
+    session.finish();
     opened.current = key;
     setStatus({ key, show: false, opened: true });
     void api.announcement(id, 'open').catch(() => {
       if (opened.current === key) opened.current = '';
     });
-  }, [target, id, key]);
+  }, [target, id, key, session]);
   const eligible = status?.key === key && !status.opened && post;
   return {
-    post: eligible && status?.show ? post : undefined,
+    post: eligible && status?.show ? { ...post, session } : undefined,
     contactNew: !!eligible && post?.announcement.target === 'contact'
   };
 }
@@ -68,6 +76,12 @@ export function useMapCard(post?: Post) {
   const [visible, set] = useState<string>();
   const id = post?.id;
   const finishPreview = post?.finishPreview;
+  const session = useMemo(() => post?.session ?? new CardSession(), [post?.session, finishPreview, id]);
+  const dismiss = () => {
+    session.finish();
+    set(undefined);
+    finishPreview?.();
+  };
   useEffect(() => {
     set(undefined);
     if (!id) return;
@@ -91,44 +105,49 @@ export function useMapCard(post?: Post) {
     const reset = () => {
       started = Date.now();
     };
+    const pause = () => {
+      reset();
+      if (!busy) return;
+      clearTimeout(timeout);
+      session.pause(performance.now());
+      busy = false;
+      set(undefined);
+    };
     async function check() {
       if (!alive) return;
       if (covered()) {
-        reset();
-        if (busy && finishPreview) {
-          clearTimeout(timeout);
-          set(undefined);
-          busy = false;
-        }
-        if (busy) {
-          set(undefined);
-          return;
-        }
+        pause();
       } else if (!busy && Date.now() - started >= 4000) {
-        busy = true;
-        const result = finishPreview ? { show: true } : await api.announcement(id!, 'claim').catch(() => null);
-        if (!alive || !result?.show || covered()) return;
-        set(id);
-        timeout = window.setTimeout(() => {
-          alive = false;
-          set(undefined);
-          finishPreview?.();
-        }, 16000);
+        const allowed = await session.claim(async () =>
+          finishPreview ? true : (await api.announcement(id!, 'claim')).show
+        );
+        if (!alive || !allowed) return;
+        // A gesture or another window can arrive while the server is responding.
+        if (covered()) reset();
+        else if (Date.now() - started >= 4000) {
+          busy = true;
+          set(id);
+          timeout = window.setTimeout(() => {
+            alive = false;
+            dismiss();
+          }, session.start(performance.now()));
+        }
       }
       timer = window.setTimeout(check, 450);
     }
     document.addEventListener('pointerdown', reset);
-    document.addEventListener('visibilitychange', reset);
+    document.addEventListener('visibilitychange', pause);
     void check();
     return () => {
       alive = false;
+      session.pause(performance.now());
       clearTimeout(timer);
       clearTimeout(timeout);
       document.removeEventListener('pointerdown', reset);
-      document.removeEventListener('visibilitychange', reset);
+      document.removeEventListener('visibilitychange', pause);
     };
-  }, [id, finishPreview]);
-  return { visible: !!id && id === visible, dismiss: () => { set(undefined); finishPreview?.(); } };
+  }, [id, finishPreview, session]);
+  return { visible: !!id && id === visible, dismiss };
 }
 
 // Ink and paper envelope with a small heart seal.
