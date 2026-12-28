@@ -69,6 +69,9 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).get('preview') =
 } else if (import.meta.env.DEV && new URLSearchParams(location.search).get('preview') === 'anya-weekly') {
   // ?preview=anya-weekly — еженедельная карточка Ани вверху «Сходок»
   import('./dev/AnyaWeeklyPreview').then(({ AnyaWeeklyPreview }) => root.render(<AnyaWeeklyPreview />));
+} else if (import.meta.env.DEV && new URLSearchParams(location.search).get('preview') === 'five-prize') {
+  // ?preview=five-prize — приз-вопрос победителя в «Крестиках-Ноликах»
+  import('./dev/FivePrizePreview').then(({ FivePrizePreview }) => root.render(<FivePrizePreview />));
 } else {
   root.render(
     <React.StrictMode>

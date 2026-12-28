@@ -21,6 +21,7 @@ import { DeleteAccountSheet } from './components/common/DeleteAccountSheet';
 import { AddToHomeSheet } from './components/common/AddToHomeSheet';
 import { HelpSheet } from './components/common/HelpSheet';
 import { OpenUserContext } from './context/openUser';
+import { OpenChatContext } from './context/openChat';
 import { GoTogetherContext } from './context/connect';
 import { DuelSheet, markCoinSeen } from './components/common/ConnectSheets';
 import type { DirectChatToastData } from './components/common/DirectChatSheet';
@@ -2548,6 +2549,7 @@ export const App: React.FC = () => {
 
   return (
     <OpenUserContext.Provider value={openUserById}>
+    <OpenChatContext.Provider value={setDirectChatWith}>
     <GoTogetherContext.Provider value={goTogetherById}>
     <AdminContext.Provider value={isAdmin}>
     <YMaps
@@ -3961,6 +3963,7 @@ export const App: React.FC = () => {
     </YMaps>
     </AdminContext.Provider>
     </GoTogetherContext.Provider>
+    </OpenChatContext.Provider>
     </OpenUserContext.Provider>
   );
 };

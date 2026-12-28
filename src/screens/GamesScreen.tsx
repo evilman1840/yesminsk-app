@@ -10,7 +10,7 @@ import { shrinkGamesMascot } from '../components/map/GamesMascot';
 import { GameLaunch, FEED_BOT_CELL } from '../components/people/GameReel';
 import { useOpenUser } from '../context/openUser';
 import { GAME_TEXTS as T } from '../texts/games';
-import { GameView, GamePlayer, GameLobby, GameSummary } from '../games/types';
+import { GameView, GamePlayer, GameLobby, GameSummary, GameTargetGender } from '../games/types';
 import { askBotAccess } from '../services/botAccess';
 import { TractorGame } from '../components/games/TractorGame';
 import { TractorHome } from '../components/games/TractorHome';
@@ -20,8 +20,10 @@ import { DrawGame, DrawArt } from '../components/games/DrawGame';
 import { SeaLobby } from '../games/types';
 import { DrawLobby } from '../games/drawTypes';
 import { Celebration } from '../components/games/Celebration';
+import { FivePrizeCard } from '../components/games/FivePrizeCard';
 import { formatElapsed, Toggle, PickRow, Avatar, SayBar, DuelAfter } from '../components/games/GameBits';
 import { SIZE, emptyBoard, place, winLineAt, botMove, BotLevel } from '../games/five';
+import { pickBotWinningQuestion } from '../games/fivePrize';
 
 /**
  * Мини-игра «Крестики-Нолики»: с ботом (целиком в приложении), со случайным игроком (вживую) или со знакомым по ссылке.
@@ -80,13 +82,47 @@ function applyMove(g: GameView, cell: number): GameView {
   const board = place(g.board, cell, mark);
   const line = winLineAt(board, cell);
   const full = !board.includes('.');
+  const botQuestion = line && g.mode === 'bot' && g.turn !== g.me ? pickBotWinningQuestion() : null;
   return {
     ...g,
     board,
     lastMove: cell,
     moves: g.moves + 1,
     turn: 1 - g.turn,
-    ...(line ? { status: 'finished', winner: g.turn, winLine: line, reason: 'win' } : full ? { status: 'finished', winner: -1, reason: 'draw' } : {})
+    ...(line
+      ? {
+          status: 'finished',
+          winner: g.turn,
+          winLine: line,
+          reason: 'win',
+          ...(g.mode === 'bot'
+            ? {
+                prize: {
+                  eligible: true,
+                  mutualRomantic: false,
+                  allowCustom: true,
+                  hasIncognito: false,
+                  canReroll: false,
+                  rerollAsked: false,
+                  passed: false,
+                  myConnect: false,
+                  oppConnect: false,
+                  chatReady: false,
+                  ...(botQuestion
+                    ? {
+                        topic: botQuestion.topic,
+                        questionId: botQuestion.id,
+                        question: botQuestion.text,
+                        askedAt: new Date().toISOString()
+                      }
+                    : {})
+                }
+              }
+            : {})
+        }
+      : full
+        ? { status: 'finished', winner: -1, reason: 'draw' }
+        : {})
   };
 }
 
@@ -130,6 +166,12 @@ export const GamesScreen: React.FC<{
   const [drawLaunch, setDrawLaunch] = useState<{ id?: string } | undefined>(initial?.draw);
   const [drawLobby, setDrawLobby] = useState<DrawLobby | null>(null);
   const [incognito, setIncognitoState] = useState(() => store.get('yesminsk_game_incognito', '0') === '1');
+  const [targetGender, setTargetGenderState] = useState<GameTargetGender>(() => {
+    const v = store.get('yesminsk_game_target_gender', 'any');
+    return v === 'female' || v === 'male' ? v : 'any';
+  });
+  const [myGenderOpen, setMyGenderOpen] = useState(false);
+  const [savingGender, setSavingGender] = useState(false);
   const [level, setLevelState] = useState<BotLevel>(() => (store.get('yesminsk_game_level', 'easy') === 'normal' ? 'normal' : 'easy'));
   const [mine, setMine] = useState<GameView[]>([]);
   // С кем играем: выбор в меню запоминаем
@@ -145,6 +187,7 @@ export const GamesScreen: React.FC<{
   const foundRef = useRef<GameView | null>(null);
   foundRef.current = found;
   const incognitoRef = useRef(false);
+  const targetGenderRef = useRef<GameTargetGender>('any');
   const [searchStarted, setSearchStarted] = useState(0);
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState(false);
@@ -178,6 +221,7 @@ export const GamesScreen: React.FC<{
     rematchAsked410 || Boolean(game && game.mode !== 'bot' && game.status === 'finished' && (game.reason === 'left' || game.reason === 'resign'));
 
   incognitoRef.current = incognito;
+  targetGenderRef.current = incognito ? 'any' : targetGender;
   const setPick = (v: Pick) => {
     telegramService.haptic('selection');
     setPickState(v);
@@ -187,6 +231,19 @@ export const GamesScreen: React.FC<{
     telegramService.haptic('selection');
     setIncognitoState(v);
     store.set('yesminsk_game_incognito', v ? '1' : '0');
+    if (v && targetGender !== 'any') {
+      setTargetGenderState('any');
+      store.set('yesminsk_game_target_gender', 'any');
+    }
+  };
+  const setTargetGender = (v: GameTargetGender) => {
+    telegramService.haptic('selection');
+    setTargetGenderState(v);
+    store.set('yesminsk_game_target_gender', v);
+    if (v !== 'any' && incognito) {
+      setIncognitoState(false);
+      store.set('yesminsk_game_incognito', '0');
+    }
   };
   const setLevel = (v: BotLevel) => {
     telegramService.haptic('selection');
@@ -305,8 +362,10 @@ export const GamesScreen: React.FC<{
   const pollKey = (() => {
     if (!game || game.mode === 'bot' || game.status === 'cancelled') return null;
     if (game.status === 'finished') {
-      if (game.nextId || rematchGone) return null;
-      if (game.mode === 'invite' && !game.players[game.me]?.rematch && !game.players[1 - game.me]?.rematch) return null;
+      if (game.nextId) return null;
+      const prizeActive = Boolean(game.prize?.eligible && !game.prize.passed && !game.prize.chatReady);
+      if (rematchGone && !prizeActive) return null;
+      if (game.mode === 'invite' && !prizeActive && !game.players[game.me]?.rematch && !game.players[1 - game.me]?.rematch) return null;
       return `${game.id}:finished`;
     }
     return game.id;
@@ -335,7 +394,8 @@ export const GamesScreen: React.FC<{
         await visible();
         const g = gameRef.current;
         if (stop || !g || g.id !== id) break;
-        if (g.status === 'finished' && Date.now() - finishedSince > 70 * 1000) break; // «ещё партию» ждём не дольше минуты
+        const pollWindowMs = g.prize?.eligible && !g.prize.passed ? 10 * 60 * 1000 : 70 * 1000;
+        if (g.status === 'finished' && Date.now() - finishedSince > pollWindowMs) break;
         const started = Date.now();
         try {
           const next = await api.gameGet(id, { since: g.v ?? 0, wait: true, signal: ctrl.signal });
@@ -405,7 +465,7 @@ export const GamesScreen: React.FC<{
             setBgSearch(null);
           } else if (next.status !== 'searching') {
             // Заявка устарела или соперник ушёл, пока мы решали, — ищем заново
-            const again = await api.gameSearch(incognitoRef.current).catch(() => null);
+            const again = await api.gameSearch(incognitoRef.current, targetGenderRef.current).catch(() => null);
             if (stop) break;
             setFound(again?.status === 'active' ? again : null);
             setBgSearch(again?.status === 'searching' ? again : null);
@@ -564,7 +624,8 @@ export const GamesScreen: React.FC<{
     setSearchStarted(Date.now());
     setNow(Date.now());
     try {
-      const g = await api.gameSearch(incognito);
+      const effectiveTarget: GameTargetGender = incognito ? 'any' : targetGender;
+      const g = await api.gameSearch(incognito, effectiveTarget);
       if (g.status !== 'searching') {
         receive(g);
         return;
@@ -573,10 +634,30 @@ export const GamesScreen: React.FC<{
       setBgSearch(g);
       const cur = gameRef.current;
       if (!(cur?.mode === 'bot' && cur.status === 'active')) startBot(cur?.mode === 'bot' ? cur : null);
-    } catch (e) {
+    } catch (e: any) {
+      if (e?.data?.code === 'NEED_MY_GENDER') {
+        telegramService.haptic('warning');
+        setMyGenderOpen(true);
+        return;
+      }
       fail(e);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const chooseMyGenderAndSearch = async (g: 'female' | 'male') => {
+    if (savingGender) return;
+    telegramService.haptic('medium');
+    setSavingGender(true);
+    try {
+      await api.updateProfile({ gender: g, genderConfirmed: true });
+      setMyGenderOpen(false);
+      await startSearch();
+    } catch (e) {
+      fail(e);
+    } finally {
+      setSavingGender(false);
     }
   };
 
@@ -727,8 +808,9 @@ export const GamesScreen: React.FC<{
   // В «Морском бое» нижнее меню не показываем: там своя кнопка «Назад»
   const seaPhase = useCallback(() => onPhaseChange?.('game'), [onPhaseChange]);
 
-  // Главная кнопка: «Ещё партию» после окончания
+  // Главная кнопка: «Ещё партию» после окончания (пока разыгрывается победный вопрос, главное действие в карточке приза)
   const finished = game?.status === 'finished';
+  const prizeHoldsMain = Boolean(finished && game?.prize?.eligible && !game.prize.passed && !blockedDone);
   const iAskedRematch = Boolean(game && game.mode !== 'bot' && game.players[game.me]?.rematch && !game.nextId);
   const mainText = rematchGone ? (game?.mode === 'invite' ? T.inviteAgain : T.findNew) : iAskedRematch ? T.againWaiting : T.again;
   // В меню та же кнопка — «Играть» с тем, кого выбрали
@@ -738,7 +820,7 @@ export const GamesScreen: React.FC<{
     onClick: inMenu ? playPicked : again,
     enabled: inMenu ? !busy : !iAskedRematch && !(blockedDone && game?.mode === 'invite'),
     loading: inMenu ? busy : iAskedRematch,
-    active: inMenu || (phase === 'game' && finished && !(blockedDone && game?.mode === 'invite'))
+    active: inMenu || (phase === 'game' && finished && !prizeHoldsMain && !(blockedDone && game?.mode === 'invite'))
   });
 
   // ---------- Вид ----------
@@ -779,7 +861,40 @@ export const GamesScreen: React.FC<{
           <section>
             <h2 className="px-1 mb-2 text-cap font-bold uppercase tracking-wide text-zine-inkMuted">{T.whoPlays}</h2>
             <div className="space-y-2" role="radiogroup" aria-label={T.whoPlays}>
-              <PickRow icon={<Shuffle size={22} />} title={T.pickRandom} hint={T.pickRandomHint} selected={pick === 'random'} onClick={() => setPick('random')} />
+              <PickRow icon={<Shuffle size={22} />} title={T.pickRandom} hint={T.pickRandomHint} selected={pick === 'random'} onClick={() => setPick('random')}>
+                {pick === 'random' && (
+                  <div className="px-3 pb-3 -mt-0.5 space-y-1.5">
+                    <span className="block px-0.5 text-cap font-semibold text-zine-inkMuted">{T.targetGenderLabel}</span>
+                    <div className="flex gap-1.5" role="radiogroup" aria-label={T.targetGenderLabel}>
+                      {(
+                        [
+                          ['any', T.targetAny],
+                          ['female', T.targetFemale],
+                          ['male', T.targetMale]
+                        ] as [GameTargetGender, string][]
+                      ).map(([val, label]) => {
+                        const active = (incognito ? 'any' : targetGender) === val;
+                        return (
+                          <button
+                            key={val}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            onClick={() => setTargetGender(val)}
+                            className={`flex-1 min-h-[44px] px-2.5 rounded-full text-[14px] leading-5 font-semibold border whitespace-nowrap inline-flex items-center justify-center cursor-pointer active:scale-95 transition-transform ${
+                              active
+                                ? 'bg-zine-ink text-zine-paper border-zine-ink'
+                                : 'bg-transparent text-zine-ink border-zine-border'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </PickRow>
               <PickRow icon={<Bot size={22} />} title={T.pickBot} hint={T.pickBotHint} selected={pick === 'bot'} onClick={() => setPick('bot')}>
                 {pick === 'bot' && (
                   <div className="px-3 pb-3 -mt-1 flex gap-2">
@@ -886,7 +1001,13 @@ export const GamesScreen: React.FC<{
             <span className="absolute inset-0 rounded-full bg-zine-terracotta/15 animate-ping" />
             <span className="absolute inset-0 rounded-full bg-zine-terracotta/10 flex items-center justify-center text-[52px]">🎲</span>
           </div>
-          <h2 className="font-serif font-bold text-title text-zine-ink">{T.searching}</h2>
+          <h2 className="font-serif font-bold text-title text-zine-ink">
+            {!incognito && targetGender === 'female'
+              ? T.searchingFemale
+              : !incognito && targetGender === 'male'
+                ? T.searchingMale
+                : T.searching}
+          </h2>
           <p className="mt-2 text-sm2 text-zine-inkMuted">{T.searchingHint}</p>
           <p className="mt-3 text-body font-semibold tabular-nums text-zine-ink">{formatElapsed(now - searchStarted)}</p>
           {incognito && <p className="mt-2 text-cap text-zine-inkMuted">{T.incognitoBadge}</p>}
@@ -911,6 +1032,7 @@ export const GamesScreen: React.FC<{
           {game.mode === 'bot' && (bgSearch || found) && (
             <SearchBanner
               found={found}
+              targetGender={incognito ? 'any' : targetGender}
               elapsed={now - searchStarted}
               left={foundLeft}
               onCancel={stayWithBot}
@@ -919,7 +1041,13 @@ export const GamesScreen: React.FC<{
           )}
           <PlayersBar game={game} bubble={bubble} onOpen={(id) => openUser(id)} />
 
-          <div className="mt-1 mb-2 h-6 text-center text-sm2 font-semibold">
+          {game.status === 'active' && (
+            <p className="mt-1.5 px-2.5 py-1 rounded-full bg-zine-mustard/15 text-cap font-semibold text-zine-ink text-center truncate">
+              {T.stakeBadge}
+            </p>
+          )}
+
+          <div className="mt-1 mb-1.5 h-6 text-center text-sm2 font-semibold">
             {game.status === 'active' && (
               <span className={game.turn === game.me ? 'text-zine-terracotta' : 'text-zine-inkMuted'}>
                 {game.turn === game.me ? `${T.yourMove} ${game.me === 0 ? '✕' : '◯'}` : game.mode === 'bot' ? T.botThinking : T.theirMove}
@@ -972,9 +1100,11 @@ export const GamesScreen: React.FC<{
               game={game}
               rematchGone={rematchGone}
               blockedDone={blockedDone}
-              showMainFallback={!isNativeMain && !(blockedDone && game.mode === 'invite')}
+              prizeHoldsMain={prizeHoldsMain}
+              showMainFallback={(!isNativeMain || prizeHoldsMain) && !(blockedDone && game.mode === 'invite')}
               mainText={mainText}
               mainDisabled={iAskedRematch}
+              onGameUpdate={(next) => (next.mode === 'bot' ? setGame(next) : receive(next))}
               onAgain={again}
               onOther={startSearch}
               onMenu={() => {
@@ -990,6 +1120,31 @@ export const GamesScreen: React.FC<{
       )}
 
       {rulesOpen && <RulesSheet onClose={closeRules} />}
+      {myGenderOpen && (
+        <BottomSheet title={T.myGenderTitle} onClose={() => !savingGender && setMyGenderOpen(false)}>
+          <div className="pb-4 space-y-3">
+            <p className="text-body text-zine-ink">{T.myGenderHint}</p>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={savingGender}
+                onClick={() => chooseMyGenderAndSearch('female')}
+                className="h-12 rounded-full bg-zine-terracotta text-white text-body font-bold cursor-pointer disabled:opacity-60 active:scale-[0.98] transition-transform"
+              >
+                {T.myGenderFemale}
+              </button>
+              <button
+                type="button"
+                disabled={savingGender}
+                onClick={() => chooseMyGenderAndSearch('male')}
+                className="h-12 rounded-full bg-zine-terracotta text-white text-body font-bold cursor-pointer disabled:opacity-60 active:scale-[0.98] transition-transform"
+              >
+                {T.myGenderMale}
+              </button>
+            </div>
+          </div>
+        </BottomSheet>
+      )}
       {celebrate && <Celebration key={celebrate.key} kind={celebrate.kind} />}
     </div>
   );
@@ -1023,6 +1178,10 @@ const RulesSheet: React.FC<{ onClose: () => void }> = ({ onClose }) => (
   >
     <div className="pb-4 space-y-4">
       <p className="text-body text-zine-ink">{T.rulesGoal}</p>
+      <div className="p-3.5 rounded-zine-sm bg-zine-mustard/15 border border-zine-mustard/45 space-y-1">
+        <p className="text-body font-bold text-zine-ink">{T.rulesPrizeTitle}</p>
+        <p className="text-sm2 text-zine-ink leading-snug">{T.rulesPrizeText}</p>
+      </div>
       <div className="flex gap-2 justify-between">
         <RuleArt line={[10, 11, 12, 13, 14]} />
         <RuleArt line={[2, 7, 12, 17, 22]} />
@@ -1073,12 +1232,21 @@ const LobbyCard: React.FC<{ lobby: GameLobby | null; onToggleNotify: () => void 
 };
 
 // Партия с ботом, а фоном ищем человека: плашка сверху; нашёлся — «Играть с ним»
-const SearchBanner: React.FC<{ found: GameView | null; elapsed: number; left: number | null; onCancel: () => void; onGo: () => void }> = ({ found, elapsed, left, onCancel, onGo }) => {
+const SearchBanner: React.FC<{
+  found: GameView | null;
+  targetGender: GameTargetGender;
+  elapsed: number;
+  left: number | null;
+  onCancel: () => void;
+  onGo: () => void;
+}> = ({ found, targetGender, elapsed, left, onCancel, onGo }) => {
   if (!found) {
+    const label =
+      targetGender === 'female' ? T.bgSearchingFemale : targetGender === 'male' ? T.bgSearchingMale : T.bgSearching;
     return (
       <div className="mb-2 h-11 px-3 rounded-zine-sm bg-zine-card flex items-center gap-2 text-sm2">
         <span className="relative w-2.5 h-2.5 shrink-0 rounded-full bg-zine-sage game-live-dot" aria-hidden />
-        <span className="flex-1 min-w-0 truncate text-zine-ink font-semibold">{T.bgSearching}</span>
+        <span className="flex-1 min-w-0 truncate text-zine-ink font-semibold">{label}</span>
         <span className="tabular-nums text-zine-inkMuted">{formatElapsed(elapsed)}</span>
         <button onClick={onCancel} className="h-9 px-2 -mr-1 text-zine-inkMuted font-semibold cursor-pointer">
           {T.bgCancel}
@@ -1241,15 +1409,31 @@ export const ResultCard: React.FC<{
   game: GameView;
   rematchGone: boolean;
   blockedDone: boolean;
+  prizeHoldsMain?: boolean;
   showMainFallback: boolean;
   mainText: string;
   mainDisabled: boolean;
+  onGameUpdate?: (next: GameView) => void;
   onAgain: () => void;
   onOther: () => void;
   onMenu: () => void;
   onOpenProfile: (telegramId: number) => void;
   onBlock: () => void;
-}> = ({ game, rematchGone, blockedDone, showMainFallback, mainText, mainDisabled, onAgain, onOther, onMenu, onOpenProfile, onBlock }) => {
+}> = ({
+  game,
+  rematchGone,
+  blockedDone,
+  prizeHoldsMain = false,
+  showMainFallback,
+  mainText,
+  mainDisabled,
+  onGameUpdate = () => {},
+  onAgain,
+  onOther,
+  onMenu,
+  onOpenProfile,
+  onBlock
+}) => {
   const opp = game.players[1 - game.me];
   const won = game.winner === game.me;
   // Кто-то вышел из игры: без салюта и шуток, просто итог
@@ -1292,8 +1476,18 @@ export const ResultCard: React.FC<{
       {oppWantsAgain && <p className="mt-2 text-sm2 font-semibold text-zine-terracotta">{T.rematchAsked}</p>}
       {blockedDone && <p className="mt-2 text-sm2 text-zine-inkMuted">{T.blocked}</p>}
 
+      <FivePrizeCard game={game} blockedDone={blockedDone} onGameUpdate={onGameUpdate} onPlayLive={onOther} />
+
       {showMainFallback && (
-        <button onClick={onAgain} disabled={mainDisabled} className="mt-4 w-full h-12 rounded-full bg-zine-terracotta text-white text-body font-bold cursor-pointer disabled:opacity-60 active:scale-[0.98] transition-transform">
+        <button
+          onClick={onAgain}
+          disabled={mainDisabled}
+          className={`mt-4 w-full h-12 rounded-full text-body font-bold cursor-pointer disabled:opacity-60 active:scale-[0.98] transition-transform ${
+            prizeHoldsMain
+              ? 'bg-zine-card border border-zine-border text-zine-ink'
+              : 'bg-zine-terracotta text-white'
+          }`}
+        >
           {mainText}
         </button>
       )}
@@ -1309,7 +1503,7 @@ export const ResultCard: React.FC<{
         </button>
       </div>
 
-      {!blockedDone && <DuelAfter game={game} kind="five" />}
+      {!blockedDone && !game.prize?.eligible && <DuelAfter game={game} kind="five" />}
 
       {(canOpen || (game.mode !== 'bot' && !blockedDone)) && (
         <div className="mt-3 pt-3 border-t border-zine-border flex flex-wrap gap-2 justify-center">

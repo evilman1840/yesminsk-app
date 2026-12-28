@@ -2,7 +2,7 @@ import type { ClientAnalyticsEvent } from '../analytics/contract';
 import type { MeetupChatData, MeetupChatKind } from '../types';
 import type { Questionnaire } from '../profile/questionnaire';
 import { telegramService } from './telegram';
-import type { GameView, GameLobby, GameSummary, TractorMatchResult, SeaView, SeaLobby } from '../games/types';
+import type { GameView, GameLobby, GameSummary, GameTargetGender, TractorMatchResult, SeaView, SeaLobby } from '../games/types';
 import type { DrawLobby, DrawTurn, DrawComic, DrawSubmitResult } from '../games/drawTypes';
 import { UserProfile, CityStatus, LiveStatus, ActivityGoal, AppEvent, MonthHost, Gender, PreferredGender, PlaceItem, PlaceTipItem, EventPayload, EventTemplate, MeetupFormSource, WishItem, WishSummaryItem, WishWindow, PollData, MeetupStats, DemandPreviewData, ForYouItem } from '../types';
 import type { BelarusSettlement } from '../config/belarusCities';
@@ -1124,8 +1124,11 @@ class ApiService {
   // ==========================================
 
   // Встать в поиск случайного соперника (или вернуться в уже идущую партию)
-  async gameSearch(incognito: boolean): Promise<GameView> {
-    return this.request<GameView>('/games/search', { method: 'POST', body: JSON.stringify({ incognito }) });
+  async gameSearch(incognito: boolean, targetGender: GameTargetGender = 'any'): Promise<GameView> {
+    return this.request<GameView>('/games/search', {
+      method: 'POST',
+      body: JSON.stringify({ incognito, targetGender: incognito ? 'any' : targetGender })
+    });
   }
 
   // toTelegramId — позвать человека из «На связи»: бот напишет ему сам (delivered — дошло ли)
@@ -1200,6 +1203,26 @@ class ApiService {
 
   async gameBlock(id: string): Promise<void> {
     await this.request(`/games/${id}/block`, { method: 'POST' });
+  }
+
+  async gamePrizeAsk(id: string, body: { questionId?: string; text?: string }): Promise<GameView> {
+    return this.request<GameView>(`/games/${id}/prize/ask`, { method: 'POST', body: JSON.stringify(body) });
+  }
+
+  async gamePrizeReroll(id: string): Promise<GameView> {
+    return this.request<GameView>(`/games/${id}/prize/reroll`, { method: 'POST' });
+  }
+
+  async gamePrizePass(id: string): Promise<GameView> {
+    return this.request<GameView>(`/games/${id}/prize/pass`, { method: 'POST' });
+  }
+
+  async gamePrizeAnswer(id: string, text: string): Promise<GameView> {
+    return this.request<GameView>(`/games/${id}/prize/answer`, { method: 'POST', body: JSON.stringify({ text }) });
+  }
+
+  async gamePrizeConnect(id: string): Promise<GameView> {
+    return this.request<GameView>(`/games/${id}/prize/connect`, { method: 'POST' });
   }
 
   // «Морской бой»: то же, что у «Крестиков-Ноликов», плюс расстановка и выстрел

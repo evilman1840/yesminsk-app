@@ -3,7 +3,7 @@ import { Check } from 'lucide-react';
 import { GamePlayer } from '../../games/types';
 import { GAME_TEXTS as T } from '../../texts/games';
 import { DUEL_TEXTS as D } from '../../texts/hello';
-import { useGoTogether } from '../../context/connect';
+import { useOpenChat } from '../../context/openChat';
 import { telegramService } from '../../services/telegram';
 import { api } from '../../services/api';
 
@@ -86,35 +86,27 @@ export const SayBar: React.FC<{ label: string; reply: { text: string; key: strin
 );
 
 /**
- * После партии с человеком «На связи»: написать ему (фраза уже набрана) и «Пойдём вместе».
- * Проигравший выбирает, куда пойдёте — фраза зависит от итога
+ * После партии с человеком «На связи»: открыть встроенный личный чат в один клик.
  */
 export const DuelAfter: React.FC<{
   game: { id: string; source?: 'match'; me: number; winner: number; reason?: string; players: GamePlayer[] };
   kind: 'five' | 'sea';
 }> = ({ game, kind }) => {
-  const goTogether = useGoTogether();
+  const openChat = useOpenChat();
   const opp = game.players[1 - game.me];
   if (game.source !== 'match' || !opp?.telegramId || opp.incognito) return null;
-  const quit = game.reason === 'resign' || game.reason === 'left';
-  const phrase = quit || game.winner === -1 ? D.phraseDraw : game.winner === game.me ? D.phraseWin : D.phraseLose;
+  const cleanName = String(opp.name || 'Собеседник').split(' · ')[0];
   return (
     <div className="mt-3 pt-3 border-t border-zine-border flex flex-col gap-2">
       <button
-          onClick={async () => {
-            try {
-              const profile = await api.getPublicUser(opp.telegramId!);
-              if (!profile.username) return telegramService.alert('Написать в Telegram можно, пока вы оба на связи и у человека есть @username');
-              telegramService.haptic('medium');
-              api.gameWrote(game.id, kind);
-              telegramService.openChat(profile.username, phrase);
-            } catch (err: any) {
-              telegramService.alert(err?.message || 'Не удалось открыть переписку');
-            }
-          }}
-          className="w-full h-12 rounded-full bg-zine-terracotta text-white text-body font-bold cursor-pointer active:scale-[0.98] transition-transform"
-        >
-          {D.write}
+        onClick={() => {
+          telegramService.haptic('medium');
+          api.gameWrote(game.id, kind);
+          openChat?.({ id: opp.telegramId!, name: cleanName, avatarUrl: opp.avatar || undefined });
+        }}
+        className="w-full h-12 rounded-full bg-zine-terracotta text-white text-body font-bold cursor-pointer active:scale-[0.98] transition-transform"
+      >
+        {D.write}
       </button>
     </div>
   );

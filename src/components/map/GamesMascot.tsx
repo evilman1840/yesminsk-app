@@ -6,7 +6,7 @@ import { telegramService } from '../../services/telegram';
 export const MASCOT_KEY = 'yesminsk_games_mascot';
 const PHRASE_KEY = 'yesminsk_games_mascot_phrase';
 const KIND_KEY = 'yesminsk_games_mascot_kind';
-const PHRASES = ['Сыграем?', 'Партейку?', 'Кто кого?', 'Пять в ряд?', 'Скучно? Сыграем!', 'Сыграешь с нами?', 'Минутка на партию?'];
+const PHRASES = ['Сыграем на вопрос?', 'Победишь - спросишь!', 'Партия на вопрос?', 'Кто кого?', 'Пять в ряд?', 'Скучно? Сыграем!', 'Проигравший отвечает!'];
 const TRACTOR_PHRASES = ['Прокатимся?', 'Тр-тр, поехали?', 'Кто кого подрежет?', 'Оставим борозду?', 'Обгонишь меня?', 'Час пик в Минске!'];
 
 type Kind = 'five' | 'tractor';

@@ -15,6 +15,7 @@ export interface GamePlayer {
 
 export type GameStatus = 'searching' | 'waiting' | 'active' | 'finished' | 'cancelled';
 export type GameReason = 'win' | 'draw' | 'resign' | 'left' | 'expired';
+export type GameTargetGender = 'any' | 'female' | 'male';
 
 // Меню игр: живой счётчик
 export interface GameLobby {
@@ -27,6 +28,32 @@ export interface GameLobby {
   canMessage: boolean;
   eveningHour: number;
   eveningNow: boolean;
+}
+
+export type GamePrizeTopic = 'casual' | 'personal' | 'spicy' | 'custom';
+
+export interface GamePrizeView {
+  eligible: boolean;
+  mutualRomantic: boolean;
+  allowCustom: boolean;
+  hasIncognito: boolean;
+  topic?: GamePrizeTopic;
+  questionId?: string;
+  question?: string;
+  askedAt?: string;
+  canReroll: boolean;
+  rerollAsked: boolean;
+  passed: boolean;
+  answer?: string;
+  answeredAt?: string;
+  myConnect: boolean;
+  oppConnect: boolean;
+  chatReady: boolean;
+  chatPeer?: {
+    id: number;
+    name: string;
+    avatarUrl: string;
+  };
 }
 
 export interface GameView {
@@ -46,6 +73,7 @@ export interface GameView {
   winner: number;
   winLine?: number[];
   reason?: GameReason;
+  prize?: GamePrizeView;
   say?: { from: number; text: string; at: string };
   nextId?: string;
   players: GamePlayer[];

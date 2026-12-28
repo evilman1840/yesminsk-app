@@ -490,7 +490,7 @@ export const telegramService = {
   shareGameInvite(code: string) {
     openShare({
       title: 'Позвать сыграть',
-      text: 'Сыграем в «Крестики-Нолики»? Большое поле, собираем пять в ряд 🎲',
+      text: 'Сыграем в «Крестики-Нолики» на вопрос? Поле 10×10, пять в ряд: кто проиграл, тот отвечает 🎲',
       link: `https://gulyai.app/s/game_${code}`,
       postId: 'game_ttt'
     });
