@@ -7,6 +7,12 @@ export const randomId = (): string => {
   const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
   return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
 };
+const SESSION_NAVIGATION = new Set<AnalyticsElement>([
+  'nav_map', 'nav_people', 'nav_meetups', 'nav_games', 'nav_menu', 'nav_avatar',
+]);
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MINSK_OFFSET_MS = 3 * 60 * 60 * 1000;
+
 /** Counts only foreground time within 60 seconds of interaction. Injectable clock/transport for tests. */
 export class ActivityTracker {
   enabled = false;
@@ -21,12 +27,14 @@ export class ActivityTracker {
   private active = 0;
   private queue: ClientAnalyticsEvent[] = [];
   private seen = new Set<string>();
+  private navigationSeen = new Map<string, string>();
   private sending = false;
   private failures = 0;
   constructor(private send: AnalyticsSender, private now: () => number = Date.now, private uuid: () => string = randomId) { this.session = uuid(); }
   configure(enabled: boolean): void {
     if (this.enabled === enabled) return;
     this.enabled = enabled; this.queue = []; this.active = 0; this.failures = 0;
+    this.navigationSeen.clear();
     this.lastTick = this.lastAction = this.sessionLastAction = this.now();
     if (enabled) { this.view++; this.seen.clear(); this.viewRecorded=false; this.recordView(); }
   }
@@ -38,7 +46,11 @@ export class ActivityTracker {
   }
   interaction(): void {
     const now = this.now(); this.tick();
-    if (now-this.sessionLastAction > 30*60*1000) { this.commitTime(); this.session = this.uuid(); this.view++; this.seen.clear(); this.viewRecorded=false; if (this.enabled) this.recordView(); }
+    if (now-this.sessionLastAction > 30*60*1000) {
+      this.commitTime(); this.session = this.uuid(); this.view++; this.seen.clear(); this.viewRecorded=false;
+      this.navigationSeen.clear();
+      if (this.enabled) this.recordView();
+    }
     this.lastAction = this.sessionLastAction = now;
   }
   setVisible(visible: boolean): void {
@@ -63,6 +75,15 @@ export class ActivityTracker {
   }
   impression(element: AnalyticsElement, hasBadge?: boolean): void {
     if (!this.enabled || !this.visible || !ELEMENTS.includes(element)) return;
+    if (SESSION_NAVIGATION.has(element)) {
+      // Preserve daily reach in both UTC and Minsk, separately for each badge state.
+      const now = this.now();
+      const days = [Math.floor(now / DAY_MS), Math.floor((now + MINSK_OFFSET_MS) / DAY_MS)].join(':');
+      const key = [element, hasBadge].join(':');
+      if (this.navigationSeen.get(key) === days) return;
+      if (this.record('gulyai_element_seen', {element, has_badge: hasBadge})) this.navigationSeen.set(key, days);
+      return;
+    }
     const key = [this.view, element, hasBadge].join(':');
     if (this.seen.has(key)) return;
     if (this.record('gulyai_element_seen', {element, has_badge: hasBadge})) this.seen.add(key);

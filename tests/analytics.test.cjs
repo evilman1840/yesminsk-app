@@ -49,3 +49,64 @@ test('tags new meetup clicks without tagging impressions or other buttons', asyn
     ['gulyai_element_clicked', 'meetup_join', meetupId],
   ]);
 });
+
+test('only six navigation impressions span visits, while clicks, views and time stay intact', async () => {
+  const f = fixture();
+  const nav = ['nav_map', 'nav_people', 'nav_meetups', 'nav_games', 'nav_menu', 'nav_avatar'];
+  f.t.configure(true);
+  for (const screen of ['map', 'people', 'map']) {
+    f.t.setScreen(screen);
+    for (const element of nav) f.t.impression(element);
+    f.t.impression('nav_places');
+    f.t.impression('meetup_join');
+    f.t.click('nav_people');
+    f.advance(2000);
+  }
+  await f.t.flush();
+  const props = name => f.events().filter(e => e.event === name).map(e => e.properties);
+  assert.deepEqual(props('gulyai_element_seen').map(p => p.element),
+    [...nav, 'nav_places', 'meetup_join', 'nav_places', 'meetup_join', 'nav_places', 'meetup_join']);
+  for (const event of ['gulyai_element_clicked', 'gulyai_screen_viewed', 'gulyai_screen_active']) {
+    assert.deepEqual(props(event).map(p => p.screen), ['map', 'people', 'map']);
+  }
+  assert.deepEqual(props('gulyai_screen_active').map(p => p.active_ms), [2000, 2000, 2000]);
+});
+
+test('menu keeps each badge state once per session and resets on re-enable', async () => {
+  const f = fixture();
+  f.t.configure(true);
+  f.t.impression('nav_menu', false);
+  f.t.setScreen('people');
+  f.t.impression('nav_menu', true);
+  f.t.click('nav_menu', false);
+  f.t.setVisible(false);
+  f.t.setVisible(true);
+  f.t.impression('nav_menu', true);
+  f.advance(31 * 60000);
+  f.t.click('nav_menu', true);
+  await f.t.flush();
+  f.t.configure(false);
+  f.t.configure(true);
+  f.t.impression('nav_menu', true);
+  await f.t.flush();
+  const seen = f.events().filter(e => e.event === 'gulyai_element_seen');
+  assert.deepEqual(seen.map(e => e.properties.has_badge), [false, true, true, true]);
+  assert.notEqual(seen[1].session_id, seen[2].session_id);
+  assert.deepEqual(f.events().filter(e => e.event === 'gulyai_element_clicked').map(e => e.properties.has_badge), [false, true]);
+});
+
+for (const hour of [21, 24]) {
+  test('navigation reach resets at ' + hour + ':00 UTC without a new session', async () => {
+    const f = fixture();
+    f.advance(hour * 3600000 - 100000 - 1);
+    f.t.configure(true);
+    f.t.impression('nav_avatar');
+    f.advance(1);
+    f.t.impression('nav_avatar');
+    f.t.impression('nav_avatar');
+    await f.t.flush();
+    const seen = f.events().filter(e => e.event === 'gulyai_element_seen');
+    assert.equal(seen.length, 2);
+    assert.equal(seen[0].session_id, seen[1].session_id);
+  });
+}
