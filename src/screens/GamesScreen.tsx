@@ -136,7 +136,17 @@ export const GamesScreen: React.FC<{
   const openUser = useOpenUser();
   const home: Phase = 'hub'; // раздел начинается с меню из двух игр
   const [phase, setPhase] = useState<Phase>(
-    initial?.draw ? 'draw' : initial?.sea ? 'sea' : initial?.tractor ? 'tractorHome' : initial?.id || initial?.code || initial?.botCell !== undefined || initial?.search ? 'game' : home
+    initial?.draw
+      ? 'draw'
+      : initial?.sea
+        ? 'sea'
+        : initial?.tractor
+          ? 'tractorHome'
+          : initial?.fiveMenu
+            ? 'menu'
+            : initial?.id || initial?.code || initial?.botCell !== undefined || initial?.search
+              ? 'game'
+              : home
   );
   const [summary, setSummary] = useState<GameSummary | null>(null);
 
@@ -147,8 +157,11 @@ export const GamesScreen: React.FC<{
       firstInitial.current = false;
       return;
     }
-    const empty = initial && !initial.id && !initial.code && initial.botCell === undefined && !initial.search && !initial.tractor && !initial.sea && !initial.draw;
+    const empty = initial && !initial.id && !initial.code && initial.botCell === undefined && !initial.search && !initial.fiveMenu && !initial.tractor && !initial.sea && !initial.draw;
     if (empty) setPhase((p) => (p === 'menu' ? home : p));
+    if (initial?.fiveMenu) {
+      setPhase('menu');
+    }
     if (initial?.draw) {
       setDrawLaunch(initial.draw);
       setPhase('draw');
@@ -165,8 +178,13 @@ export const GamesScreen: React.FC<{
   const [seaLobby, setSeaLobby] = useState<SeaLobby | null>(null);
   const [drawLaunch, setDrawLaunch] = useState<{ id?: string } | undefined>(initial?.draw);
   const [drawLobby, setDrawLobby] = useState<DrawLobby | null>(null);
-  const [incognito, setIncognitoState] = useState(() => store.get('yesminsk_game_incognito', '0') === '1');
+  const [incognito, setIncognitoState] = useState(() =>
+    initial?.targetGender && initial.targetGender !== 'any' ? false : store.get('yesminsk_game_incognito', '0') === '1'
+  );
   const [targetGender, setTargetGenderState] = useState<GameTargetGender>(() => {
+    if (initial?.targetGender === 'female' || initial?.targetGender === 'male' || initial?.targetGender === 'any') {
+      return initial.targetGender;
+    }
     const v = store.get('yesminsk_game_target_gender', 'any');
     return v === 'female' || v === 'male' ? v : 'any';
   });
@@ -300,7 +318,7 @@ export const GamesScreen: React.FC<{
       setGame(applyMove(applyMove(g, FEED_BOT_CELL), initial.botCell));
     }
     // Из ленты «Кто-то ищет» или «с живым соперником»
-    else if (initial?.search) startSearch();
+    else if (initial?.search) startSearch(initial.targetGender);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -618,14 +636,16 @@ export const GamesScreen: React.FC<{
   };
 
   // Живой соперник: кто-то уже ждёт — сразу партия; никого — играем с ботом, а поиск идёт фоном
-  const startSearch = async () => {
+  const startSearch = async (overrideTarget?: GameTargetGender) => {
     telegramService.haptic('medium');
     setBusy(true);
     setSearchStarted(Date.now());
     setNow(Date.now());
     try {
-      const effectiveTarget: GameTargetGender = incognito ? 'any' : targetGender;
-      const g = await api.gameSearch(incognito, effectiveTarget);
+      const chosenTarget = overrideTarget ?? targetGender;
+      const useIncognito = chosenTarget !== 'any' ? false : incognito;
+      const effectiveTarget: GameTargetGender = useIncognito ? 'any' : chosenTarget;
+      const g = await api.gameSearch(useIncognito, effectiveTarget);
       if (g.status !== 'searching') {
         receive(g);
         return;
@@ -637,9 +657,11 @@ export const GamesScreen: React.FC<{
     } catch (e: any) {
       if (e?.data?.code === 'NEED_MY_GENDER') {
         telegramService.haptic('warning');
+        if (!gameRef.current) setPhase('menu');
         setMyGenderOpen(true);
         return;
       }
+      if (!gameRef.current) setPhase('menu');
       fail(e);
     } finally {
       setBusy(false);
@@ -1106,7 +1128,7 @@ export const GamesScreen: React.FC<{
               mainDisabled={iAskedRematch}
               onGameUpdate={(next) => (next.mode === 'bot' ? setGame(next) : receive(next))}
               onAgain={again}
-              onOther={startSearch}
+              onOther={() => startSearch()}
               onMenu={() => {
                 stopBg();
                 setGame(null);

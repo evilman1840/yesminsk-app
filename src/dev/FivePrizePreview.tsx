@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ResultCard, GamesScreen } from '../screens/GamesScreen';
-import { GameReel } from '../components/people/GameReel';
+import { GameReel, GameReelKind } from '../components/people/GameReel';
 import { GameView } from '../games/types';
 import { OpenChatContext } from '../context/openChat';
 
@@ -118,6 +118,7 @@ const makeGame = (tab: Tab): GameView => {
 
 export const FivePrizePreview: React.FC = () => {
   const [tab, setTab] = useState<Tab>('win-ask');
+  const [reelKind, setReelKind] = useState<GameReelKind>('prize');
   const [game, setGame] = useState<GameView>(() => makeGame('win-ask'));
   const [chatBanner, setChatBanner] = useState<string | null>(null);
 
@@ -165,8 +166,30 @@ export const FivePrizePreview: React.FC = () => {
             <GamesScreen onBack={() => pickTab('win-ask')} />
           </div>
         ) : tab === 'reel' ? (
-          <div className="h-[640px]">
-            <GameReel kind="mascots" onPlay={() => pickTab('games-ui')} onHide={() => {}} />
+          <div className="flex flex-col">
+            <div className="px-3 pt-2 flex gap-1.5 justify-center">
+              {(
+                [
+                  ['prize', 'Новинка: на вопрос'],
+                  ['move', 'Первый ход'],
+                  ['draw', 'Нарисуй!']
+                ] as [GameReelKind, string][]
+              ).map(([rk, rl]) => (
+                <button
+                  key={rk}
+                  type="button"
+                  onClick={() => setReelKind(rk)}
+                  className={`min-h-[34px] px-2.5 rounded-full text-cap font-semibold cursor-pointer ${
+                    reelKind === rk ? 'bg-zine-ink text-zine-paper' : 'bg-zine-card border border-zine-border text-zine-ink'
+                  }`}
+                >
+                  {rl}
+                </button>
+              ))}
+            </div>
+            <div className="h-[660px]">
+              <GameReel key={reelKind} kind={reelKind} onPlay={() => pickTab('games-ui')} onHide={() => {}} />
+            </div>
           </div>
         ) : (
           <div className="p-3 pb-8">
