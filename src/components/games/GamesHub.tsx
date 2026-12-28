@@ -35,7 +35,7 @@ export const GamesHub: React.FC<{
     fn();
   };
   return (
-    <main className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 flex flex-col gap-3">
+    <main className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 flex flex-col gap-3 [&>*]:shrink-0">
       {topSlot}
 
       <GameCard

@@ -59,7 +59,7 @@ export const GAME_TEXTS = {
     ['spicy', '🌶 Острое', '«Что в человеке цепляет тебя с первых минут общения?»']
   ] as ['casual' | 'personal' | 'spicy', string, string][],
   menuRulesLink: 'Правила за 15 сек ›',
-  stakeBadge: '🎁 На кону: победитель задаёт вопрос, проигравший отвечает',
+  stakeBadge: '🎁 На кону: победитель задаёт вопрос!',
   whoPlays: 'С кем сыграем',
   play: '🎲 Играть на вопрос',
   playWithGender: (g: 'any' | 'female' | 'male') =>
@@ -282,6 +282,7 @@ export const GAME_TEXTS = {
 
   // Быстрый поиск: 30-минутный столик, сквозная полоска и онлайн-маячок
   standbyActiveNote: '🔔 Столик открыт 30 мин: можно листать анкеты или закрыть игру, бот позовёт в Telegram',
+  standbyCompactSub: '🔔 Столик открыт 30 мин',
   standbyEnableBtn: '🔔 Позвать в Telegram, если выйду (30 мин)',
   standbyEnabledToast: 'Готово! Подержим столик 30 минут и позовём в Telegram',
   lobbyWaitingCall: 'Нажми «Играть на вопрос», и партия начнётся сразу!',

@@ -146,7 +146,7 @@ export const FivePrizePreview: React.FC = () => {
 
   return (
     <OpenChatContext.Provider value={(peer) => setChatBanner(`Открыт личный чат с ${peer.name} (#${peer.id})`)}>
-      <div className="min-h-[100dvh] bg-zine-paper text-zine-ink font-sans flex flex-col max-w-[420px] mx-auto">
+      <div className="h-[100dvh] overflow-hidden bg-zine-paper text-zine-ink font-sans flex flex-col max-w-[420px] mx-auto">
         <div className="p-2 flex flex-wrap gap-1.5 bg-zine-card border-b border-zine-border">
           {(
             [

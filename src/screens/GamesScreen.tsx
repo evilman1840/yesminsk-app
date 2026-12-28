@@ -971,7 +971,7 @@ export const GamesScreen: React.FC<{
       )}
 
       {phase === 'menu' && (
-        <main className="flex-1 overflow-y-auto px-4 pb-5 space-y-3.5">
+        <main className="flex-1 min-h-0 overflow-y-auto px-4 pb-5 space-y-3.5">
           {(bgSearch || found) && (
             <SearchBanner
               found={found}
@@ -1248,9 +1248,10 @@ export const GamesScreen: React.FC<{
       )}
 
       {phase === 'game' && game && (
-        <main className="flex-1 overflow-y-auto px-3 pb-4 flex flex-col">
+        <main className="flex-1 min-h-0 overflow-y-auto px-3 pb-4 flex flex-col [&>*]:shrink-0">
           {game.mode === 'bot' && (bgSearch || found) && (
             <SearchBanner
+              compact
               found={found}
               search={bgSearch}
               targetGender={incognito ? 'any' : targetGender}
@@ -1264,7 +1265,7 @@ export const GamesScreen: React.FC<{
           <PlayersBar game={game} bubble={bubble} onOpen={(id) => openUser(id)} />
 
           {game.status === 'active' && (
-            <p className="mt-1.5 px-2.5 py-1 rounded-full bg-zine-mustard/15 text-cap font-semibold text-zine-ink text-center truncate">
+            <p className="shrink-0 mt-1.5 px-3 py-1 rounded-full bg-zine-mustard/15 text-[12px] leading-4 font-semibold text-zine-ink text-center">
               {T.stakeBadge}
             </p>
           )}
@@ -1434,23 +1435,29 @@ export const SearchBanner: React.FC<{
   targetGender: GameTargetGender;
   elapsed: number;
   left: number | null;
+  compact?: boolean;
   onCancel: () => void;
   onGo: () => void;
   onOpenWarmup?: () => void;
   onEnableStandby?: () => void;
-}> = ({ found, search, targetGender, elapsed, left, onCancel, onGo, onOpenWarmup, onEnableStandby }) => {
+}> = ({ found, search, targetGender, elapsed, left, compact = false, onCancel, onGo, onOpenWarmup, onEnableStandby }) => {
   if (!found) {
     const effTarget = search?.targetGender || targetGender;
     const label =
       effTarget === 'female' ? T.bgSearchingFemale : effTarget === 'male' ? T.bgSearchingMale : T.bgSearching;
     const hasStandby = Boolean(search?.standbyUntil);
     return (
-      <div className="mb-1 rounded-zine-sm bg-zine-sage/15 border border-zine-sage/45 overflow-hidden text-sm2">
+      <div className="shrink-0 mb-2 rounded-zine-sm bg-zine-sage/15 border border-zine-sage/45 text-sm2">
         <div className="min-h-[48px] px-3 py-1.5 flex items-center gap-2">
           <span className="relative w-2.5 h-2.5 shrink-0 rounded-full bg-zine-sage game-live-dot" aria-hidden />
           <span className="flex-1 min-w-0">
-            <span className="block truncate text-zine-ink font-bold">{label}</span>
-            <span className="block text-cap tabular-nums text-zine-inkMuted">{formatElapsed(elapsed)}</span>
+            <span className="flex items-center gap-1.5">
+              <span className="truncate text-zine-ink font-bold">{label}</span>
+              <span className="shrink-0 text-cap tabular-nums text-zine-inkMuted">· {formatElapsed(elapsed)}</span>
+            </span>
+            {compact && hasStandby && (
+              <span className="block text-[12px] leading-4 text-zine-inkMuted truncate">{T.standbyCompactSub}</span>
+            )}
           </span>
           {onOpenWarmup && (
             <button
@@ -1474,27 +1481,29 @@ export const SearchBanner: React.FC<{
             <span>{T.bgCancel}</span>
           </button>
         </div>
-        <div className="px-3 pb-2.5">
-          {hasStandby ? (
-            <p className="text-cap text-zine-inkMuted leading-snug">{T.standbyActiveNote}</p>
-          ) : (
-            onEnableStandby && (
-              <button
-                type="button"
-                onClick={onEnableStandby}
-                className="w-full min-h-[40px] px-3 py-1.5 rounded-full bg-zine-cardElevated border border-zine-border text-cap font-bold text-zine-terracotta cursor-pointer active:scale-[0.98] transition-transform"
-              >
-                {T.standbyEnableBtn}
-              </button>
-            )
-          )}
-        </div>
+        {(!compact || !hasStandby) && (hasStandby || onEnableStandby) && (
+          <div className="px-3 pb-2.5">
+            {hasStandby ? (
+              <p className="text-cap text-zine-inkMuted leading-snug">{T.standbyActiveNote}</p>
+            ) : (
+              onEnableStandby && (
+                <button
+                  type="button"
+                  onClick={onEnableStandby}
+                  className="w-full min-h-[40px] px-3 py-1.5 rounded-full bg-zine-cardElevated border border-zine-border text-cap font-bold text-zine-terracotta cursor-pointer active:scale-[0.98] transition-transform"
+                >
+                  {T.standbyEnableBtn}
+                </button>
+              )
+            )}
+          </div>
+        )}
       </div>
     );
   }
   const opp = found.players[1 - found.me];
   return (
-    <div className="mb-2 p-3 rounded-zine bg-zine-sage/15 border border-zine-sage/50 fade-swap">
+    <div className="shrink-0 mb-2 p-3 rounded-zine bg-zine-sage/15 border border-zine-sage/50 fade-swap">
       <div className="flex items-center gap-2.5">
         <Avatar player={opp} size={36} />
         <span className="flex-1 min-w-0">
