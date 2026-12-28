@@ -344,7 +344,9 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
   );
 
   const loadLiveTip = useCallback(
-    async (refresh = false, openAfter = true, autoLaunch = false) => {
+    async (via: 'open' | 'auto' | 'more' | 'reopen', openAfter = true) => {
+      const autoLaunch = via === 'auto';
+      const refresh = via === 'more' || via === 'reopen';
       if (previewMode) {
         const demo = LOCAL_FALLBACK_TIPS[refresh ? 1 : 0];
         setTip(demo);
@@ -356,7 +358,7 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
 
       setLoadingTip(true);
       try {
-        const result = await api.getIskraTip(refresh);
+        const result = await api.getIskraTip(via);
         const hints = invitationSettings(telegramService.getUser()?.id || 0);
         const res = result.action === 'open_share' && !hints.due ? LOCAL_FALLBACK_TIPS[0] : result;
         const key = tipKeyOf(res);
@@ -439,7 +441,7 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       markSessionShown();
       markAutoCheckedNow();
-      loadLiveTip(false, true, true);
+      loadLiveTip('auto');
     }, 3500);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -529,7 +531,7 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
       speak(sample.text, TALK_FRAMES_BY_POSE[sample.pose], sample.pose);
       return;
     }
-    loadLiveTip(false, true, false);
+    loadLiveTip('open');
   };
 
   const handleConfirmRename = () => {
@@ -537,7 +539,7 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
     writeStoredKey(RENAME_SEEN_KEY, '1');
     markSessionShown();
     setIsRenameNotice(false);
-    loadLiveTip(false, true, false);
+    loadLiveTip('open');
   };
 
   const handleTipAction = () => {
@@ -598,7 +600,7 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
         const doneWithTip = actedOnTip || readStoredKey(ACTED_TIP_KEY) === key || readStoredKey(SEEN_TIP_KEY) === key;
         if (doneWithTip) {
           if (tip.canRefresh) {
-            loadLiveTip(true, true);
+            loadLiveTip('reopen');
           } else {
             showTiredHumor();
           }
@@ -606,7 +608,7 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
           climbOutAndSpeak(tip.text, TALK_FRAMES_BY_POSE[tip.pose], tip.pose);
         }
       } else {
-        loadLiveTip(false, true);
+        loadLiveTip('open');
       }
       return;
     }
@@ -854,7 +856,7 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
                         });
                       }
                       if (tip.canRefresh) {
-                        loadLiveTip(true, true);
+                        loadLiveTip('more');
                       } else {
                         showTiredHumor();
                       }

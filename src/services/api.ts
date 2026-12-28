@@ -1341,9 +1341,10 @@ class ApiService {
     return this.request<{ ok: boolean }>(`/draw/${id}/send-card`, { method: 'POST' });
   }
 
-  // Персональный совет Ани (НЕ)Сводника на Карте (Claude Sonnet + кэш на сервере)
-  async getIskraTip(refresh = false): Promise<IskraTipResponse> {
-    return this.request<IskraTipResponse>(`/iskra/tip${refresh ? '?refresh=1' : ''}`, {}, true);
+  // The label only distinguishes entry points for aggregate cost reporting.
+  async getIskraTip(via: 'open' | 'auto' | 'more' | 'reopen'): Promise<IskraTipResponse> {
+    const refresh = via === 'more' || via === 'reopen';
+    return this.request<IskraTipResponse>('/iskra/tip?' + (refresh ? 'refresh=1&' : '') + 'via=' + via, {}, true);
   }
 
   // Предложить место в раздел «Скидки для своих» (уходит команде в Telegram-бот)
