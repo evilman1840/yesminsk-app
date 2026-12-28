@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { ResultCard, GamesScreen } from '../screens/GamesScreen';
+import { ResultCard, GamesScreen, SearchBanner } from '../screens/GamesScreen';
 import { GameReel, GameReelKind } from '../components/people/GameReel';
+import { FiveTopToasts, GlobalFiveSearchStrip } from '../components/games/FiveBeaconOverlay';
+import { TabBar } from '../components/ui/TabBar';
 import { GameView } from '../games/types';
 import { OpenChatContext } from '../context/openChat';
 
-type Tab = 'win-ask' | 'lose-answer' | 'dialog-ready' | 'incognito-reveal' | 'games-ui' | 'reel';
+type Tab = 'win-ask' | 'lose-answer' | 'dialog-ready' | 'incognito-reveal' | 'games-ui' | 'reel' | 'fast-match';
 
 const baseBoard = '.'.repeat(42) + 'xxxxx' + '.'.repeat(53);
 
@@ -119,6 +121,7 @@ const makeGame = (tab: Tab): GameView => {
 export const FivePrizePreview: React.FC = () => {
   const [tab, setTab] = useState<Tab>('win-ask');
   const [reelKind, setReelKind] = useState<GameReelKind>('prize');
+  const [toastKind, setToastKind] = useState<'beacon' | 'found'>('beacon');
   const [game, setGame] = useState<GameView>(() => makeGame('win-ask'));
   const [chatBanner, setChatBanner] = useState<string | null>(null);
 
@@ -139,7 +142,8 @@ export const FivePrizePreview: React.FC = () => {
               ['dialog-ready', '3. Диалог'],
               ['incognito-reveal', '4. Инкогнито'],
               ['games-ui', '5. Меню игр'],
-              ['reel', '6. В ленте']
+              ['reel', '6. В ленте'],
+              ['fast-match', '7. Маячок']
             ] as [Tab, string][]
           ).map(([k, label]) => (
             <button
@@ -189,6 +193,58 @@ export const FivePrizePreview: React.FC = () => {
             </div>
             <div className="h-[660px]">
               <GameReel key={reelKind} kind={reelKind} onPlay={() => pickTab('games-ui')} onHide={() => {}} />
+            </div>
+          </div>
+        ) : tab === 'fast-match' ? (
+          <div className="flex-1 flex flex-col justify-between min-h-[680px] relative pt-24">
+            <FiveTopToasts
+              foundMatch={toastKind === 'found' ? makeGame('win-ask') : null}
+              beacon={toastKind === 'beacon' ? { seekerKey: 'demo-1', sameCity: true, liveNow: true, count: 1 } : null}
+              suppressedByOtherToast={false}
+              onJoinFound={() => setChatBanner('Переход к найденной партии!')}
+              onDismissFound={() => {}}
+              onPlayBeacon={() => setChatBanner('Вход в ждущую партию!')}
+              onDismissBeacon={() => {}}
+            />
+            <div className="px-4 space-y-4">
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setToastKind('beacon')}
+                  className={`flex-1 min-h-[44px] rounded-full text-sm2 font-bold border cursor-pointer ${
+                    toastKind === 'beacon' ? 'bg-zine-terracotta text-white border-zine-terracotta' : 'bg-zine-card border-zine-border text-zine-ink'
+                  }`}
+                >
+                  Тост: маячок онлайну
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setToastKind('found')}
+                  className={`flex-1 min-h-[44px] rounded-full text-sm2 font-bold border cursor-pointer ${
+                    toastKind === 'found' ? 'bg-zine-terracotta text-white border-zine-terracotta' : 'bg-zine-card border-zine-border text-zine-ink'
+                  }`}
+                >
+                  Тост: пара нашлась!
+                </button>
+              </div>
+              <SearchBanner
+                found={null}
+                search={{ ...makeGame('win-ask'), status: 'searching', targetGender: 'female', standbyUntil: new Date(Date.now() + 1800000).toISOString() }}
+                targetGender="female"
+                elapsed={42000}
+                left={null}
+                onCancel={() => {}}
+                onGo={() => {}}
+              />
+            </div>
+            <div className="mt-auto">
+              <GlobalFiveSearchStrip
+                search={{ ...makeGame('win-ask'), status: 'searching', targetGender: 'female', standbyUntil: new Date(Date.now() + 1800000).toISOString() }}
+                startedAt={Date.now() - 42000}
+                onOpenGames={() => pickTab('games-ui')}
+                onCancel={() => {}}
+              />
+              <TabBar current="feed" onNavigate={() => {}} badges={{ games: 1 }} highlight="games" nudge="games" />
             </div>
           </div>
         ) : (

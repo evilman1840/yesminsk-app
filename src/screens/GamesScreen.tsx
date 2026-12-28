@@ -9,6 +9,7 @@ import { useBackButton, useMainButton } from '../hooks/useTelegram';
 import { shrinkGamesMascot } from '../components/map/GamesMascot';
 import { GameLaunch, FEED_BOT_CELL } from '../components/people/GameReel';
 import { useOpenUser } from '../context/openUser';
+import { useFiveSearch } from '../context/fiveSearch';
 import { GAME_TEXTS as T } from '../texts/games';
 import { GameView, GamePlayer, GameLobby, GameSummary, GameTargetGender } from '../games/types';
 import { askBotAccess } from '../services/botAccess';
@@ -134,6 +135,7 @@ export const GamesScreen: React.FC<{
   onPhaseChange?: (phase: 'menu' | 'search' | 'game') => void; // в меню видно нижнее меню, в партии — нет
 }> = ({ initial, onBack, onPhaseChange }) => {
   const openUser = useOpenUser();
+  const fiveSearch = useFiveSearch();
   const home: Phase = 'hub'; // раздел начинается с меню из двух игр
   const [phase, setPhase] = useState<Phase>(
     initial?.draw
@@ -161,6 +163,14 @@ export const GamesScreen: React.FC<{
     if (empty) setPhase((p) => (p === 'menu' ? home : p));
     if (initial?.fiveMenu) {
       setPhase('menu');
+    }
+    if (initial?.id) {
+      fiveSearch?.reportFound(null);
+      fiveSearch?.reportSearch(null);
+      api.gameGet(initial.id).then(receive).catch((e) => { fail(e); setPhase('menu'); });
+    }
+    if (initial?.search) {
+      startSearch(initial.targetGender);
     }
     if (initial?.draw) {
       setDrawLaunch(initial.draw);
@@ -199,14 +209,14 @@ export const GamesScreen: React.FC<{
   });
   const [lobby, setLobby] = useState<GameLobby | null>(null);
   // Ищем живого соперника, пока идёт партия с ботом; нашёлся — предлагаем перейти
-  const [bgSearch, setBgSearch] = useState<GameView | null>(null);
-  const [found, setFound] = useState<GameView | null>(null);
+  const [bgSearch, setBgSearch] = useState<GameView | null>(() => fiveSearch?.activeSearch ?? null);
+  const [found, setFound] = useState<GameView | null>(() => fiveSearch?.foundMatch ?? null);
   const [foundLeft, setFoundLeft] = useState<number | null>(null);
   const foundRef = useRef<GameView | null>(null);
   foundRef.current = found;
   const incognitoRef = useRef(false);
   const targetGenderRef = useRef<GameTargetGender>('any');
-  const [searchStarted, setSearchStarted] = useState(0);
+  const [searchStarted, setSearchStarted] = useState(() => fiveSearch?.searchStartedAt || Date.now());
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState(false);
   const [rematchAsked410, setRematchGone] = useState(false);
@@ -300,9 +310,13 @@ export const GamesScreen: React.FC<{
       setBlockedDone(false);
     }
     setGame(next);
+    if (next.mode !== 'bot' && next.status === 'active') {
+      fiveSearch?.reportSearch(null);
+      fiveSearch?.reportFound(null);
+    }
     if (next.status === 'searching') setPhase('search');
     else if (next.status !== 'cancelled') setPhase('game');
-  }, []);
+  }, [fiveSearch]);
 
   // Открыли по ссылке: «Твой ход» от бота или приглашение знакомого.
   // Только один раз: второй поиск или вход перехватил бы уже найденную пару
@@ -448,8 +462,19 @@ export const GamesScreen: React.FC<{
     };
     const onClose = () => {
       const g = gameRef.current;
-      if (liveId && g?.id === liveId && (g.status === 'active' || g.status === 'searching')) api.gameLeave(liveId, true).catch(() => {});
-      if (bgId) api.gameLeave(bgId, true).catch(() => {});
+      // Живую партию при закрытии приложения завершаем, а открытый 30-минутный столик (standbyUntil) оставляем жить!
+      if (liveId && g?.id === liveId) {
+        if (g.status === 'active' || (g.status === 'searching' && !g.standbyUntil)) {
+          api.gameLeave(liveId, true).catch(() => {});
+        }
+      }
+      if (bgId) {
+        if (foundRef.current?.id === bgId) {
+          api.gameLeave(bgId, true).catch(() => {});
+        } else if (bgSearch?.id === bgId && !bgSearch.standbyUntil) {
+          api.gameLeave(bgId, true).catch(() => {});
+        }
+      }
     };
     document.addEventListener('visibilitychange', onHide);
     window.addEventListener('pagehide', onClose);
@@ -481,13 +506,19 @@ export const GamesScreen: React.FC<{
             if (!foundRef.current) telegramService.haptic('success');
             setFound(next);
             setBgSearch(null);
+            fiveSearch?.reportSearch(null);
           } else if (next.status !== 'searching') {
             // Заявка устарела или соперник ушёл, пока мы решали, — ищем заново
             const again = await api.gameSearch(incognitoRef.current, targetGenderRef.current).catch(() => null);
             if (stop) break;
             setFound(again?.status === 'active' ? again : null);
-            setBgSearch(again?.status === 'searching' ? again : null);
+            const nextSearch = again?.status === 'searching' ? again : null;
+            setBgSearch(nextSearch);
+            fiveSearch?.reportSearch(nextSearch);
             break;
+          } else {
+            setBgSearch(next);
+            fiveSearch?.reportSearch(next);
           }
         } catch {
           if (stop) break;
@@ -508,9 +539,11 @@ export const GamesScreen: React.FC<{
     setFound(null);
     setBgSearch(null);
     setFoundLeft(null);
+    fiveSearch?.reportSearch(null);
+    fiveSearch?.reportFound(null);
     telegramService.haptic('medium');
     receive(f);
-  }, [receive]);
+  }, [receive, fiveSearch]);
   useEffect(() => {
     if (!found) return;
     const g = gameRef.current;
@@ -527,10 +560,11 @@ export const GamesScreen: React.FC<{
     if (foundLeft !== null && foundLeft <= 0) switchToFound();
   }, [foundLeft, switchToFound]);
 
-  // Хватит искать: отменяем заявку (или найденную партию — соперник увидит «вышел из игры»)
+  // Хватит искать: явно отменяем заявку (или найденную партию — соперник увидит «вышел из игры»)
   const stopBg = () => {
     const id = foundRef.current?.id || bgSearch?.id;
     if (id) api.gameLeave(id).catch(() => {});
+    fiveSearch?.cancelSearch(id);
     setFound(null);
     setBgSearch(null);
     setFoundLeft(null);
@@ -647,11 +681,14 @@ export const GamesScreen: React.FC<{
       const effectiveTarget: GameTargetGender = useIncognito ? 'any' : chosenTarget;
       const g = await api.gameSearch(useIncognito, effectiveTarget);
       if (g.status !== 'searching') {
+        fiveSearch?.reportSearch(null);
+        fiveSearch?.reportFound(null);
         receive(g);
         return;
       }
       setFound(null);
       setBgSearch(g);
+      fiveSearch?.reportSearch(g);
       const cur = gameRef.current;
       if (!(cur?.mode === 'bot' && cur.status === 'active')) startBot(cur?.mode === 'bot' ? cur : null);
     } catch (e: any) {
@@ -706,7 +743,10 @@ export const GamesScreen: React.FC<{
 
   const cancelCurrent = async () => {
     const g = gameRef.current;
-    if (g && g.mode !== 'bot' && (g.status === 'searching' || g.status === 'waiting')) api.gameLeave(g.id).catch(() => {});
+    if (g && g.mode !== 'bot' && (g.status === 'searching' || g.status === 'waiting')) {
+      api.gameLeave(g.id).catch(() => {});
+      fiveSearch?.cancelSearch(g.id);
+    }
     setGame(null);
     setPhase('menu');
   };
@@ -799,7 +839,7 @@ export const GamesScreen: React.FC<{
     }
   };
 
-  // «Назад»: из партии — в меню (живую партию со случайным игроком — только сдавшись), из меню — из игр
+  // «Назад»: из живой партии — только сдавшись; из разминки с ботом фоновый поиск НЕ убиваем, чтобы столик продолжал искать!
   const back = async () => {
     const g = gameRef.current;
     if (phase === 'draw') return setPhase(home);
@@ -809,7 +849,7 @@ export const GamesScreen: React.FC<{
     if (phase === 'hub') return onBack();
     if (phase === 'menu') return setPhase(home);
     if (phase === 'search') return cancelCurrent();
-    stopBg();
+    if (foundRef.current) stopBg();
     if (g && g.mode !== 'bot' && g.status === 'active') {
       if (!(await telegramService.confirm(T.leaveLive, { okText: T.leaveYes, destructive: true }))) return;
       api.gameLeave(g.id).catch(() => {});
@@ -845,7 +885,11 @@ export const GamesScreen: React.FC<{
     active: inMenu || (phase === 'game' && finished && !prizeHoldsMain && !(blockedDone && game?.mode === 'invite'))
   });
 
-  // ---------- Вид ----------
+  const turnOnStandby = async () => {
+    if (!bgSearch?.id || !fiveSearch) return;
+    const updated = await fiveSearch.enableStandby(bgSearch.id);
+    if (updated) setBgSearch(updated);
+  };
 
   return (
     <div className="flex flex-col h-full w-full bg-zine-paper overflow-hidden select-none">
@@ -871,6 +915,18 @@ export const GamesScreen: React.FC<{
 
       {phase === 'menu' && (
         <main className="flex-1 overflow-y-auto px-4 pb-4 space-y-3">
+          {(bgSearch || found) && (
+            <SearchBanner
+              found={found}
+              search={bgSearch}
+              targetGender={incognito ? 'any' : targetGender}
+              elapsed={now - searchStarted}
+              left={foundLeft}
+              onCancel={stayWithBot}
+              onGo={switchToFound}
+              onEnableStandby={turnOnStandby}
+            />
+          )}
           {/* Что за игра: маленькая картинка поля и одна строка; нажал — правила */}
           <button onClick={openRules} className="w-full p-2.5 rounded-zine bg-zine-cardElevated border border-zine-border flex items-center gap-3 text-left cursor-pointer active:scale-[0.99] transition-transform">
             <MiniBoardArt className="w-14 shrink-0" />
@@ -1054,11 +1110,13 @@ export const GamesScreen: React.FC<{
           {game.mode === 'bot' && (bgSearch || found) && (
             <SearchBanner
               found={found}
+              search={bgSearch}
               targetGender={incognito ? 'any' : targetGender}
               elapsed={now - searchStarted}
               left={foundLeft}
               onCancel={stayWithBot}
               onGo={switchToFound}
+              onEnableStandby={turnOnStandby}
             />
           )}
           <PlayersBar game={game} bubble={bubble} onOpen={(id) => openUser(id)} />
@@ -1130,7 +1188,7 @@ export const GamesScreen: React.FC<{
               onAgain={again}
               onOther={() => startSearch()}
               onMenu={() => {
-                stopBg();
+                if (foundRef.current) stopBg();
                 setGame(null);
                 setPhase('menu');
               }}
@@ -1238,7 +1296,11 @@ const LobbyCard: React.FC<{ lobby: GameLobby | null; onToggleNotify: () => void 
           {live && <span className="relative w-2.5 h-2.5 shrink-0 rounded-full bg-zine-sage game-live-dot" aria-hidden />}
           <span className="min-w-0">{line}</span>
         </p>
-        {lobby && <p className="mt-0.5 text-cap text-zine-inkMuted">{lobby.eveningNow ? T.eveningNow : T.eveningLater(lobby.eveningHour)}</p>}
+        {lobby && lobby.searching > 0 ? (
+          <p className="mt-0.5 text-cap font-semibold text-zine-sage">{T.lobbyWaitingCall}</p>
+        ) : (
+          lobby && <p className="mt-0.5 text-cap text-zine-inkMuted">{lobby.eveningNow ? T.eveningNow : T.eveningLater(lobby.eveningHour)}</p>
+        )}
       </div>
       {lobby && (
         <button onClick={onToggleNotify} role="switch" aria-checked={lobby.notify} className="w-full px-3.5 py-2.5 border-t border-zine-border/70 flex items-center gap-3 text-left cursor-pointer">
@@ -1254,25 +1316,46 @@ const LobbyCard: React.FC<{ lobby: GameLobby | null; onToggleNotify: () => void 
 };
 
 // Партия с ботом, а фоном ищем человека: плашка сверху; нашёлся — «Играть с ним»
-const SearchBanner: React.FC<{
+export const SearchBanner: React.FC<{
   found: GameView | null;
+  search?: GameView | null;
   targetGender: GameTargetGender;
   elapsed: number;
   left: number | null;
   onCancel: () => void;
   onGo: () => void;
-}> = ({ found, targetGender, elapsed, left, onCancel, onGo }) => {
+  onEnableStandby?: () => void;
+}> = ({ found, search, targetGender, elapsed, left, onCancel, onGo, onEnableStandby }) => {
   if (!found) {
+    const effTarget = search?.targetGender || targetGender;
     const label =
-      targetGender === 'female' ? T.bgSearchingFemale : targetGender === 'male' ? T.bgSearchingMale : T.bgSearching;
+      effTarget === 'female' ? T.bgSearchingFemale : effTarget === 'male' ? T.bgSearchingMale : T.bgSearching;
+    const hasStandby = Boolean(search?.standbyUntil);
     return (
-      <div className="mb-2 h-11 px-3 rounded-zine-sm bg-zine-card flex items-center gap-2 text-sm2">
-        <span className="relative w-2.5 h-2.5 shrink-0 rounded-full bg-zine-sage game-live-dot" aria-hidden />
-        <span className="flex-1 min-w-0 truncate text-zine-ink font-semibold">{label}</span>
-        <span className="tabular-nums text-zine-inkMuted">{formatElapsed(elapsed)}</span>
-        <button onClick={onCancel} className="h-9 px-2 -mr-1 text-zine-inkMuted font-semibold cursor-pointer">
-          {T.bgCancel}
-        </button>
+      <div className="mb-2 rounded-zine-sm bg-zine-card border border-zine-sage/35 overflow-hidden text-sm2">
+        <div className="min-h-[44px] px-3 flex items-center gap-2">
+          <span className="relative w-2.5 h-2.5 shrink-0 rounded-full bg-zine-sage game-live-dot" aria-hidden />
+          <span className="flex-1 min-w-0 truncate text-zine-ink font-semibold">{label}</span>
+          <span className="tabular-nums text-zine-inkMuted">{formatElapsed(elapsed)}</span>
+          <button onClick={onCancel} className="min-h-[44px] px-2 -mr-1 text-zine-inkMuted font-semibold cursor-pointer">
+            {T.bgCancel}
+          </button>
+        </div>
+        <div className="px-3 pb-2.5 -mt-0.5">
+          {hasStandby ? (
+            <p className="text-cap text-zine-inkMuted leading-snug">{T.standbyActiveNote}</p>
+          ) : (
+            onEnableStandby && (
+              <button
+                type="button"
+                onClick={onEnableStandby}
+                className="w-full min-h-[40px] px-3 py-1.5 rounded-full bg-zine-cardElevated border border-zine-border text-cap font-bold text-zine-terracotta cursor-pointer active:scale-[0.98] transition-transform"
+              >
+                {T.standbyEnableBtn}
+              </button>
+            )
+          )}
+        </div>
       </div>
     );
   }

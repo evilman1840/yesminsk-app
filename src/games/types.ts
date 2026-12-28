@@ -56,6 +56,19 @@ export interface GamePrizeView {
   };
 }
 
+export interface GameBeaconWaiting {
+  seekerKey: string;
+  sameCity: boolean;
+  liveNow: boolean;
+  count: number;
+}
+
+export interface GameBeaconResponse {
+  myActive: GameView | null;
+  mySearch: GameView | null;
+  waiting: GameBeaconWaiting | null;
+}
+
 export interface GameView {
   id: string;
   game: string;
@@ -64,6 +77,8 @@ export interface GameView {
   status: GameStatus;
   v?: number;          // версия партии на сервере: растёт с каждым изменением
   inviteCode?: string;
+  standbyUntil?: string;
+  targetGender?: GameTargetGender;
   board: string;
   size: number;
   turn: number;

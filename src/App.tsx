@@ -22,6 +22,8 @@ import { AddToHomeSheet } from './components/common/AddToHomeSheet';
 import { HelpSheet } from './components/common/HelpSheet';
 import { OpenUserContext } from './context/openUser';
 import { OpenChatContext } from './context/openChat';
+import { FiveSearchContext } from './context/fiveSearch';
+import { FiveTopToasts, GlobalFiveSearchStrip, useFiveBeaconController } from './components/games/FiveBeaconOverlay';
 import { GoTogetherContext } from './context/connect';
 import { DuelSheet, markCoinSeen } from './components/common/ConnectSheets';
 import type { DirectChatToastData } from './components/common/DirectChatSheet';
@@ -2547,9 +2549,15 @@ export const App: React.FC = () => {
     handleNavigate('events');
   };
 
+  const fiveBeacon = useFiveBeaconController({
+    enabled: Boolean(isMeLoaded && gamesOpen && currentUser.hasAgreedToRules),
+    inGamesScreen: currentScreen === 'games'
+  });
+
   return (
     <OpenUserContext.Provider value={openUserById}>
     <OpenChatContext.Provider value={setDirectChatWith}>
+    <FiveSearchContext.Provider value={fiveBeacon.ctx}>
     <GoTogetherContext.Provider value={goTogetherById}>
     <AdminContext.Provider value={isAdmin}>
     <YMaps
@@ -3057,13 +3065,27 @@ export const App: React.FC = () => {
                 <SerialStrip serial={serial} onOpen={(ep) => setSerialPlaying({ ep, source: 'strip' })} />
               ) : null}
 
+              {currentScreen !== 'games' && fiveBeacon.ctx.activeSearch && (
+                <GlobalFiveSearchStrip
+                  search={fiveBeacon.ctx.activeSearch}
+                  startedAt={fiveBeacon.ctx.searchStartedAt}
+                  onOpenGames={() => openGames({ fiveMenu: true })}
+                  onCancel={() => fiveBeacon.ctx.cancelSearch()}
+                />
+              )}
+
               {isMainTab && (
                 <TabBar
                   current={currentScreen as TabId}
                   onNavigate={handleNavigate}
-                  badges={{ feed: likedMe.length + unreadChatsCount, events: currentScreen === 'events' ? meetupChatsSummary.totalUnread + unseenHostJoins.length : newEventsCount + meetupChatsSummary.totalUnread + unseenHostJoins.length, news: currentScreen === 'news' ? 0 : unreadNews }}
-                  highlight="events"
-                  nudge={gamesNudge ? 'games' : undefined}
+                  badges={{
+                    feed: likedMe.length + unreadChatsCount,
+                    events: currentScreen === 'events' ? meetupChatsSummary.totalUnread + unseenHostJoins.length : newEventsCount + meetupChatsSummary.totalUnread + unseenHostJoins.length,
+                    news: currentScreen === 'news' ? 0 : unreadNews,
+                    games: currentScreen === 'games' ? 0 : fiveBeacon.waitingBadgeCount
+                  }}
+                  highlight={fiveBeacon.waitingBadgeCount > 0 ? 'games' : 'events'}
+                  nudge={gamesNudge || fiveBeacon.waitingBadgeCount > 0 ? 'games' : undefined}
                   hidden={gamesOpen ? [] : ['games']}
                 />
               )}
@@ -3325,6 +3347,22 @@ export const App: React.FC = () => {
               if (found) setSharedEvent(found);
               else void api.getEventById(j.eventId).then((ev) => ev && setSharedEvent(ev)).catch(() => {});
             }}
+          />
+
+          <FiveTopToasts
+            foundMatch={currentScreen === 'games' ? null : fiveBeacon.ctx.foundMatch}
+            beacon={currentScreen === 'games' ? null : fiveBeacon.beaconToast}
+            suppressedByOtherToast={Boolean(chatToast || meetupChatToast || hostJoinToast)}
+            onJoinFound={(matchId) => {
+              fiveBeacon.ctx.reportFound(null);
+              openGames({ id: matchId });
+            }}
+            onDismissFound={() => fiveBeacon.ctx.reportFound(null)}
+            onPlayBeacon={() => {
+              fiveBeacon.dismissBeaconToast();
+              openGames({ search: true });
+            }}
+            onDismissBeacon={fiveBeacon.dismissBeaconToast}
           />
 
           {duelWith && (
@@ -3963,6 +4001,7 @@ export const App: React.FC = () => {
     </YMaps>
     </AdminContext.Provider>
     </GoTogetherContext.Provider>
+    </FiveSearchContext.Provider>
     </OpenChatContext.Provider>
     </OpenUserContext.Provider>
   );

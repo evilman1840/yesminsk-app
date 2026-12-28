@@ -2,7 +2,7 @@ import type { ClientAnalyticsEvent } from '../analytics/contract';
 import type { MeetupChatData, MeetupChatKind } from '../types';
 import type { Questionnaire } from '../profile/questionnaire';
 import { telegramService } from './telegram';
-import type { GameView, GameLobby, GameSummary, GameTargetGender, TractorMatchResult, SeaView, SeaLobby } from '../games/types';
+import type { GameView, GameLobby, GameSummary, GameTargetGender, GameBeaconResponse, TractorMatchResult, SeaView, SeaLobby } from '../games/types';
 import type { DrawLobby, DrawTurn, DrawComic, DrawSubmitResult } from '../games/drawTypes';
 import { UserProfile, CityStatus, LiveStatus, ActivityGoal, AppEvent, MonthHost, Gender, PreferredGender, PlaceItem, PlaceTipItem, EventPayload, EventTemplate, MeetupFormSource, WishItem, WishSummaryItem, WishWindow, PollData, MeetupStats, DemandPreviewData, ForYouItem } from '../types';
 import type { BelarusSettlement } from '../config/belarusCities';
@@ -1186,6 +1186,14 @@ class ApiService {
   // Меню игр: сколько людей ищут и играют, звать ли меня
   async gameLobby(): Promise<GameLobby> {
     return this.request<GameLobby>('/games/lobby', {}, true);
+  }
+
+  async gameBeacon(): Promise<GameBeaconResponse> {
+    return this.request<GameBeaconResponse>('/games/beacon', {}, true);
+  }
+
+  async gameStandby(id: string, on: boolean): Promise<GameView> {
+    return this.request<GameView>(`/games/${id}/standby`, { method: 'POST', body: JSON.stringify({ on }) });
   }
 
   async gameNotify(on: boolean): Promise<{ notify: boolean }> {

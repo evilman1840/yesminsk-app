@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { telegramService } from '../../services/telegram';
+import { useFiveSearch } from '../../context/fiveSearch';
+import { GAME_TEXTS as T } from '../../texts/games';
 
 // «×» или сыгранная партия уменьшают человечков (или трактор) до значка — только до конца этого захода в приложение.
 // В следующий раз они снова стоят с табличкой и новой фразой
@@ -117,22 +119,26 @@ export const TractorBuddy: React.FC<{ size?: number; still?: boolean }> = ({ siz
  * Справа на карте уже донат и ⚡, поэтому слева
  */
 export const GamesMascot: React.FC<{ onOpen: () => void }> = ({ onOpen }) => {
+  const fiveSearch = useFiveSearch();
+  const waitingNow = Boolean(fiveSearch?.waitingBeacon);
   const [small, setSmall] = useState(readSmall);
   const [kind] = useState(sessionKind);
   const [phrase] = useState(() => sessionPhrase(kind === 'tractor' ? TRACTOR_PHRASES : PHRASES));
+  const shownKind: Kind = waitingNow ? 'five' : kind;
+  const shownPhrase = waitingNow ? T.mascotWaitingSign : phrase;
   const open = () => {
     telegramService.haptic('light');
     onOpen();
   };
 
-  if (small) {
+  if (small && !waitingNow) {
     return (
       <button
         onClick={open}
         aria-label="Открыть игры"
         className="absolute left-4 bottom-[52px] z-20 w-14 h-14 rounded-full bg-zine-cardElevated border border-zine-border shadow-zine-float dark:bg-[#433C36] dark:border-white/25 flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
       >
-        {kind === 'tractor' ? (
+        {shownKind === 'tractor' ? (
           <TractorBuddy size={36} still />
         ) : (
           <svg width="32" height="18" viewBox="0 0 30 16" aria-hidden>
@@ -147,8 +153,10 @@ export const GamesMascot: React.FC<{ onOpen: () => void }> = ({ onOpen }) => {
   return (
     <div className="absolute left-3 bottom-[44px] z-20">
       <button onClick={open} aria-label="Открыть игры" className="flex flex-col items-center cursor-pointer active:scale-95 transition-transform">
-        <span className="mascot-sign px-3 py-1 rounded-zine-sm bg-zine-paper text-zine-ink text-sm2 font-bold border-2 border-zine-ink shadow-zine-sm whitespace-nowrap">{phrase}</span>
-        {kind === 'tractor' ? (
+        <span className={`mascot-sign px-3 py-1 rounded-zine-sm text-sm2 font-bold border-2 shadow-zine-sm whitespace-nowrap ${
+          waitingNow ? 'bg-zine-terracotta text-white border-zine-ink' : 'bg-zine-paper text-zine-ink border-zine-ink'
+        }`}>{shownPhrase}</span>
+        {shownKind === 'tractor' ? (
           <span className="mascot-stroll mt-1.5 flex items-end">
             <TractorBuddy />
           </span>
@@ -169,7 +177,7 @@ export const GamesMascot: React.FC<{ onOpen: () => void }> = ({ onOpen }) => {
           shrinkGamesMascot();
           setSmall(true);
         }}
-        aria-label={kind === 'tractor' ? 'Убрать трактор' : 'Убрать человечков'}
+        aria-label={shownKind === 'tractor' ? 'Убрать трактор' : 'Убрать человечков'}
         className="absolute -top-2.5 -right-3 w-6 h-6 rounded-full bg-zine-cardElevated border border-zine-border text-zine-inkMuted text-[13px] leading-none flex items-center justify-center cursor-pointer before:absolute before:-inset-2.5 before:content-['']"
       >
         ×

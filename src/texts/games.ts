@@ -251,5 +251,24 @@ export const GAME_TEXTS = {
   prizeConnectWaiting: '👋 Привет отправлен! Как только соперник ответит взаимно, ваш вопрос и ответ откроются в личном чате',
   prizeRevealWaiting: '🎭 Ждём соперника: если тоже согласится снять маску, сразу откроется личный чат',
   prizeBotPlayLive: '🎲 Сыграть на вопрос с живым человеком',
-  prizeBotNote: 'Живой собеседник ответит по-настоящему, и вы сможете продолжить в личном чате!'
+  prizeBotNote: 'Живой собеседник ответит по-настоящему, и вы сможете продолжить в личном чате!',
+
+  // Быстрый поиск: 30-минутный столик, сквозная полоска и онлайн-маячок
+  standbyActiveNote: '🔔 Столик открыт 30 мин: можно листать анкеты или закрыть игру, бот позовёт в Telegram',
+  standbyEnableBtn: '🔔 Позвать в Telegram, если выйду (30 мин)',
+  standbyEnabledToast: 'Готово! Подержим столик 30 минут и позовём в Telegram',
+  lobbyWaitingCall: 'Нажми «Играть на вопрос», и партия начнётся сразу!',
+  globalStripTitle: (g?: 'any' | 'female' | 'male') =>
+    g === 'female' ? 'Ищем девушку' : g === 'male' ? 'Ищем парня' : 'Ищем соперника',
+  globalStripSub: '🔔 Столик 30 мин · позовём в боте',
+  globalStripSubNoPush: 'Можно листать анкеты, пока ищем',
+  globalStripOpenBtn: 'В игру',
+  globalFoundTitle: '🎉 Пара нашлась!',
+  globalFoundSub: (name?: string) => `${String(name || 'Соперник').split(' · ')[0]} ждёт тебя на доске`,
+  globalFoundBtn: '🎲 Играть',
+  beaconTitle: 'Ждут игру на вопрос!',
+  beaconSubCity: 'В твоём городе · проигравший отвечает',
+  beaconSubAny: 'Крестики-Нолики · проигравший отвечает',
+  beaconPlayBtn: 'Сыграть',
+  mascotWaitingSign: '🔥 Тебя ждут на вопрос!'
 };
