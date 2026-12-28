@@ -159,6 +159,7 @@ export const AppSideDrawer: React.FC<{
   onOpenDonate: () => void;
   cityName?: string;
   onOpenCityPicker?: () => void;
+  contact?:{unread:boolean;desk:boolean;count:number;open:()=>void;queue:()=>void};
   onOpenAdminEvents?: () => void;
 }> = ({
   open,
@@ -194,7 +195,7 @@ export const AppSideDrawer: React.FC<{
   onOpenDonate,
   cityName,
   onOpenCityPicker,
-  onOpenAdminEvents
+  contact,onOpenAdminEvents
 }) => {
   const isAdmin = useIsAdmin();
   const reducedMotion = useReducedMotion();
@@ -270,6 +271,7 @@ export const AppSideDrawer: React.FC<{
               {onOpenProfile && (
                 <DrawerSimpleRow emoji="👤" element="nav_avatar" title="Мой профиль" onClick={() => pick(onOpenProfile)} />
               )}
+              {contact?.desk&&<button className="w-full text-left px-3 min-h-[48px] rounded-zine-sm bg-zine-terracotta/10 font-bold active:scale-[0.98] transition-transform" onClick={()=>pick(contact.queue)}>📬 Обращения · {contact.count} ждут ответа</button>}
               {isAdmin && onOpenAdminEvents && (
                 <section className="space-y-1.5">
                   <h2 className="px-2 text-xs font-bold uppercase tracking-wider text-zine-inkMuted">Модератор</h2>
@@ -327,6 +329,7 @@ export const AppSideDrawer: React.FC<{
                   onClick={() => pick(onOpenMatches)}
                 />
 
+                {contact&&<button className="flex items-center px-3 gap-3 text-left w-full min-h-[48px] font-bold text-zine-ink active:scale-[0.98] transition-transform" onClick={()=>pick(contact.open)}>🧡 Чат с ГУЛЯЙ! {contact.unread&&<span className="text-cap text-zine-terracotta">Новое</span>}</button>}
                 {onOpenMeetupChats && (
                   <DrawerInboxRow
                     emoji="💬"

@@ -1,0 +1,961 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  BadgeCheck,
+  Send,
+  SlidersHorizontal,
+  Inbox,
+  CheckCheck,
+  ChevronRight,
+  Plus,
+  LockKeyhole
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { useClosingConfirmation } from '../hooks/useTelegram';
+import { BottomSheet } from '../components/ui/BottomSheet';
+import { telegramService } from '../services/telegram';
+import { call, labels, Page, Person, Settings, Summary, Topic } from './useContact';
+type Props = {
+  page: Page;
+  summary?: Summary;
+  banned: boolean;
+  show: (p: Page) => void;
+  close: () => void;
+  refresh: () => void;
+};
+const states = { pending: 'Нужен ответ', waiting: 'Ждём уточнения', closed: 'Закрыто' };
+type State = keyof typeof states;
+type Row = { id: string; state: State; topic: Topic; at: string; urgent: boolean; name?: string; unread: boolean };
+type Entry = {
+  text: string;
+  at: string;
+  by: 'owner' | 'helper' | 'user' | 'system' | 'anya';
+  name?: string;
+  portrait?: string;
+  mine: boolean;
+  n: number;
+};
+type Chat = Row & {
+  version: string;
+  canUnban?: boolean;
+  entries: Entry[];
+  read: number;
+  reason?: string;
+  recipient?: Person;
+};
+type Details = {
+  photo?: boolean;
+  hidden?: boolean;
+  bio?: string;
+  target?: Person;
+  event?: string;
+  status: string;
+  comment: string;
+  lines: { text: string; from: string }[];
+};
+type Helper = Person & { topics: Topic[]; reply: boolean };
+const tap =
+  'min-h-[44px] px-3 rounded-2xl font-bold text-sm2 transition-transform active:scale-[0.98] disabled:opacity-50 ';
+const minor = tap + 'bg-zine-card text-zine-ink';
+const primary = tap + 'bg-zine-terracotta text-white';
+const card = 'rounded-2xl bg-zine-card p-4 border border-zine-border/60 ';
+const stamp = (at: string) =>
+  new Date(at).toLocaleString('ru-RU', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' });
+const reason = (e: unknown) =>
+  e instanceof Error && 'status' in e ? e.message : 'Связь прервалась. Попробуй ещё раз';
+function Loading() {
+  return (
+    <div aria-label="Загружаем чат" className="space-y-3 animate-pulse">
+      {[1, 2, 3].map((n) => (
+        <div key={n} className="rounded-2xl bg-zine-card h-20" />
+      ))}
+    </div>
+  );
+}
+function Retry({ error, retry }: { error: string; retry: () => void }) {
+  return (
+    <div role="alert" className="text-sm2 text-zine-ink py-2">
+      {error}{' '}
+      <button className={minor} onClick={retry}>
+        Повторить
+      </button>
+    </div>
+  );
+}
+function Check({ title, value, toggle }: { title: string; value: boolean; toggle: () => void }) {
+  return (
+    <label className="flex items-center justify-between gap-3 min-h-[48px] text-sm2 font-semibold">
+      {title}
+      <input type="checkbox" className="w-5 h-5 accent-zine-terracotta" checked={value} onChange={toggle} />
+    </label>
+  );
+}
+export default function ContactSheet(p: Props) {
+  const { page, show, close, summary } = p;
+  if (page.desk && !summary)
+    return (
+      <BottomSheet title="Обращения" onClose={close}>
+        <Loading />
+      </BottomSheet>
+    );
+  if (page.desk && !summary?.scopes.length)
+    return (
+      <BottomSheet title="Обращения" onClose={close}>
+        Доступ закрыт
+      </BottomSheet>
+    );
+  if (page.team && summary?.root) return <Team {...p} />;
+  if (page.list) return <Queue {...p} />;
+  return <Conversation key={String(page.desk) + (page.id || page.to?.account || page.topic || 'home')} {...p} />;
+}
+function Queue({ page, summary, show, close, banned }: Props) {
+  const desk = !!page.desk;
+  const [state, filter] = useState(desk ? 'pending' : '');
+  const [topic, choose] = useState('');
+  const [offset, from] = useState(0);
+  const [data, set] = useState<{ items: Row[]; more: boolean }>();
+  const [error, fail] = useState('');
+  const [rev, refresh] = useState(0);
+  useEffect(() => {
+    let alive = true,
+      timer: number;
+    set(undefined);
+    fail('');
+    async function load() {
+      try {
+        const r = await call<{ items: Row[]; more: boolean }>('list', {
+          desk,
+          state: state || undefined,
+          topic: topic || undefined,
+          offset
+        });
+        if (alive) {
+          set(r);
+          fail('');
+          timer = window.setTimeout(load, 12000);
+        }
+      } catch (e) {
+        if (alive) fail(reason(e));
+      }
+    }
+    void load();
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [state, topic, offset, desk, rev]);
+  return (
+    <BottomSheet
+      title={desk ? 'Обращения' : 'Мои темы'}
+      onClose={close}
+      headerAction={
+        desk && summary?.root ? (
+          <button onClick={() => show({ desk, team: true })} className={minor}>
+            Команда
+          </button>
+        ) : undefined
+      }
+    >
+      {desk ? (
+        <div className="grid grid-cols-2 gap-2 mb-3">
+          <select
+            aria-label="Статус"
+            className={minor}
+            value={state}
+            onChange={(e) => {
+              filter(e.target.value);
+              from(0);
+            }}
+          >
+            <option value="">Все статусы</option>
+            <option value="unread">Непрочитанные</option>
+            {Object.entries(states).map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Тема"
+            className={minor}
+            value={topic}
+            onChange={(e) => {
+              choose(e.target.value);
+              from(0);
+            }}
+          >
+            <option value="">Все темы</option>
+            {summary?.scopes.map((t) => (
+              <option key={t} value={t}>
+                {labels[t]}
+              </option>
+            ))}
+          </select>
+          {summary?.preview ? (
+            <>
+              <button className={minor} onClick={() => show({ desk: true, topic: 'question' })}>
+                Написать себе
+              </button>
+              <button className={minor} onClick={() => show({ desk: true, topic: 'news' })}>
+                Тест новости
+              </button>
+              <button className={primary + ' col-span-2'} onClick={() => show({ topic: 'question' })}>
+                Создать обращение от себя
+              </button>
+            </>
+          ) : (
+            summary?.root && (
+              <button className={minor + ' col-span-2'} onClick={() => show({ desk, team: true })}>
+                Написать человеку
+              </button>
+            )
+          )}
+        </div>
+      ) : (
+        <button
+          className={primary + ' mb-3 w-full'}
+          onClick={() => show({ topic: banned ? 'appeal' : 'question' })}
+        >
+          + {banned ? 'Обжаловать блокировку' : 'Новая тема'}
+        </button>
+      )}
+      {error ? (
+        <Retry error={error} retry={() => refresh(rev + 1)} />
+      ) : !data ? (
+        <Loading />
+      ) : data.items.length === 0 ? (
+        <div className={card}>
+          Здесь пока нет обращений.{' '}
+          <button
+            className={minor}
+            onClick={() => {
+              filter('');
+              choose('');
+              from(0);
+              refresh(rev + 1);
+            }}
+          >
+            Обновить
+          </button>
+        </div>
+      ) : (
+        data.items.map((r) => (
+          <button
+            key={r.id}
+            onClick={() => show({ desk, id: r.id })}
+            className={
+              card + 'w-full mb-2 flex items-center text-left gap-2 active:scale-[0.98] transition-transform'
+            }
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block font-serif font-bold truncate">
+                {r.urgent ? '⚠️ ' : ''}
+                {desk ? r.name || 'Участник' : labels[r.topic]}
+              </span>
+              <span className="block text-cap text-zine-inkMuted">
+                {desk ? labels[r.topic] + ' · ' + states[r.state] : r.state === 'closed' ? 'Закрыто' : 'Открыто'} ·{' '}
+                {stamp(r.at)}
+              </span>
+            </span>
+            {r.unread && <b className="text-cap text-zine-terracotta">Новое</b>}
+            <ChevronRight size={17} />
+          </button>
+        ))
+      )}
+      {!!offset && (
+        <button className={minor} onClick={() => from(offset - 40)}>
+          Назад
+        </button>
+      )}{' '}
+      {data?.more && (
+        <button className={minor} onClick={() => from(offset + 40)}>
+          Дальше
+        </button>
+      )}
+    </BottomSheet>
+  );
+}
+function Team({ show, close, summary }: Props) {
+  const preview = summary?.preview;
+  const [items, set] = useState<Helper[]>(),
+    [user, pick] = useState<Helper>(),
+    [value, enter] = useState(''),
+    [busy, lock] = useState(false),
+    [error, fail] = useState('');
+  const back = () => show({ desk: true, list: true });
+  const load = () =>
+    call<{ items: Helper[] }>('team')
+      .then((r) => {
+        set(r.items);
+        fail('');
+      })
+      .catch((e) => fail(reason(e)));
+  useEffect(() => {
+    if (preview) {
+      pick({ account: 'demo', name: 'Тестовый помощник', topics: ['idea'], reply: false });
+      return;
+    }
+    void load();
+  }, []);
+  async function act(save = false) {
+    if (preview) {
+      toast.success('Это пример. Доступ никому не выдан');
+      return;
+    }
+    if (busy) return;
+    lock(true);
+    fail('');
+    try {
+      if (save && user) {
+        await call('grant', { account: user.account, topics: user.topics, reply: user.reply });
+        pick(undefined);
+        enter('');
+        await load();
+        toast.success(user.topics.length ? 'Права сохранены' : 'Доступ отозван');
+      } else {
+        const u = await call<Person>('lookup', { telegram: Number(value) });
+        pick(items?.find((i) => i.account === u.account) || { ...u, topics: [], reply: false });
+      }
+    } catch (e) {
+      fail(reason(e));
+    } finally {
+      lock(false);
+    }
+  }
+  return (
+    <BottomSheet title="Команда" onBack={back} onClose={close}>
+      <button className={minor + ' mb-2'} onClick={back}>
+        К обращениям
+      </button>
+      {preview ? (
+        <p className={card}>Пример настройки прав. Никто не получит доступ к чату.</p>
+      ) : (
+        <div className={card}>
+          <p className="font-bold">Найти участника</p>
+          <p className="text-cap text-zine-inkMuted mb-2">Свой Telegram ID можно узнать командой /myid в боте.</p>
+          <div className="flex gap-2">
+            <input
+              aria-label="Telegram ID"
+              className="field min-w-0 flex-1"
+              value={value}
+              inputMode="numeric"
+              placeholder="Telegram ID"
+              onChange={(e) => {
+                enter(e.target.value);
+                pick(undefined);
+              }}
+            />
+            <button className={primary} disabled={busy || !/^\d+$/.test(value)} onClick={() => act()}>
+              Найти
+            </button>
+          </div>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="py-2 text-zine-danger">
+          {error}
+        </p>
+      )}
+      {user ? (
+        <div className={card + 'mt-3'}>
+          <h3 className="font-serif font-bold text-lead break-words">{user.name}</h3>
+          {user.banned ? (
+            <p>Аккаунт заблокирован</p>
+          ) : (
+            <>
+              {!preview && (
+                <div className="flex flex-wrap gap-2 py-2">
+                  <button className={primary} onClick={() => show({ desk: true, to: user })}>
+                    Написать
+                  </button>
+                  <button className={minor} onClick={() => show({ desk: true, to: user, topic: 'news' })}>
+                    Новость
+                  </button>
+                </div>
+              )}
+              <p className="font-bold mt-4">Доступ помощника</p>
+              <p className="text-cap text-zine-inkMuted">
+                Откроются все обращения выбранных категорий, включая историю. Жалобы, обжалования и управление
+                командой останутся только у тебя.
+              </p>
+              {(['question', 'bug', 'idea'] as Topic[]).map((t) => (
+                <Check
+                  key={t}
+                  title={labels[t]}
+                  value={user.topics.includes(t)}
+                  toggle={() =>
+                    pick({
+                      ...user,
+                      topics: user.topics.includes(t) ? user.topics.filter((x) => x !== t) : [...user.topics, t]
+                    })
+                  }
+                />
+              ))}
+              <Check
+                title="Отвечать и закрывать"
+                value={user.reply}
+                toggle={() => pick({ ...user, reply: !user.reply })}
+              />
+            </>
+          )}
+          <button
+            disabled={busy || (!user.topics.length && !items?.some((i) => i.account === user.account))}
+            onClick={() => act(true)}
+            className={primary + ' w-full mt-2'}
+          >
+            {preview ? 'Проверить настройки' : !user.topics.length ? 'Отозвать доступ' : 'Сохранить права'}
+          </button>
+        </div>
+      ) : (
+        <div className="mt-4">
+          <h3 className="font-serif font-bold">Помощники</h3>
+          {items?.map((u) => (
+            <button
+              key={u.account}
+              className={minor + ' w-full mt-2'}
+              onClick={() => pick(u.banned ? { ...u, topics: [] } : u)}
+            >
+              {u.name} · {u.topics.map((t) => labels[t]).join(', ')}
+            </button>
+          ))}
+          {items?.length === 0 && (
+            <p className="text-sm2 mt-2">Пока только ты. Найди человека, чтобы дать доступ.</p>
+          )}
+        </div>
+      )}
+    </BottomSheet>
+  );
+}
+function Preferences({ prefs, close, refresh }: { prefs: Settings; close: () => void; refresh: () => void }) {
+  const [value, set] = useState(prefs),
+    [busy, lock] = useState(false);
+  const toggle = (k: keyof Settings) => set({ ...value, [k]: !value[k] });
+  return (
+    <BottomSheet title="Уведомления" onClose={close}>
+      <Check title="Ответы в Telegram" value={value.notify} toggle={() => toggle('notify')} />
+      <Check title="Новости в чате" value={value.news} toggle={() => toggle('news')} />
+      {value.news && <Check title="Новости в Telegram" value={value.pushNews} toggle={() => toggle('pushNews')} />}
+      <button
+        disabled={busy}
+        className={primary + ' w-full mt-3'}
+        onClick={async () => {
+          lock(true);
+          try {
+            await call('prefs', value);
+            refresh();
+            close();
+            toast.success('Сохранено');
+          } catch (e) {
+            toast.error(reason(e));
+            lock(false);
+          }
+        }}
+      >
+        Сохранить
+      </button>
+    </BottomSheet>
+  );
+}
+function Bubble({ item, read }: { item: Entry; read: number }) {
+  const staff = item.by !== 'user';
+  const img =
+    item.by === 'owner'
+      ? '/misha-questionnaire-v1.jpg'
+      : item.by === 'anya'
+        ? '/anya-plaster/anya-avatar.webp'
+        : item.portrait;
+  return (
+    <div data-entry={item.n} className={'flex gap-2 ' + (item.mine ? 'justify-end' : '')}>
+      {staff &&
+        !item.mine &&
+        (img ? (
+          <img alt="" src={img} className="w-9 h-9 rounded-full object-cover" />
+        ) : (
+          <BadgeCheck className="text-zine-terracotta" />
+        ))}
+      <div
+        className={
+          'max-w-[84%] rounded-2xl px-3.5 py-2.5 ' +
+          (item.mine ? 'bg-zine-terracotta/10 rounded-br-sm' : 'bg-zine-card rounded-bl-sm')
+        }
+      >
+        {staff && (
+          <div className="flex items-center gap-1 text-cap font-bold text-zine-terracotta">
+            <BadgeCheck size={16} className="shrink-0" />
+            <span className="break-words min-w-0">
+              {item.by === 'owner'
+                ? 'Миша Спасатель, автор ГУЛЯЙ!'
+                : item.by === 'anya'
+                  ? 'Аня · ИИ-помощница'
+                  : (item.name || 'Помощник') + ' · команда ГУЛЯЙ!'}
+            </span>
+          </div>
+        )}
+        <p className="whitespace-pre-wrap break-words text-body leading-snug">{item.text}</p>
+        <div className="mt-1 flex justify-end items-center gap-1 text-[12px] text-zine-inkMuted">
+          {stamp(item.at)}{' '}
+          {item.mine &&
+            (read >= item.n ? (
+              <>
+                <CheckCheck size={15} /> Прочитано
+              </>
+            ) : (
+              '· Отправлено'
+            ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+function Conversation({ page, summary, banned, refresh, close, show }: Props) {
+  const desk = !!page.desk;
+  const [chat, set] = useState<Chat>(),
+    [text, write] = useState(''),
+    [busy, lock] = useState(false),
+    [error, fail] = useState(''),
+    [rev, again] = useState(0);
+  const [topic, choose] = useState<Topic>(banned ? 'appeal' : page.topic || 'question');
+  useClosingConfirmation(!!text.trim());
+  const [confirm, ask] = useState<{ decision: string; label: string }>();
+  const [prefs, settings] = useState(false),
+    [details, inspect] = useState<Details>();
+  const [loading, load] = useState(!page.topic && !page.to);
+  const draft = useRef<HTMLTextAreaElement>(null),
+    key = useRef(''),
+    end = useRef<HTMLDivElement>(null),
+    read = useRef(0),
+    last = useRef(0);
+  const history = () => show({ desk, list: true });
+  const writable = !desk || summary?.reply;
+  const target = summary?.preview ? 'Только себе' : chat?.name || page.to?.name;
+  const allowed =
+    writable &&
+    !error &&
+    !loading &&
+    chat?.topic !== 'news' &&
+    (!(banned || (summary?.preview && !desk && topic === 'appeal')) || !chat || chat.state === 'waiting');
+  useEffect(() => {
+    let active = true,
+      timer: number,
+      version: string | undefined;
+    async function fetchChat() {
+      try {
+        if (!document.hidden) {
+          let id = page.id;
+          if (!id && !page.topic && !page.to) {
+            const list = await call<{ items: Row[] }>('list', { desk });
+            const recent =
+              list.items.find((i) => i.unread && i.topic !== 'news') ||
+              list.items.find((i) => i.topic !== 'news' && i.state !== 'closed') ||
+              list.items[0];
+            if (recent && active) {
+              show({ id: recent.id, desk });
+              return;
+            }
+          }
+          if (id) {
+            const data = await call<Chat | { unchanged: true }>('open', { id, desk, version });
+            if ('unchanged' in data) {
+              if (active) timer = window.setTimeout(fetchChat, 2200);
+              return;
+            }
+            version = data.version;
+            if (active) {
+              set(data);
+              choose(data.topic);
+              fail('');
+              load(false);
+              timer = window.setTimeout(fetchChat, 2200);
+            }
+          } else if (active) {
+            load(false);
+            fail('');
+          }
+        } else if (active) timer = window.setTimeout(fetchChat, 1800);
+      } catch (e) {
+        if (active) {
+          fail(reason(e));
+          if ([403, 404].includes((e as { status?: number }).status || 0)) {
+            set(undefined);
+            inspect(undefined);
+            refresh();
+          }
+        }
+      }
+    }
+    const resume = () => {
+      if (!document.hidden) again((n) => n + 1);
+    };
+    document.addEventListener('visibilitychange', resume);
+    void fetchChat();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', resume);
+    };
+  }, [page.id, desk, rev, summary?.fresh?.n, summary?.count]);
+  useEffect(() => {
+    if (!chat || !end.current) return;
+    const tail = end.current,
+      n = chat.entries.length;
+    if (n !== last.current) {
+      const scroller = tail.parentElement?.parentElement?.parentElement;
+      if (
+        !last.current ||
+        chat.entries[n - 1]?.mine ||
+        (scroller && scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop < 190)
+      )
+        tail.scrollIntoView({ block: 'end' });
+      last.current = n;
+    }
+    if (prefs || details || !writable || read.current >= n) return;
+    const mark = () => {
+      const rect = tail.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.left + 3, rect.top);
+      if (document.hidden || rect.top <= 0 || !hit || !tail.contains(hit)) return;
+      read.current = n;
+      void call('read', { id: chat.id, desk, size: n })
+        .then(refresh)
+        .catch(() => {
+          read.current = 0;
+        });
+    };
+    const observer = new IntersectionObserver(mark);
+    observer.observe(tail);
+    document.addEventListener('visibilitychange', mark);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', mark);
+    };
+  }, [chat, prefs, details]);
+  async function send() {
+    if (!allowed || busy || !text.trim()) return;
+    lock(true);
+    try {
+      key.current ||= crypto.randomUUID();
+      const result = await call<{ id: string }>('send', {
+        desk,
+        ...(chat ? { id: chat.id } : { topic, to: page.to?.account }),
+        text,
+        key: key.current
+      });
+      write('');
+      if (draft.current) draft.current.style.height = 'auto';
+      key.current = '';
+      telegramService.haptic('success');
+      refresh();
+      if (chat) again((n) => n + 1);
+      else show({ desk, id: result.id });
+    } catch (e) {
+      toast.error(reason(e));
+      telegramService.haptic('error');
+    } finally {
+      lock(false);
+    }
+  }
+  async function status(state: State) {
+    if (!chat || busy) return;
+    lock(true);
+    try {
+      await call('status', { state, id: chat.id, size: chat.entries.length });
+      refresh();
+      again((n) => n + 1);
+      telegramService.haptic('success');
+    } catch (e) {
+      toast.error(reason(e));
+    } finally {
+      lock(false);
+    }
+  }
+  const decision = (decision: string, label: string) => (
+    <button className={minor + ' w-full'} disabled={busy} onClick={() => ask({ decision, label })}>
+      {label}
+    </button>
+  );
+  async function moderate() {
+    if (!chat || !confirm || busy) return;
+    lock(true);
+    try {
+      await call('moderate', { id: chat.id, decision: confirm.decision });
+      ask(undefined);
+      inspect(undefined);
+      toast.success('Решение сохранено');
+      again((n) => n + 1);
+    } catch (e) {
+      toast.error(reason(e));
+    } finally {
+      lock(false);
+    }
+  }
+  const footer = (
+    <>
+      {desk && chat && writable && topic !== 'news' && (
+        <div className="flex gap-2 mb-2">
+          {(Object.keys(states) as State[])
+            .filter((s) => s !== chat.state)
+            .map((s) => (
+              <button key={s} disabled={busy} className={minor + ' flex-1'} onClick={() => status(s)}>
+                {s === 'closed' ? 'Закрыть' : states[s]}
+              </button>
+            ))}
+        </div>
+      )}
+      {desk && target && (
+        <p className="text-cap font-bold text-zine-terracotta mb-1 truncate">Кому пишешь · {target}</p>
+      )}
+      {allowed ? (
+        <div className="flex items-end gap-2 pb-2">
+          <textarea
+            ref={draft}
+            rows={1}
+            aria-label="Сообщение"
+            maxLength={1000}
+            value={text}
+            readOnly={busy}
+            onChange={(e) => {
+              write(e.target.value);
+              key.current = '';
+              e.target.style.height = 'auto';
+              e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px';
+            }}
+            className="min-w-0 flex-1 px-4 py-3 bg-zine-card border border-zine-border rounded-3xl text-body resize-none min-h-[48px]"
+            placeholder={topic === 'news' ? 'Текст новости…' : desk ? 'Ответить…' : 'Напиши сообщение…'}
+          />
+          <button
+            className={primary + ' grid place-items-center w-12 h-12 !rounded-full'}
+            aria-label="Отправить"
+            disabled={busy || !text.trim()}
+            onClick={send}
+          >
+            <Send size={20} />
+          </button>
+        </div>
+      ) : (
+        !loading && (
+          <p className="text-sm2 text-zine-inkMuted pb-2">
+            {banned || (!desk && topic === 'appeal')
+              ? 'Обжалование можно подать раз в сутки. Если нужны детали, здесь появится вопрос.'
+              : topic === 'news'
+                ? 'Новость · Ответы отключены'
+                : 'Только просмотр'}
+          </p>
+        )
+      )}
+    </>
+  );
+  return (
+    <BottomSheet
+      title={desk ? 'Обращение' : banned ? 'Обжалование' : 'Чат с ГУЛЯЙ!'}
+      onClose={close}
+      onBack={desk ? history : close}
+      headerAction={
+        <>
+          <button className="w-11 h-11 grid place-items-center" aria-label="Все темы" onClick={history}>
+            <Inbox size={21} />
+          </button>
+          {!desk && !banned && summary && (
+            <button
+              className="w-11 h-11 grid place-items-center"
+              aria-label="Настройки чата"
+              onClick={() => settings(true)}
+            >
+              <SlidersHorizontal size={19} />
+            </button>
+          )}
+        </>
+      }
+      footer={footer}
+    >
+      {summary?.preview && (
+        <div className="mb-3 flex items-center justify-between gap-2 rounded-2xl bg-zine-sage/15 pl-3 pr-1 py-1">
+          <b className="text-cap">
+            🔒 Только ты
+            <br />
+            {desk ? 'Администратор' : 'Участник'}
+          </b>
+          <button
+            className={minor}
+            disabled={busy || !!text.trim()}
+            onClick={() =>
+              show(chat ? { desk: !desk, id: chat.id } : desk ? { topic: 'question' } : { desk: true, list: true })
+            }
+          >
+            {desk ? 'Как участник' : 'Как администратор'}
+          </button>
+        </div>
+      )}
+      <div className="space-y-3 min-h-[43dvh]">
+        {error ? (
+          <Retry error={error} retry={() => again(rev + 1)} />
+        ) : loading ? (
+          <Loading />
+        ) : !chat && !desk ? (
+          <>
+            <div className={card + 'relative overflow-hidden mt-2'}>
+              <div className="flex items-center gap-1 font-bold text-cap text-zine-terracotta">
+                <BadgeCheck size={18} /> Официальный чат
+              </div>
+              <h3 className="font-hand text-[32px] leading-tight my-2">
+                {banned ? 'Расскажи, что случилось' : 'Привет от ГУЛЯЙ!'}
+              </h3>
+              <p className="text-body">
+                {banned
+                  ? 'Если блокировка кажется ошибкой, опиши ситуацию одним сообщением. Обращение увидит автор ГУЛЯЙ! Новое обжалование доступно после решения, не чаще раза в сутки.'
+                  : 'Здесь можно задать вопрос, рассказать о проблеме или предложить идею. Сообщения читает команда ГУЛЯЙ! Отвечаем по возможности, иногда это занимает время.'}
+              </p>
+              <p className="mt-3 text-cap text-zine-inkMuted flex gap-1 items-start">
+                <LockKeyhole size={15} className="shrink-0" />
+                История хранится 30 дней после закрытия темы.
+              </p>
+            </div>
+            {!banned && (
+              <>
+                <p className="text-cap font-bold text-zine-inkMuted">О чём хочешь написать?</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    ['question', 'idea', 'bug', 'complaint', ...(summary?.preview ? ['appeal'] : [])] as Topic[]
+                  ).map((t) => (
+                    <button
+                      key={t}
+                      aria-pressed={t === topic}
+                      onClick={() => choose(t)}
+                      className={t === topic ? primary : minor}
+                    >
+                      {labels[t]}
+                    </button>
+                  ))}
+                </div>
+                {summary?.preview && topic === 'complaint' && (
+                  <p className="text-sm2">Тест без настоящей жалобы и блокировок.</p>
+                )}
+                {!summary?.preview && topic === 'complaint' && (
+                  <p className="text-sm2">
+                    Опиши, что произошло. Это сообщение увидит автор. Чтобы скрыть человека и приложить контекст,
+                    используй «Пожаловаться» в анкете или переписке.
+                  </p>
+                )}
+                <button className={minor} onClick={history}>
+                  Мои темы
+                </button>
+              </>
+            )}
+          </>
+        ) : (
+          <>
+            <div className="flex flex-wrap gap-2 items-center">
+              <span className="rounded-full bg-zine-sage/15 font-bold text-sm2 px-3 py-1">{labels[topic]}</span>
+              {chat && (
+                <span className="text-cap text-zine-inkMuted">
+                  {desk ? states[chat.state] : chat.state === 'closed' ? 'Закрыто' : 'Открыто'}
+                </span>
+              )}
+              {!desk && !banned && (
+                <button
+                  onClick={() => show({ topic: 'question' })}
+                  className={minor + ' ml-auto flex items-center gap-1'}
+                >
+                  <Plus size={16} />
+                  Тема
+                </button>
+              )}
+            </div>
+            {chat?.canUnban && decision('unban', 'Снять блокировку')}
+            {chat?.reason && (
+              <div className={card}>
+                <p className="font-bold">{chat.reason}</p>
+                {desk && summary?.root && (
+                  <button
+                    className={minor + ' mt-2'}
+                    onClick={() =>
+                      call<Details>('context', { id: chat.id })
+                        .then(inspect)
+                        .catch((e) => toast.error(reason(e)))
+                    }
+                  >
+                    Подробности жалобы
+                  </button>
+                )}
+              </div>
+            )}
+            {chat?.entries.map((item, i) => (
+              <React.Fragment key={item.n}>
+                {item.by === 'system' ? (
+                  <p className="text-center text-cap text-zine-inkMuted">
+                    {item.text} · {stamp(item.at)}
+                  </p>
+                ) : (
+                  <Bubble item={item} read={chat.read} />
+                )}
+                {!desk && i === 0 && item.by === 'user' && (
+                  <p className="text-center text-cap text-zine-inkMuted">
+                    Сообщение получено. Ответим, как только сможем.
+                    <br />
+                    Автоматическое уведомление
+                  </p>
+                )}
+              </React.Fragment>
+            ))}
+            {chat?.state === 'closed' && !desk && topic !== 'news' && (
+              <p className="text-cap text-center text-zine-inkMuted">
+                Тема закрыта. Переписка удалится через 30 дней.
+              </p>
+            )}
+          </>
+        )}
+        <div className="h-1" ref={end} />
+      </div>
+      {prefs && summary && <Preferences prefs={summary.prefs} refresh={refresh} close={() => settings(false)} />}
+      {details && (
+        <BottomSheet title="Материалы жалобы" onClose={() => inspect(undefined)}>
+          <div className="space-y-3 break-words">
+            <b>{details.event || details.target?.name || 'Материал недоступен'}</b>
+            {details.bio && <p className="text-sm2">Об анкете · {details.bio}</p>}
+            {details.hidden && <p>Анкета временно скрыта</p>}
+            <p>{details.comment || 'Без комментария'}</p>
+            {details.lines.map((l, i) => (
+              <p key={i} className={card}>
+                {l.from} · {l.text}
+              </p>
+            ))}
+            {details.target && (
+              <>
+                <p className="text-sm2">Откроется отдельный разговор. Имя заявителя и жалоба не передаются.</p>
+                <button className={primary} onClick={() => show({ desk: true, to: details.target })}>
+                  Написать отдельно · {details.target.name}
+                </button>
+              </>
+            )}
+            {details.status === 'open' && details.target && (
+              <>
+                <p className="font-bold mt-4">Модерация</p>
+                {details.photo && (
+                  <>
+                    {decision('removePhotos', 'Удалить фото')}
+                    {decision('restorePhotos', 'Вернуть фото')}
+                  </>
+                )}
+                {details.event && decision('hide', 'Скрыть сходку')}
+                {decision('dismiss', 'Отклонить жалобы на ' + (details.event ? 'сходку' : 'анкету'))}
+                {decision('ban', 'Заблокировать · ' + details.target.name)}
+              </>
+            )}
+          </div>
+        </BottomSheet>
+      )}
+      {confirm && (
+        <BottomSheet title="Подтвердить решение?" onClose={() => ask(undefined)}>
+          <p className="font-bold break-words">{confirm.label}</p>
+          <p className="text-sm2 my-3">
+            Это отдельное действие модератора. Блокировка скроет сходки человека. Отклонение жалоб затронет все
+            открытые жалобы на эту цель и вернёт её видимость.
+          </p>
+          <button className={primary + ' w-full'} disabled={busy} onClick={moderate}>
+            Подтвердить
+          </button>
+          <button className={minor + ' w-full mt-2'} onClick={() => ask(undefined)}>
+            Отмена
+          </button>
+        </BottomSheet>
+      )}
+    </BottomSheet>
+  );
+}

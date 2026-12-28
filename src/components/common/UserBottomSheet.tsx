@@ -28,6 +28,7 @@ import { telegramService } from '../../services/telegram';
 import { DUEL_TEXTS } from '../../texts/hello';
 
 interface UserBottomSheetProps {
+  onOfficialMessage?: () => void;
   user: UserProfile;
   myGoals?: ActivityGoal[];
   onClose: () => void;
@@ -61,6 +62,7 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({
   myGoals,
   onClose,
   onReact,
+  onOfficialMessage,
   onReported,
   onGoTogether: _onGoTogether,
   onHello,
@@ -573,6 +575,12 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({
         <p className="mt-5 text-sm2 text-zine-inkMuted">
           Нажми 👋. Если человек ответит тем же, вы окажетесь «На связи» и сможете написать друг другу.
         </p>
+      )}
+
+      {onOfficialMessage && (
+        <button type="button" className="mt-4 w-full min-h-[48px] rounded-zine-sm bg-zine-terracotta/10 font-bold text-zine-terracotta active:scale-[0.98] transition-transform" onClick={onOfficialMessage}>
+          Написать от ГУЛЯЙ!
+        </button>
       )}
 
       {/* Безопасность */}

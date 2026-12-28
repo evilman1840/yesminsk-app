@@ -4,7 +4,7 @@ import { AnalyticsScreen } from './analytics/contract';
 import { ProfileInviteBanner } from './profile/ProfileInviteBanner';
 import { Questionnaire, questionnaireComplete, QUESTIONNAIRE_VERSION, type MissingProfileSection } from './profile/questionnaire';
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { Toaster } from 'sonner';
+import { Toaster, toast as contactToast } from 'sonner';
 import { YMaps } from '@pbe/react-yandex-maps';
 import { setWaveQuota, setOpenMeetups } from './utils/waves';
 import { WAVE_TEXTS } from './texts/waves';
@@ -26,6 +26,8 @@ import { FiveSearchContext } from './context/fiveSearch';
 import { FiveTopToasts, GlobalFiveSearchStrip, useFiveBeaconController } from './components/games/FiveBeaconOverlay';
 import { GoTogetherContext } from './context/connect';
 import { DuelSheet, markCoinSeen } from './components/common/ConnectSheets';
+import { useContact, openContact, type Person as ContactPerson } from './contact/useContact';
+const ContactSheet=React.lazy(()=>import('./contact/ContactSheet'));
 import type { DirectChatToastData } from './components/common/DirectChatSheet';
 import { askBotAccess, setBotAccessKnown, botAccessOk, onBotAccessChange } from './services/botAccess';
 import { PeopleFilters, loadFilters, saveFilters, filterQuery } from './components/people/PeopleFilters';
@@ -306,6 +308,7 @@ export const App: React.FC = () => {
   // иначе значения по умолчанию (25 лет, пустое описание) затрут настоящие
   const [isMeLoaded, setIsMeLoaded] = useState(false);
   const [meFailed, setMeFailed] = useState(false);
+  const [hasContact,setHasContact]=useState(false);
   const [bannedDeleteOpen, setBannedDeleteOpen] = useState(false);
   const [deletedWhileBanned, setDeletedWhileBanned] = useState(false);
   const deleteAccountRequest = useRef<Promise<void> | null>(null);
@@ -1265,6 +1268,7 @@ export const App: React.FC = () => {
           }
         }
         if (!me) throw new Error('me unavailable');
+        setHasContact(me.contactEnabled===true);
         setIsAdmin(Boolean(me.isAdmin));
         isAdminRef.current = Boolean(me.isAdmin);
         setGamesOpen(Boolean(me.gamesOpen));
@@ -2308,6 +2312,12 @@ export const App: React.FC = () => {
   };
 
   const forYouUnseenCount = forYouItems.filter((x) => !x.seen && !x.event.isJoined).length;
+  const contact = useContact(
+    hasContact && (currentScreen === 'banned' || ((isTab || currentScreen === 'games') &&
+      isMeLoaded && currentUser.hasAgreedToRules === true && currentUser.legalVersion === LEGAL_VERSION)),
+    currentScreen === 'banned'
+  );
+  const contactUnread=contact.summary?.fresh?1:0;
   const unreadChatsCount = directChatsSummary?.totalUnread || 0;
   const unreadMeetupChatsCount = meetupChatsSummary?.totalUnread || 0;
   const meetupChatThreads = Object.values(meetupChatsSummary?.threads || {});
@@ -2322,7 +2332,7 @@ export const App: React.FC = () => {
       matches.find((m) => m.telegramId === Number(latestUnreadDirectChat[0]))?.firstName ||
       'Собеседник'
     : '';
-  const drawerBadgeCount = likedMe.length + unreadChatsCount + unreadMeetupChatsCount + unseenHostJoins.length + unreadNews;
+  const drawerBadgeCount = contactUnread + likedMe.length + unreadChatsCount + unreadMeetupChatsCount + unseenHostJoins.length + unreadNews;
 
   const myUpcomingEventsCount = useMemo(() => {
     const now = Date.now() - 30 * 60 * 1000;
@@ -2667,6 +2677,7 @@ export const App: React.FC = () => {
                 <p className="mt-3 text-body text-zine-inkMuted">
                   Мы заблокировали аккаунт за нарушение правил «ГУЛЯЙ!».
                 </p>
+                {contact.enabled&&<button className="mt-4 min-h-[48px] px-5 bg-zine-terracotta text-white font-bold rounded-zine-sm" onClick={()=>openContact()}>Обжаловать блокировку</button>}
                 <button
                   type="button"
                   onClick={() => {
@@ -2807,7 +2818,7 @@ export const App: React.FC = () => {
                   setCurrentUser(prev => ({ ...prev, shownCoordinates: r.shownCoordinates, locationManual: r.locationManual }));
                 }}
                 onSaveLiveStatus={handleSaveLiveStatusGlobal}
-                showLiveStatusAnnouncement={isMeLoaded && currentUser.profileCompleted && currentUser.ageConfirmed &&
+                showLiveStatusAnnouncement={!contact.page && !contact.banner && isMeLoaded && currentUser.profileCompleted && currentUser.ageConfirmed &&
                   currentUser.legalVersion === LEGAL_VERSION && !invitePending && !inviteDeepLink &&
                   !sharedEvent && !matchPopupUser && !isActivityOpen && !isPollOpen && !isHomeTipOpen &&
                   !isDonateOpen && !isHostDonateOpen && !noticeSheet}
@@ -3175,6 +3186,7 @@ export const App: React.FC = () => {
 
           {isDirectChatsOpen && isTab && (
             <DirectChatsListSheet
+              contact={contact.enabled?{unread:!!contactUnread,open:()=>openContact({id:contact.summary?.fresh?.id})}:undefined}
               summary={directChatsSummary}
               matches={matches}
               onOpenChat={(peer) => setDirectChatWith(peer)}
@@ -3287,6 +3299,15 @@ export const App: React.FC = () => {
           {selectedUser && (isTab || currentScreen === 'games') && (
             <UserBottomSheet
               user={selectedUser}
+              onOfficialMessage={contact.summary?.root && !contact.summary.preview ? async () => {
+                try {
+                  const to = await api.contact<ContactPerson>({action:'lookup', telegram:selectedUser.telegramId});
+                  if (to.banned) return void contactToast.error('Аккаунт заблокирован');
+                  openContact({desk:true, to});
+                } catch {
+                  contactToast.error('Не получилось открыть диалог. Попробуй ещё раз');
+                }
+              } : undefined}
               myGoals={currentUser.goals}
               onClose={() => setSelectedUser(null)}
               onOpenPlaster={anyaPlasterOpen ? (u, tab) => {
@@ -3316,8 +3337,12 @@ export const App: React.FC = () => {
             />
           )}
 
+          {contact.enabled&&contact.page&&<React.Suspense fallback={null}><ContactSheet page={contact.page} summary={contact.summary} banned={currentScreen==='banned'} show={contact.show} close={contact.close} refresh={contact.refresh}/></React.Suspense>}
+          {contact.banner&&<div role="status" className="fixed z-[99999] top-[calc(var(--tg-safe-area-inset-top,env(safe-area-inset-top))+var(--tg-content-safe-area-inset-top,0px)+12px)] left-1/2 -translate-x-1/2 w-[94%] max-w-[395px] rounded-2xl bg-zine-cardElevated border border-zine-terracotta/40 shadow-xl px-3 flex items-center">
+            <button className="text-left flex-1 py-3 active:scale-[0.98] transition-transform" onClick={()=>openContact({id:contact.banner})}><b className="text-zine-terracotta">🧡 Чат с ГУЛЯЙ!</b><span className="block text-sm2">Новое личное сообщение · Открыть</span></button>
+            <button className="w-11 h-11" aria-label="Скрыть уведомление" onClick={contact.dismiss}>✕</button></div>}
           <DirectChatToast
-            toast={chatToast}
+            toast={contact.banner?null:chatToast}
             onDismiss={() => setChatToast(null)}
             onOpen={(t) => {
               setChatToast(null);
@@ -3326,7 +3351,7 @@ export const App: React.FC = () => {
           />
 
           <MeetupChatToast
-            toast={chatToast ? null : meetupChatToast}
+            toast={contact.banner||chatToast ? null : meetupChatToast}
             onDismiss={() => setMeetupChatToast(null)}
             onOpen={(t) => {
               setMeetupChatToast(null);
@@ -3335,7 +3360,7 @@ export const App: React.FC = () => {
           />
 
           <HostJoinToast
-            join={chatToast || meetupChatToast ? null : hostJoinToast}
+            join={contact.banner || chatToast || meetupChatToast ? null : hostJoinToast}
             onDismiss={() => {
               if (hostJoinToast) markHostJoinKeysSeen([hostJoinToast.key]);
               setHostJoinToast(null);
@@ -3493,6 +3518,7 @@ export const App: React.FC = () => {
             onOpenDonate={() => openSupport("menu")}
             cityName={currentUser.cityName}
             onOpenCityPicker={() => setIsGlobalCityPickerOpen(true)}
+            contact={contact.enabled?{unread:!!contactUnread,desk:!!contact.summary?.scopes.length,count:contact.summary?.count||0,open:()=>openContact({id:contact.summary?.fresh?.id}),queue:()=>openContact({desk:true,list:true})}:undefined}
             onOpenAdminEvents={isAdmin ? () => setIsAdminEventsOpen(true) : undefined}
           />
 
@@ -3705,11 +3731,11 @@ export const App: React.FC = () => {
           )}
 
           {/* Не поверх других окон: дождётся, пока их закроют */}
-          {isHostDonateOpen && isTab && currentUser.ageConfirmed && currentUser.legalVersion === LEGAL_VERSION && !isHomeTipOpen && !isDonateOpen && !sharedEvent && !matchPopupUser && !selectedUser && (
+          {!contact.page && isHostDonateOpen && isTab && currentUser.ageConfirmed && currentUser.legalVersion === LEGAL_VERSION && !isHomeTipOpen && !isDonateOpen && !sharedEvent && !matchPopupUser && !selectedUser && (
             <HostDonateSheet onClose={() => setIsHostDonateOpen(false)} />
           )}
 
-          {isHomeTipOpen && isTab && currentUser.ageConfirmed && !sharedEvent && !matchPopupUser && !selectedUser && <AddToHomeSheet onClose={closeHomeTip} />}
+          {!contact.page && isHomeTipOpen && isTab && currentUser.ageConfirmed && !sharedEvent && !matchPopupUser && !selectedUser && <AddToHomeSheet onClose={closeHomeTip} />}
 
           {/* Зарегистрировались до документов (или редакция обновилась) — принять Соглашение и Политику */}
           {isMeLoaded && currentUser.hasAgreedToRules && currentUser.legalVersion !== LEGAL_VERSION && currentScreen !== 'onboarding' && currentScreen !== 'deleted' && currentScreen !== 'banned' && (
@@ -3823,7 +3849,7 @@ export const App: React.FC = () => {
             <ProfileInviteBanner onSeen={markProfileInviteSeen} onClose={() => { setInviteDismissed(true); setProfileInviteOpen(false); }} onContinue={() => { setInviteDismissed(true); setProfileInviteOpen(false); setFocusQuestionnaire(true); setCurrentScreen('profile_edit'); }} />
           )}
 
-          {anyaPlasterOpen && myAnyaPlaster && !myAnyaPlaster.hiddenByOwner && !plasterWelcomeSeenAt && !plasterWelcomeDismissed && isTab && !inviteDeepLink && !selectedUser && !plasterManageOpen && !anyaInterviewOpen && !matchPopupUser && !directChatWith && (
+          {!contact.page && anyaPlasterOpen && myAnyaPlaster && !myAnyaPlaster.hiddenByOwner && !plasterWelcomeSeenAt && !plasterWelcomeDismissed && isTab && !inviteDeepLink && !selectedUser && !plasterManageOpen && !anyaInterviewOpen && !matchPopupUser && !directChatWith && (
             <PlasterWelcomeSheet
               avatarUrl={currentUser.avatarUrl}
               plaster={myAnyaPlaster}

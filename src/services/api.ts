@@ -124,6 +124,9 @@ export interface AnyaWeeklyPlanResponse {
 }
 
 class ApiService {
+  contact<T>(body:object,signal?:AbortSignal) {
+    return this.request<T>('/contact',{method:'POST',body:JSON.stringify(body),signal},true);
+  }
   /**
    * Универсальный метод отправки запросов с передачей Telegram initData в заголовках
    */
@@ -164,7 +167,7 @@ class ApiService {
       if (response.status === 204) return undefined as T; // ответ без тела
       return await response.json();
     } catch (error: any) {
-      console.warn(`[API] Ошибка запроса к ${url}:`, error.message);
+      if(endpoint!=='/contact') console.warn(`[API] Ошибка запроса к ${url}:`, error.message);
       throw error;
     } finally {
       clearTimeout(slowTimer);

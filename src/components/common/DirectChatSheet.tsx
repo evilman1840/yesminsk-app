@@ -1271,13 +1271,14 @@ function formatDirectTime(iso: string): string {
 }
 
 export const DirectChatsListSheet: React.FC<{
+  contact?:{unread:boolean;open:()=>void};
   summary: DirectChatsSummary;
   matches: UserProfile[];
   onOpenChat: (peer: { id: number; name: string; avatarUrl?: string }) => void;
   onOpenProfiles: () => void;
   onOpenFeed: () => void;
   onClose: () => void;
-}> = ({ summary, matches, onOpenChat, onOpenProfiles, onOpenFeed, onClose }) => {
+}> = ({ contact,summary, matches, onOpenChat, onOpenProfiles, onOpenFeed, onClose }) => {
   const matchById = new Map<number, UserProfile>(matches.map((m) => [Number(m.telegramId), m]));
   const threadEntries: Array<{
     peerId: number;
@@ -1309,6 +1310,11 @@ export const DirectChatsListSheet: React.FC<{
 
   return (
     <BottomSheet title="Личные чаты" onClose={onClose}>
+      {contact&&<button onClick={contact.open} className="mb-4 flex w-full items-center gap-3 rounded-2xl p-4 text-left bg-zine-terracotta/10 border border-zine-terracotta/25 active:scale-[0.98] transition-transform">
+        <span className="rounded-full bg-zine-cardElevated grid place-items-center w-11 h-11 text-[24px]">🧡</span>
+        <span className="flex-1"><b className="block font-serif text-lead">Чат с ГУЛЯЙ!</b><span className="text-cap text-zine-inkMuted">{contact.unread?'Новое сообщение':'Официальный чат · Вопросы и идеи'}</span></span>
+        {contact.unread&&<span className="rounded-full bg-zine-terracotta w-3 h-3"/>}
+      </button>}
       {isEmpty ? (
         <div className="py-7 text-center space-y-2.5">
           <div className="text-[42px] leading-none" aria-hidden>🤝</div>
