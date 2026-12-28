@@ -77,43 +77,38 @@ export const AnyaChatCard: React.FC<AnyaChatCardProps> = ({
     return null;
   }
 
-  // В активной переписке сворачиваем записку Ани в компактную тёплую закладку наверху чата
-  if (hasMessages && !expandedInChat) {
-    const badgeText = currentRound.revealed
-      ? `${note.completedCount} из ${note.totalRounds}`
-      : currentRound.myChoice !== null
-        ? 'ждём ответ'
-        : 'твой ход';
+  const badgeText = currentRound.revealed
+    ? `${note.completedCount} из ${note.totalRounds}`
+    : currentRound.myChoice !== null
+      ? 'Ждём ответ'
+      : currentRound.peerAnswered ? 'Есть ответ' : '';
 
-    return (
-      <button
-        type="button"
-        onClick={() => {
-          telegramService.haptic('light');
-          setExpandedInChat(true);
-        }}
-        className="flex min-h-[48px] w-full items-center gap-2.5 rounded-zine border border-zine-border/80 bg-zine-card px-3.5 py-2 text-left transition-transform active:scale-[0.99] cursor-pointer"
-      >
-        <img
-          src={POSE_IMG.leave}
-          alt="Аня"
-          className="h-10 w-8 shrink-0 object-contain drop-shadow-sm"
-        />
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1.5">
-            <span className="truncate text-sm2 font-bold text-zine-ink">📝 Записка Ани</span>
-            <span className="shrink-0 rounded-full bg-zine-terracotta/15 px-2 py-0.5 text-[11px] font-bold text-zine-terracotta">
-              {badgeText}
-            </span>
-          </span>
-          <span className="block truncate text-cap text-zine-inkMuted">
-            {currentRound.question}
-          </span>
+  const toggle = (
+    <button
+      type="button"
+      aria-expanded={expandedInChat}
+      onClick={() => {
+        telegramService.haptic('light');
+        setExpandedInChat(open => !open);
+      }}
+      className="flex min-h-[48px] w-full items-center gap-2 rounded-zine border border-zine-border/70 bg-zine-card/70 px-3 py-1 text-left transition-transform active:scale-[0.98] cursor-pointer"
+    >
+      {!expandedInChat && <img src={POSE_IMG.leave} alt="" className="h-9 w-8 shrink-0 object-contain" />}
+      <span className="min-w-0 flex-1 text-sm2 font-semibold text-zine-ink">Вопросы от Ани</span>
+      {badgeText && (
+        <span className="shrink-0 rounded-full bg-zine-terracotta/10 px-2 py-0.5 text-cap font-bold text-zine-terracotta">
+          {badgeText}
         </span>
-        <ChevronDown size={18} className="shrink-0 text-zine-inkMuted" />
-      </button>
-    );
-  }
+      )}
+      {expandedInChat ? (
+        <ChevronUp aria-hidden="true" size={18} className="shrink-0 text-zine-inkMuted" />
+      ) : (
+        <ChevronDown aria-hidden="true" size={18} className="shrink-0 text-zine-inkMuted" />
+      )}
+    </button>
+  );
+
+  if (!expandedInChat) return toggle;
 
   const handleChoice = async (choice: 0 | 1) => {
     if (busyChoice !== null || currentRound.myChoice !== null) return;
@@ -172,21 +167,7 @@ export const AnyaChatCard: React.FC<AnyaChatCardProps> = ({
 
   return (
     <div className="space-y-2.5">
-      {hasMessages && (
-        <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={() => {
-              telegramService.haptic('light');
-              setExpandedInChat(false);
-            }}
-            className="inline-flex min-h-[38px] items-center gap-1 rounded-full bg-zine-card px-3 text-cap font-bold text-zine-inkMuted active:scale-95 transition-transform cursor-pointer"
-          >
-            <span>Свернуть записку Ани</span>
-            <ChevronUp size={15} />
-          </button>
-        </div>
-      )}
+      {toggle}
 
       {/* Живая Аня БЕЗ фоновой коробки прямо на бумаге чата + её речевое облачко */}
       <div className="flex items-end gap-2 px-0.5 pt-1">
@@ -457,11 +438,17 @@ export const AnyaChatCard: React.FC<AnyaChatCardProps> = ({
         </div>
       )}
 
-      {!hasMessages && (
-        <p className="pt-0.5 text-center text-cap text-zine-inkMuted">
-          Можно в любой момент просто написать своими словами ниже
-        </p>
-      )}
+      <button
+        type="button"
+        onClick={() => {
+          telegramService.haptic('light');
+          setExpandedInChat(false);
+        }}
+        className="flex min-h-[44px] w-full items-center justify-center gap-1 text-sm2 font-semibold text-zine-inkMuted transition-transform active:scale-[0.98]"
+      >
+        Свернуть вопросы
+        <ChevronUp size={16} aria-hidden="true" />
+      </button>
     </div>
   );
 };

@@ -786,9 +786,10 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
             </div>
           )}
 
-          {/* Записка от Ани: в чистом чате в полный размер, в активной переписке - компактная закладка */}
+          {/* Первое сообщение сворачивает вопросы, не меняя ответы участников. */}
           {data?.anyaNote && (
             <AnyaChatCard
+              key={`${peerId}:${messages.length > 0}`}
               note={data.anyaNote}
               peerName={displayName}
               hasMessages={messages.length > 0}
