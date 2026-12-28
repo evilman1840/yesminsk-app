@@ -8,7 +8,7 @@ export interface FiveSearchContextValue {
   searchStartedAt: number;
   reportSearch: (game: GameView | null) => void;
   reportFound: (game: GameView | null) => void;
-  cancelSearch: (id?: string) => void;
+  cancelSearch: (id?: string, silent?: boolean) => void;
   enableStandby: (id: string) => Promise<GameView | null>;
 }
 

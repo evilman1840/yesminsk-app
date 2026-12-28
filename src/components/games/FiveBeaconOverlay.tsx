@@ -65,6 +65,7 @@ export function useFiveBeaconController(opts: {
   foundMatchRef.current = foundMatch;
   const inGamesRef = useRef(inGamesScreen);
   inGamesRef.current = inGamesScreen;
+  const cancelledIdsRef = useRef<Set<string>>(new Set());
 
   const reportSearch = useCallback((g: GameView | null) => {
     if (g && g.status === 'searching') {
@@ -89,10 +90,12 @@ export function useFiveBeaconController(opts: {
     }
   }, []);
 
-  const cancelSearch = useCallback((id?: string) => {
+  const cancelSearch = useCallback((id?: string, silent = false) => {
     const targetId = id || activeSearchRef.current?.id;
+    if (targetId) cancelledIdsRef.current.add(targetId);
     setActiveSearch(null);
     if (targetId) api.gameLeave(targetId).catch(() => {});
+    if (!silent) toast(T.searchCancelledToast);
   }, []);
 
   const enableStandby = useCallback(async (id: string): Promise<GameView | null> => {
@@ -173,7 +176,7 @@ export function useFiveBeaconController(opts: {
         return;
       }
 
-      if (res.mySearch) {
+      if (res.mySearch && !cancelledIdsRef.current.has(res.mySearch.id)) {
         setWaitingBeacon(null);
         setBeaconToast(null);
         if (!activeSearchRef.current || activeSearchRef.current.id !== res.mySearch.id) {
@@ -271,14 +274,11 @@ export const GlobalFiveSearchStrip: React.FC<{
         <span className="flex-1 min-w-0">
           <span className="flex items-center gap-1.5 text-[14px] leading-5 font-bold text-zine-ink">
             <span className="truncate">🎲 {T.globalStripTitle(search.targetGender)}</span>
-            <span className="shrink-0 tabular-nums font-normal text-zine-inkMuted">{formatElapsed(elapsed)}</span>
+            <span className="shrink-0 tabular-nums font-normal text-zine-inkMuted">· {formatElapsed(elapsed)}</span>
           </span>
           <span className="block text-[12px] leading-4 text-zine-inkMuted truncate">
             {hasStandby ? T.globalStripSub : T.globalStripSubNoPush}
           </span>
-        </span>
-        <span className="shrink-0 px-2.5 py-1.5 rounded-full bg-zine-terracotta text-white text-[12px] leading-4 font-bold">
-          {T.globalStripOpenBtn}
         </span>
       </button>
       <button
@@ -288,9 +288,10 @@ export const GlobalFiveSearchStrip: React.FC<{
           onCancel();
         }}
         aria-label="Отменить поиск соперника"
-        className="w-11 h-11 -mr-1 shrink-0 rounded-full flex items-center justify-center text-zine-inkMuted cursor-pointer active:scale-90 transition-transform"
+        className="min-h-[40px] px-3 shrink-0 rounded-full bg-zine-cardElevated border border-zine-border flex items-center gap-1 text-[13px] leading-4 font-bold text-zine-ink shadow-zine-sm cursor-pointer active:scale-95 transition-transform"
       >
-        <X size={18} />
+        <X size={15} strokeWidth={2.4} />
+        <span>{T.globalStripCancel}</span>
       </button>
     </div>
   );

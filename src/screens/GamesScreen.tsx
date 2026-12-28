@@ -1,7 +1,7 @@
 import { SerialTvSlot } from '../serial/SerialBits';
 import { NavDrawerSlot } from '../components/common/AppNavOverlays';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Bot, Shuffle, UserPlus, ChevronRight, HelpCircle, Check } from 'lucide-react';
+import { ArrowLeft, Bot, Shuffle, UserPlus, ChevronRight, HelpCircle, X } from 'lucide-react';
 import { BottomSheet } from '../components/ui/BottomSheet';
 import { api } from '../services/api';
 import { telegramService } from '../services/telegram';
@@ -214,9 +214,11 @@ export const GamesScreen: React.FC<{
   const [foundLeft, setFoundLeft] = useState<number | null>(null);
   const foundRef = useRef<GameView | null>(null);
   foundRef.current = found;
+  const userCancelledIdsRef = useRef<Set<string>>(new Set());
   const incognitoRef = useRef(false);
   const targetGenderRef = useRef<GameTargetGender>('any');
   const [searchStarted, setSearchStarted] = useState(() => fiveSearch?.searchStartedAt || Date.now());
+  const [sampleTopic, setSampleTopic] = useState<'casual' | 'personal' | 'spicy'>('casual');
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState(false);
   const [rematchAsked410, setRematchGone] = useState(false);
@@ -335,6 +337,26 @@ export const GamesScreen: React.FC<{
     else if (initial?.search) startSearch(initial.targetGender);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Синхронизируем локальную плашку поиска с глобальным контроллером (после перезахода в мини-апп или отмены на другой вкладке)
+  useEffect(() => {
+    if (!fiveSearch) return;
+    const ext = fiveSearch.activeSearch;
+    if (ext) {
+      if (!userCancelledIdsRef.current.has(ext.id)) {
+        setBgSearch((prev) => (prev?.id === ext.id ? prev : ext));
+        setSearchStarted(fiveSearch.searchStartedAt);
+      }
+    } else {
+      setBgSearch(null);
+    }
+  }, [fiveSearch?.activeSearch, fiveSearch?.searchStartedAt]);
+
+  useEffect(() => {
+    if (!fiveSearch?.foundMatch) return;
+    const ext = fiveSearch.foundMatch;
+    setFound((prev) => (prev?.id === ext.id ? prev : ext));
+  }, [fiveSearch?.foundMatch]);
 
   // Мои партии со знакомыми — в меню
   useEffect(() => {
@@ -508,13 +530,22 @@ export const GamesScreen: React.FC<{
             setBgSearch(null);
             fiveSearch?.reportSearch(null);
           } else if (next.status !== 'searching') {
-            // Заявка устарела или соперник ушёл, пока мы решали, — ищем заново
-            const again = await api.gameSearch(incognitoRef.current, targetGenderRef.current).catch(() => null);
-            if (stop) break;
-            setFound(again?.status === 'active' ? again : null);
-            const nextSearch = again?.status === 'searching' ? again : null;
-            setBgSearch(nextSearch);
-            fiveSearch?.reportSearch(nextSearch);
+            if (userCancelledIdsRef.current.has(bgId)) {
+              setBgSearch(null);
+              break;
+            }
+            // Только если соперник нашёлся и тут же вышел до первого хода — переподбираем; отменённый/истёкший столик сам не перезапускаем
+            if (foundRef.current?.id === bgId) {
+              const again = await api.gameSearch(incognitoRef.current, targetGenderRef.current).catch(() => null);
+              if (stop) break;
+              setFound(again?.status === 'active' ? again : null);
+              const nextSearch = again?.status === 'searching' ? again : null;
+              setBgSearch(nextSearch);
+              fiveSearch?.reportSearch(nextSearch);
+            } else {
+              setBgSearch(null);
+              fiveSearch?.reportSearch(null);
+            }
             break;
           } else {
             setBgSearch(next);
@@ -561,17 +592,20 @@ export const GamesScreen: React.FC<{
   }, [foundLeft, switchToFound]);
 
   // Хватит искать: явно отменяем заявку (или найденную партию — соперник увидит «вышел из игры»)
-  const stopBg = () => {
+  const stopBg = (silent = false) => {
     const id = foundRef.current?.id || bgSearch?.id;
-    if (id) api.gameLeave(id).catch(() => {});
-    fiveSearch?.cancelSearch(id);
+    if (id) {
+      userCancelledIdsRef.current.add(id);
+      api.gameLeave(id).catch(() => {});
+    }
+    fiveSearch?.cancelSearch(id, silent);
     setFound(null);
     setBgSearch(null);
     setFoundLeft(null);
   };
   const stayWithBot = () => {
     telegramService.haptic('light');
-    stopBg();
+    stopBg(false);
   };
 
   // Партия с ботом закончилась — в статистику автора
@@ -720,10 +754,17 @@ export const GamesScreen: React.FC<{
     }
   };
 
+  const effectiveTargetGender: GameTargetGender = incognito ? 'any' : targetGender;
+  const sameActiveSearch = Boolean(bgSearch && (bgSearch.targetGender || 'any') === effectiveTargetGender);
+
   const playPicked = () => {
     if (busy) return;
     if (pick === 'bot') return startBot();
     if (pick === 'friend') return startInvite();
+    if (bgSearch) {
+      if (sameActiveSearch) return startBot(gameRef.current?.mode === 'bot' ? gameRef.current : null);
+      stopBg(true);
+    }
     return startSearch();
   };
 
@@ -849,7 +890,7 @@ export const GamesScreen: React.FC<{
     if (phase === 'hub') return onBack();
     if (phase === 'menu') return setPhase(home);
     if (phase === 'search') return cancelCurrent();
-    if (foundRef.current) stopBg();
+    if (foundRef.current) stopBg(true);
     if (g && g.mode !== 'bot' && g.status === 'active') {
       if (!(await telegramService.confirm(T.leaveLive, { okText: T.leaveYes, destructive: true }))) return;
       api.gameLeave(g.id).catch(() => {});
@@ -875,10 +916,20 @@ export const GamesScreen: React.FC<{
   const prizeHoldsMain = Boolean(finished && game?.prize?.eligible && !game.prize.passed && !blockedDone);
   const iAskedRematch = Boolean(game && game.mode !== 'bot' && game.players[game.me]?.rematch && !game.nextId);
   const mainText = rematchGone ? (game?.mode === 'invite' ? T.inviteAgain : T.findNew) : iAskedRematch ? T.againWaiting : T.again;
-  // В меню та же кнопка — «Играть» с тем, кого выбрали
+  // В меню та же кнопка — понятное действие под выбранный режим
   const inMenu = phase === 'menu';
+  const menuMainText =
+    pick === 'bot'
+      ? T.playBot
+      : pick === 'friend'
+        ? T.playFriend
+        : bgSearch
+          ? sameActiveSearch
+            ? T.playResumeWarmup
+            : T.playRestartFilter
+          : T.playWithGender(effectiveTargetGender);
   const isNativeMain = useMainButton({
-    text: inMenu ? T.play : mainText,
+    text: inMenu ? menuMainText : mainText,
     onClick: inMenu ? playPicked : again,
     enabled: inMenu ? !busy : !iAskedRematch && !(blockedDone && game?.mode === 'invite'),
     loading: inMenu ? busy : iAskedRematch,
@@ -896,30 +947,36 @@ export const GamesScreen: React.FC<{
       {phase !== 'tractor' && phase !== 'tractorHome' && phase !== 'sea' && phase !== 'draw' && (
       <header className="shrink-0 px-4 pt-3.5 pb-2">
         <div className="flex items-center gap-2">
-          {phase === 'menu' && <NavDrawerSlot />}
+          {phase === 'hub' && <NavDrawerSlot />}
           {phase !== home && ( // стрелка видна и в Telegram: его «Назад» в шапке легко не заметить
-            <button onClick={back} aria-label="Назад" className="w-11 h-11 -ml-2 rounded-full flex items-center justify-center text-zine-ink cursor-pointer">
+            <button onClick={back} aria-label="Назад" className="w-11 h-11 -ml-2 shrink-0 rounded-full flex items-center justify-center text-zine-ink cursor-pointer active:scale-95 transition-transform">
               <ArrowLeft size={24} />
             </button>
           )}
-          <h1 className="flex-1 min-w-0 font-serif font-bold text-display text-zine-ink truncate">{phase === 'hub' ? T.hubTitle : T.title}</h1>
+          <h1
+            className={`flex-1 min-w-0 font-serif font-bold text-zine-ink truncate ${
+              phase === 'hub' ? 'text-display' : phase === 'game' ? 'text-title' : 'text-[24px] leading-[30px]'
+            }`}
+          >
+            {phase === 'hub' ? T.hubTitle : T.title}
+          </h1>
           {phase === 'menu' && (
-            <button onClick={openRules} aria-label={T.howToPlay} className="w-11 h-11 rounded-full flex items-center justify-center text-zine-terracotta cursor-pointer active:opacity-70">
+            <button onClick={openRules} aria-label={T.howToPlay} className="w-11 h-11 -mr-1 shrink-0 rounded-full flex items-center justify-center text-zine-terracotta cursor-pointer active:opacity-70">
               <HelpCircle size={24} />
             </button>
           )}
-          {phase === 'menu' && <SerialTvSlot />}
+          {phase === 'hub' && <SerialTvSlot />}
         </div>
       </header>
       )}
 
       {phase === 'menu' && (
-        <main className="flex-1 overflow-y-auto px-4 pb-4 space-y-3">
+        <main className="flex-1 overflow-y-auto px-4 pb-5 space-y-3.5">
           {(bgSearch || found) && (
             <SearchBanner
               found={found}
               search={bgSearch}
-              targetGender={incognito ? 'any' : targetGender}
+              targetGender={effectiveTargetGender}
               elapsed={now - searchStarted}
               left={foundLeft}
               onCancel={stayWithBot}
@@ -927,15 +984,68 @@ export const GamesScreen: React.FC<{
               onEnableStandby={turnOnStandby}
             />
           )}
-          {/* Что за игра: маленькая картинка поля и одна строка; нажал — правила */}
-          <button onClick={openRules} className="w-full p-2.5 rounded-zine bg-zine-cardElevated border border-zine-border flex items-center gap-3 text-left cursor-pointer active:scale-[0.99] transition-transform">
-            <MiniBoardArt className="w-14 shrink-0" />
-            <span className="flex-1 min-w-0 text-body text-zine-ink">{T.intro}</span>
-          </button>
 
-          <LobbyCard lobby={lobby} onToggleNotify={toggleNotify} />
+          {/* Завлекающая карточка-афиша вместо сухой статистики */}
+          <section className="rounded-zine bg-zine-cardElevated border border-zine-border p-4 shadow-zine-sm space-y-3">
+            {lobby && lobby.searching > 0 ? (
+              <div className="px-3 py-1.5 rounded-full bg-zine-sage/15 border border-zine-sage/40 inline-flex items-center gap-2 text-cap font-bold text-zine-ink">
+                <span className="relative w-2.5 h-2.5 shrink-0 rounded-full bg-zine-sage game-live-dot" aria-hidden />
+                <span>{T.menuHeroWaiting(lobby.searching)}</span>
+              </div>
+            ) : (
+              <p className="font-hand font-bold text-[21px] leading-6 text-zine-terracotta">{T.menuHeroKicker}</p>
+            )}
 
-          {/* С кем играем: выбрал — и одна кнопка «Играть» внизу */}
+            <div className="flex items-start gap-3">
+              <MiniBoardArt className="w-16 shrink-0 mt-0.5" />
+              <div className="flex-1 min-w-0">
+                <h2 className="font-serif font-bold text-[19px] leading-[24px] text-zine-ink">{T.menuHeroTitle}</h2>
+                <p className="mt-1 text-cap text-zine-inkMuted leading-[18px]">{T.menuHeroSub}</p>
+              </div>
+            </div>
+
+            <div className="pt-1 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-cap font-bold text-zine-inkMuted">{T.menuSamplesLabel}</span>
+                <button
+                  type="button"
+                  onClick={openRules}
+                  className="text-cap font-bold text-zine-terracotta cursor-pointer active:opacity-70"
+                >
+                  {T.menuRulesLink}
+                </button>
+              </div>
+              <div className="flex gap-1.5" role="tablist" aria-label={T.menuSamplesLabel}>
+                {T.menuSamples.map(([key, chip]) => {
+                  const active = sampleTopic === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => {
+                        telegramService.haptic('selection');
+                        setSampleTopic(key);
+                      }}
+                      className={`flex-1 min-h-[40px] px-2 rounded-full text-[13px] leading-4 font-bold border whitespace-nowrap inline-flex items-center justify-center cursor-pointer active:scale-95 transition-transform ${
+                        active
+                          ? 'bg-zine-terracotta text-white border-zine-terracotta'
+                          : 'bg-zine-paper text-zine-ink border-zine-border'
+                      }`}
+                    >
+                      {chip}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="px-3.5 py-2.5 rounded-zine-sm bg-zine-paper border border-zine-border/80 text-sm2 text-zine-ink leading-snug">
+                {T.menuSamples.find(([k]) => k === sampleTopic)?.[2]}
+              </div>
+            </div>
+          </section>
+
+          {/* С кем играем: выбрал — и одна понятная кнопка действия внизу */}
           <section>
             <h2 className="px-1 mb-2 text-cap font-bold uppercase tracking-wide text-zine-inkMuted">{T.whoPlays}</h2>
             <div className="space-y-2" role="radiogroup" aria-label={T.whoPlays}>
@@ -951,7 +1061,7 @@ export const GamesScreen: React.FC<{
                           ['male', T.targetMale]
                         ] as [GameTargetGender, string][]
                       ).map(([val, label]) => {
-                        const active = (incognito ? 'any' : targetGender) === val;
+                        const active = effectiveTargetGender === val;
                         return (
                           <button
                             key={val}
@@ -980,7 +1090,7 @@ export const GamesScreen: React.FC<{
                       <button
                         key={l}
                         onClick={() => setLevel(l)}
-                        className={`h-9 px-3.5 rounded-full text-sm2 font-semibold border cursor-pointer active:scale-95 transition-transform ${
+                        className={`min-h-[40px] px-3.5 rounded-full text-sm2 font-semibold border cursor-pointer active:scale-95 transition-transform ${
                           level === l ? 'bg-zine-ink text-zine-paper border-zine-ink' : 'bg-transparent text-zine-ink border-zine-border'
                         }`}
                       >
@@ -994,22 +1104,36 @@ export const GamesScreen: React.FC<{
             </div>
           </section>
 
-          {/* Инкогнито — для игр с людьми */}
-          {pick !== 'bot' && (
-            <button onClick={() => setIncognito(!incognito)} className="w-full px-3 py-2.5 rounded-zine bg-zine-cardElevated border border-zine-border flex items-center gap-3 text-left cursor-pointer" role="switch" aria-checked={incognito}>
-              <span className="w-8 shrink-0 text-[20px] leading-7 text-center">🕶</span>
-              <span className="flex-1 min-w-0">
-                <span className="block text-body font-bold text-zine-ink">{T.incognito}</span>
-                <span className="block text-cap text-zine-inkMuted">{incognito ? T.incognitoShortOn : T.incognitoShortOff}</span>
-              </span>
-              <Toggle on={incognito} />
+          {!isNativeMain && (
+            <button onClick={playPicked} disabled={busy} className="w-full h-12 rounded-full bg-zine-terracotta text-white text-body font-bold shadow-zine-sm cursor-pointer disabled:opacity-60 active:scale-[0.98] transition-transform">
+              {menuMainText}
             </button>
           )}
 
-          {!isNativeMain && (
-            <button onClick={playPicked} disabled={busy} className="w-full h-12 rounded-full bg-zine-terracotta text-white text-body font-bold cursor-pointer disabled:opacity-60 active:scale-[0.98] transition-transform">
-              {T.play}
-            </button>
+          {/* Настройки игры с людьми: инкогнито и уведомление в боте */}
+          {(pick !== 'bot' || lobby) && (
+            <section className="rounded-zine bg-zine-cardElevated border border-zine-border overflow-hidden divide-y divide-zine-border/70">
+              {pick !== 'bot' && (
+                <button onClick={() => setIncognito(!incognito)} className="w-full min-h-[56px] px-3.5 py-2.5 flex items-center gap-3 text-left cursor-pointer" role="switch" aria-checked={incognito}>
+                  <span className="w-7 shrink-0 text-[20px] leading-7 text-center">🕶</span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-sm2 font-bold text-zine-ink">{T.incognito}</span>
+                    <span className="block text-cap text-zine-inkMuted">{incognito ? T.incognitoShortOn : T.incognitoShortOff}</span>
+                  </span>
+                  <Toggle on={incognito} />
+                </button>
+              )}
+              {lobby && (
+                <button onClick={toggleNotify} role="switch" aria-checked={lobby.notify} className="w-full min-h-[56px] px-3.5 py-2.5 flex items-center gap-3 text-left cursor-pointer">
+                  <span className="w-7 shrink-0 text-[19px] leading-7 text-center">🔔</span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-sm2 font-bold text-zine-ink">{T.notifyMe.replace(/^🔔\s*/, '')}</span>
+                    <span className="block text-cap text-zine-inkMuted">{T.notifyHint}</span>
+                  </span>
+                  <Toggle on={lobby.notify} />
+                </button>
+              )}
+            </section>
           )}
 
           {/* Партии со знакомыми */}
@@ -1048,10 +1172,28 @@ export const GamesScreen: React.FC<{
 
       {phase === 'hub' && (
         <GamesHub
+          topSlot={
+            (bgSearch || found) ? (
+              <SearchBanner
+                found={found}
+                search={bgSearch}
+                targetGender={effectiveTargetGender}
+                elapsed={now - searchStarted}
+                left={foundLeft}
+                onCancel={stayWithBot}
+                onGo={switchToFound}
+                onOpenWarmup={() => {
+                  if (gameRef.current?.mode === 'bot' && gameRef.current.status === 'active') setPhase('game');
+                  else setPhase('menu');
+                }}
+                onEnableStandby={turnOnStandby}
+              />
+            ) : undefined
+          }
           summary={summary}
           lobby={lobby}
           mine={mine}
-          boardArt={<MiniBoardArt className="w-[132px]" />}
+          boardArt={<MiniBoardArt className="w-[104px] shrink-0" />}
           onFive={() => setPhase('menu')}
           onTractor={() => setPhase('tractorHome')}
           seaLobby={seaLobby}
@@ -1188,7 +1330,7 @@ export const GamesScreen: React.FC<{
               onAgain={again}
               onOther={() => startSearch()}
               onMenu={() => {
-                if (foundRef.current) stopBg();
+                if (foundRef.current) stopBg(true);
                 setGame(null);
                 setPhase('menu');
               }}
@@ -1285,37 +1427,7 @@ const RulesSheet: React.FC<{ onClose: () => void }> = ({ onClose }) => (
   </BottomSheet>
 );
 
-// Сколько людей сейчас в играх. Нуля не показываем: тогда — сколько партий сыграли сегодня
-const LobbyCard: React.FC<{ lobby: GameLobby | null; onToggleNotify: () => void }> = ({ lobby, onToggleNotify }) => {
-  const live = lobby ? (lobby.searching > 0 ? T.liveSearching(lobby.searching) : lobby.playing > 0 ? T.livePlaying(lobby.playing) : '') : '';
-  const line = !lobby ? '…' : live || (lobby.today > 0 ? T.liveToday(lobby.today) : T.liveFirst);
-  return (
-    <section className={`rounded-zine border overflow-hidden ${live ? 'bg-zine-sage/15 border-zine-sage/40' : 'bg-zine-cardElevated border-zine-border'}`}>
-      <div className="px-3.5 pt-3 pb-2.5">
-        <p className="flex items-center gap-2 text-body font-bold text-zine-ink">
-          {live && <span className="relative w-2.5 h-2.5 shrink-0 rounded-full bg-zine-sage game-live-dot" aria-hidden />}
-          <span className="min-w-0">{line}</span>
-        </p>
-        {lobby && lobby.searching > 0 ? (
-          <p className="mt-0.5 text-cap font-semibold text-zine-sage">{T.lobbyWaitingCall}</p>
-        ) : (
-          lobby && <p className="mt-0.5 text-cap text-zine-inkMuted">{lobby.eveningNow ? T.eveningNow : T.eveningLater(lobby.eveningHour)}</p>
-        )}
-      </div>
-      {lobby && (
-        <button onClick={onToggleNotify} role="switch" aria-checked={lobby.notify} className="w-full px-3.5 py-2.5 border-t border-zine-border/70 flex items-center gap-3 text-left cursor-pointer">
-          <span className="flex-1 min-w-0">
-            <span className="block text-sm2 font-semibold text-zine-ink">{T.notifyMe}</span>
-            <span className="block text-cap text-zine-inkMuted">{T.notifyHint}</span>
-          </span>
-          <Toggle on={lobby.notify} />
-        </button>
-      )}
-    </section>
-  );
-};
-
-// Партия с ботом, а фоном ищем человека: плашка сверху; нашёлся — «Играть с ним»
+// Партия с ботом, меню игры или общий список «Игры», пока фоном ищем человека: заметная плашка с кнопкой отмены
 export const SearchBanner: React.FC<{
   found: GameView | null;
   search?: GameView | null;
@@ -1324,24 +1436,45 @@ export const SearchBanner: React.FC<{
   left: number | null;
   onCancel: () => void;
   onGo: () => void;
+  onOpenWarmup?: () => void;
   onEnableStandby?: () => void;
-}> = ({ found, search, targetGender, elapsed, left, onCancel, onGo, onEnableStandby }) => {
+}> = ({ found, search, targetGender, elapsed, left, onCancel, onGo, onOpenWarmup, onEnableStandby }) => {
   if (!found) {
     const effTarget = search?.targetGender || targetGender;
     const label =
       effTarget === 'female' ? T.bgSearchingFemale : effTarget === 'male' ? T.bgSearchingMale : T.bgSearching;
     const hasStandby = Boolean(search?.standbyUntil);
     return (
-      <div className="mb-2 rounded-zine-sm bg-zine-card border border-zine-sage/35 overflow-hidden text-sm2">
-        <div className="min-h-[44px] px-3 flex items-center gap-2">
+      <div className="mb-1 rounded-zine-sm bg-zine-sage/15 border border-zine-sage/45 overflow-hidden text-sm2">
+        <div className="min-h-[48px] px-3 py-1.5 flex items-center gap-2">
           <span className="relative w-2.5 h-2.5 shrink-0 rounded-full bg-zine-sage game-live-dot" aria-hidden />
-          <span className="flex-1 min-w-0 truncate text-zine-ink font-semibold">{label}</span>
-          <span className="tabular-nums text-zine-inkMuted">{formatElapsed(elapsed)}</span>
-          <button onClick={onCancel} className="min-h-[44px] px-2 -mr-1 text-zine-inkMuted font-semibold cursor-pointer">
-            {T.bgCancel}
+          <span className="flex-1 min-w-0">
+            <span className="block truncate text-zine-ink font-bold">{label}</span>
+            <span className="block text-cap tabular-nums text-zine-inkMuted">{formatElapsed(elapsed)}</span>
+          </span>
+          {onOpenWarmup && (
+            <button
+              type="button"
+              onClick={() => {
+                telegramService.haptic('light');
+                onOpenWarmup();
+              }}
+              className="min-h-[38px] px-3 rounded-full bg-zine-terracotta text-white text-[13px] leading-4 font-bold shrink-0 cursor-pointer active:scale-95 transition-transform"
+            >
+              {T.bgOpenWarmup}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onCancel}
+            aria-label="Отменить поиск соперника"
+            className="min-h-[38px] px-3 rounded-full bg-zine-cardElevated border border-zine-border text-zine-ink text-[13px] leading-4 font-bold shrink-0 inline-flex items-center gap-1 shadow-zine-sm cursor-pointer active:scale-95 transition-transform"
+          >
+            <X size={14} strokeWidth={2.4} />
+            <span>{T.bgCancel}</span>
           </button>
         </div>
-        <div className="px-3 pb-2.5 -mt-0.5">
+        <div className="px-3 pb-2.5">
           {hasStandby ? (
             <p className="text-cap text-zine-inkMuted leading-snug">{T.standbyActiveNote}</p>
           ) : (

@@ -4,6 +4,8 @@ import { GameReel, GameReelKind } from '../components/people/GameReel';
 import { FiveTopToasts, GlobalFiveSearchStrip } from '../components/games/FiveBeaconOverlay';
 import { TabBar } from '../components/ui/TabBar';
 import { GameView } from '../games/types';
+import { FiveSearchContext } from '../context/fiveSearch';
+import { NavDrawerButton, NavDrawerProvider } from '../components/common/AppNavOverlays';
 import { OpenChatContext } from '../context/openChat';
 
 type Tab = 'win-ask' | 'lose-answer' | 'dialog-ready' | 'incognito-reveal' | 'games-ui' | 'reel' | 'fast-match';
@@ -124,6 +126,17 @@ export const FivePrizePreview: React.FC = () => {
   const [toastKind, setToastKind] = useState<'beacon' | 'found'>('beacon');
   const [game, setGame] = useState<GameView>(() => makeGame('win-ask'));
   const [chatBanner, setChatBanner] = useState<string | null>(null);
+  const [demoSearchOn, setDemoSearchOn] = useState(false);
+
+  const demoSearchGame: GameView | null = demoSearchOn
+    ? {
+        ...makeGame('win-ask'),
+        id: 'demo-search-table',
+        status: 'searching',
+        targetGender: 'female',
+        standbyUntil: new Date(Date.now() + 30 * 60 * 1000).toISOString()
+      }
+    : null;
 
   const pickTab = (t: Tab) => {
     setTab(t);
@@ -166,9 +179,40 @@ export const FivePrizePreview: React.FC = () => {
         )}
 
         {tab === 'games-ui' ? (
-          <div className="flex-1 min-h-0 flex flex-col">
-            <GamesScreen onBack={() => pickTab('win-ask')} />
-          </div>
+          <NavDrawerProvider value={<NavDrawerButton unread={2} onClick={() => {}} />}>
+            <FiveSearchContext.Provider
+              value={{
+                activeSearch: demoSearchGame,
+                foundMatch: null,
+                waitingBeacon: null,
+                searchStartedAt: Date.now() - 28000,
+                reportSearch: (g) => setDemoSearchOn(Boolean(g)),
+                reportFound: () => {},
+                cancelSearch: () => {
+                  setDemoSearchOn(false);
+                  setChatBanner('Поиск соперника отменён');
+                },
+                enableStandby: async () => demoSearchGame
+              }}
+            >
+              <div className="px-3 py-1.5 bg-zine-card border-b border-zine-border flex items-center justify-between gap-2">
+                <span className="text-cap font-semibold text-zine-inkMuted">Тест активного поиска:</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setChatBanner(null);
+                    setDemoSearchOn((v) => !v);
+                  }}
+                  className="min-h-[34px] px-3 rounded-full bg-zine-cardElevated border border-zine-border text-cap font-bold text-zine-ink cursor-pointer"
+                >
+                  {demoSearchOn ? 'Выключить тестовый поиск' : 'Включить тестовый поиск'}
+                </button>
+              </div>
+              <div className="flex-1 min-h-0 flex flex-col">
+                <GamesScreen onBack={() => pickTab('win-ask')} />
+              </div>
+            </FiveSearchContext.Provider>
+          </NavDrawerProvider>
         ) : tab === 'reel' ? (
           <div className="flex flex-col">
             <div className="px-3 pt-2 flex gap-1.5 justify-center">
