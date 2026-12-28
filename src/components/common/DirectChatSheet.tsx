@@ -131,6 +131,7 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
   const [safetyOpen, setSafetyOpen] = useState(false);
   const [confirmBlock, setConfirmBlock] = useState(false);
   const [blocking, setBlocking] = useState(false);
+  const [reportedMessage,setReportedMessage]=useState<string>();
   const [reportOpen, setReportOpen] = useState(false);
   const [donateSheetOpen, setDonateSheetOpen] = useState(false);
   const [donateDismissed, setDonateDismissed] = useState(false);
@@ -1014,7 +1015,7 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
                                     aria-label="Пожаловаться на сообщение"
                                     onClick={() => {
                                       setActiveMessageId(null);
-                                      setReportOpen(true);
+                                      setReportedMessage(m.id);setReportOpen(true);
                                     }}
                                     className="ml-1 grid h-10 w-10 place-items-center rounded-full border-l border-zine-border/70 text-zine-inkMuted active:text-zine-danger cursor-pointer"
                                   >
@@ -1058,14 +1059,14 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
           targetType="user"
           targetId={peerId}
           targetName={displayName}
-          onClose={() => setReportOpen(false)}
+          onClose={() => {setReportOpen(false);setReportedMessage(undefined)}}
           onReported={() => {
             onBlockedOrReported?.(peerId);
             onClose();
           }}
-          contextNote="Модератор увидит последние 10 сообщений этого диалога, чтобы справедливо разобраться. Человек сразу скроется для тебя."
+          contextNote={reportedMessage?"Модератор увидит выбранное сообщение. Человек скроется для тебя.":"Модератор увидит до 10 последних сообщений этого диалога. Человек скроется для тебя."}
           submit={async (reason, comment) => {
-            await api.reportDirectChat(peerId, reason, comment);
+            return api.reportDirectChat(peerId, reason, comment,reportedMessage);
           }}
           successText="Жалоба отправлена. Этот человек и чат с ним больше не будут тебе показываться."
         />

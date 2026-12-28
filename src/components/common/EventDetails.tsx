@@ -1247,8 +1247,8 @@ const RemoveParticipantSheet: React.FC<{ eventId: string; person: { telegramId: 
       onClose={() => setReporting(false)}
       onReported={onClose}
       submit={async (reason, comment) => {
-        await api.report('user', person.telegramId, reason, comment);
-        onRemoved(await api.removeParticipant(eventId, person.telegramId, ''));
+        const report=await api.report('user', person.telegramId, reason, comment);
+        onRemoved(await api.removeParticipant(eventId, person.telegramId, ''));return report;
       }}
     />
   );

@@ -63,7 +63,10 @@ export function useContact(enabled: boolean, banned: boolean) {
               new URLSearchParams(location.search).get('tgWebAppStartParam') ||
               '';
             if (!banned && start === 'contactnews') show({ list: true });
-            if (start === (banned ? 'appeal' : 'contact')) show({ id: s.fresh?.id });
+            if (start === (banned ? 'appeal' : 'contact')) {
+              show(s.root && !s.preview ? { desk: true, list: true } : { id: s.fresh?.id });
+            }
+            if (/^contact_[a-f0-9]{24}$/.test(start)) show({ id: start.slice(8) });
             if (/^desk_[a-f0-9]{24}$/.test(start) && s.scopes.length) show({ desk: true, id: start.slice(5) });
           }
           if (s.fresh) {

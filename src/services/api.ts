@@ -467,7 +467,7 @@ class ApiService {
 
   // Жалоба на анкету или сходку — уходит модератору
   async report(targetType: 'user' | 'event', targetId: string | number, reason: string, comment: string) {
-    return this.request<{ success: boolean }>('/reports', {
+    return this.request<{ success:boolean; caseId?:string;duplicate?:boolean }>('/reports', {
       method: 'POST',
       body: JSON.stringify({ targetType, targetId, reason, comment })
     });
@@ -673,10 +673,10 @@ class ApiService {
     });
   }
 
-  async reportDirectChat(peerId: number, reason: string, comment: string): Promise<{ success: boolean }> {
+  async reportDirectChat(peerId: number, reason: string, comment: string,messageId?:string): Promise<{ success: boolean;caseId?:string;duplicate?:boolean }> {
     return this.request(`/chats/${peerId}/report`, {
       method: 'POST',
-      body: JSON.stringify({ reason, comment })
+      body: JSON.stringify({ reason, comment,messageId })
     });
   }
 

@@ -919,7 +919,7 @@ function ChatView({ eventId, kind, eventTitle, askerId, avatars, onRead, onClose
         }}
         submit={async (reason, comment) => {
           const excerpt = `Сообщение по сходке «${data?.title || eventTitle || ''}»: ${reporting.text}`;
-          await api.report('user', reporting.senderId, reason, [comment, excerpt].filter(Boolean).join('\n').slice(0, 500));
+          return api.report('user', reporting.senderId, reason, [comment, excerpt].filter(Boolean).join('\n').slice(0, 500));
         }}
         successText="Жалоба отправлена. Сообщения этого человека будут скрыты."
       />

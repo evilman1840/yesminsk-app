@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import {openContact} from '../../contact/useContact';
 import { Loader2 } from 'lucide-react';
 import { BottomSheet } from '../ui/BottomSheet';
 import { api } from '../../services/api';
@@ -26,10 +27,11 @@ export const ReportSheet: React.FC<{
   onClose: () => void;
   onReported: () => void;
   actionLabel?: string;
-  submit?: (reason: string, comment: string) => Promise<void>;
+  submit?: (reason: string, comment: string) => Promise<void|{caseId?:string;duplicate?:boolean}>;
   successText?: string;
   contextNote?: string;
 }> = ({ targetType, targetId, targetName, onClose, onReported, actionLabel, submit, successText, contextNote }) => {
+  const [result,setResult]=useState<{caseId?:string;duplicate?:boolean}>();
   const [reason, setReason] = useState<string | null>(null);
   const [comment, setComment] = useState('');
   const [isSending, setIsSending] = useState(false);
@@ -44,8 +46,8 @@ export const ReportSheet: React.FC<{
     setIsSending(true);
     setError(null);
     try {
-      if (submit) await submit(reason, comment.trim());
-      else await api.report(targetType, targetId, reason, comment.trim());
+      const response=submit?await submit(reason,comment.trim()):await api.report(targetType,targetId,reason,comment.trim());
+      if(response)setResult(response);
       telegramService.haptic('success');
       setIsSent(true);
     } catch (err: any) {
@@ -65,11 +67,12 @@ export const ReportSheet: React.FC<{
         }}
       >
         <p className="text-body text-zine-ink">
-          {successText || (targetType === 'user'
+          {result?.duplicate?"Такая жалоба уже есть. Повторно её не отправляли.":successText || (targetType === 'user'
             ? (submit ? 'Участника убрали со сходки. Мы проверим жалобу.' : 'Мы проверим анкету. Этот человек больше не будет тебе показываться.')
             : 'Мы проверим сходку и примем меры, если нужно.')}
         </p>
         <p className="mt-3 text-sm2 text-zine-inkMuted">Если тебе угрожает опасность, звони 102 (милиция).</p>
+        {result?.caseId&&<button className="w-full mt-4 min-h-[48px] rounded-zine-sm bg-zine-terracotta text-white font-bold active:scale-[0.98] transition-transform" onClick={()=>{onReported();onClose();openContact({id:result.caseId})}}>Дополнить жалобу</button>}
         <button
           onClick={() => {
             onReported();
@@ -85,7 +88,7 @@ export const ReportSheet: React.FC<{
 
   return (
     <BottomSheet title={targetType === 'user' ? `Жалоба: ${targetName}` : 'Жалоба на сходку'} onClose={onClose}>
-      <p className="text-body text-zine-inkMuted">Что случилось? Жалоба анонимна: человек не узнает, кто её отправил.</p>
+      <p className="text-body text-zine-inkMuted">Что случилось? Жалобу увидит администрация. Другой стороне мы не покажем твоё имя и текст жалобы.</p>
       {contextNote && (
         <p className="mt-2.5 rounded-zine-sm border border-zine-border/70 bg-zine-card px-3.5 py-2.5 text-sm2 text-zine-ink leading-snug">
           {contextNote}

@@ -2312,6 +2312,9 @@ export const App: React.FC = () => {
     currentScreen === 'banned'
   );
   const contactUnread=contact.summary?.fresh?1:0;
+  const openOfficialChat = () => openContact(contact.summary?.root && !contact.summary.preview
+    ? { desk: true, list: true }
+    : { id: contact.summary?.fresh?.id });
   const unreadChatsCount = directChatsSummary?.totalUnread || 0;
   const unreadMeetupChatsCount = meetupChatsSummary?.totalUnread || 0;
   const meetupChatThreads = Object.values(meetupChatsSummary?.threads || {});
@@ -3180,7 +3183,7 @@ export const App: React.FC = () => {
 
           {isDirectChatsOpen && isTab && (
             <DirectChatsListSheet
-              contact={contact.enabled?{unread:!!contactUnread,open:()=>openContact({id:contact.summary?.fresh?.id})}:undefined}
+              contact={contact.enabled?{unread:!!contactUnread,open:openOfficialChat}:undefined}
               summary={directChatsSummary}
               matches={matches}
               onOpenChat={(peer) => setDirectChatWith(peer)}
@@ -3532,7 +3535,7 @@ export const App: React.FC = () => {
             onOpenDonate={() => openSupport("menu")}
             cityName={currentUser.cityName}
             onOpenCityPicker={() => setIsGlobalCityPickerOpen(true)}
-            contact={contact.enabled?{unread:!!contactUnread,desk:!!contact.summary?.scopes.length,count:contact.summary?.count||0,open:()=>openContact({id:contact.summary?.fresh?.id}),queue:()=>openContact({desk:true,list:true})}:undefined}
+            contact={contact.enabled?{unread:!!contactUnread,desk:!!contact.summary?.scopes.length,count:contact.summary?.count||0,open:openOfficialChat,queue:()=>openContact({desk:true,list:true})}:undefined}
             onOpenAdminEvents={isAdmin ? () => setIsAdminEventsOpen(true) : undefined}
           />
 
