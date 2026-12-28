@@ -1,6 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   BadgeCheck,
+  MessageCircle,
+  Lightbulb,
+  Bug,
+  ShieldAlert,
+  Scale,
+  ArrowLeftRight,
+  Heart,
   Send,
   SlidersHorizontal,
   Inbox,
@@ -9,6 +16,7 @@ import {
   Plus,
   LockKeyhole
 } from 'lucide-react';
+import { isOwnPhoto, thumb } from '../utils/thumb';
 import { toast } from 'sonner';
 import { useClosingConfirmation } from '../hooks/useTelegram';
 import { BottomSheet } from '../components/ui/BottomSheet';
@@ -16,6 +24,7 @@ import { telegramService } from '../services/telegram';
 import { call, labels, Page, Person, Settings, Summary, Topic } from './useContact';
 type Props = {
   page: Page;
+  previewAvatar?: string;
   summary?: Summary;
   banned: boolean;
   show: (p: Page) => void;
@@ -36,6 +45,7 @@ type Entry = {
 };
 type Chat = Row & {
   version: string;
+  ownerPortrait?: string;
   canUnban?: boolean;
   entries: Entry[];
   read: number;
@@ -58,6 +68,13 @@ const tap =
 const minor = tap + 'bg-zine-card text-zine-ink';
 const primary = tap + 'bg-zine-terracotta text-white';
 const card = 'rounded-2xl bg-zine-card p-4 border border-zine-border/60 ';
+const topicStyles = {
+  question: { icon: MessageCircle, color: 'text-zine-sky', prompt: 'Задай вопрос…' },
+  idea: { icon: Lightbulb, color: 'text-zine-mustardInk', prompt: 'Поделись идеей…' },
+  bug: { icon: Bug, color: 'text-zine-plum', prompt: 'Что не работает?' },
+  complaint: { icon: ShieldAlert, color: 'text-zine-terracotta', prompt: 'Что случилось?' },
+  appeal: { icon: Scale, color: 'text-zine-sage', prompt: 'Опиши ситуацию…' }
+};
 const stamp = (at: string) =>
   new Date(at).toLocaleString('ru-RU', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' });
 const reason = (e: unknown) =>
@@ -455,20 +472,17 @@ function Preferences({ prefs, close, refresh }: { prefs: Settings; close: () => 
     </BottomSheet>
   );
 }
-function Bubble({ item, read }: { item: Entry; read: number }) {
+function Bubble({ item, read, ownerPortrait }: { item: Entry; read: number; ownerPortrait?: string }) {
+  const [failed, setFailed] = useState<string>();
   const staff = item.by !== 'user';
   const img =
-    item.by === 'owner'
-      ? '/misha-questionnaire-v1.jpg'
-      : item.by === 'anya'
-        ? '/anya-plaster/anya-avatar.webp'
-        : item.portrait;
+    item.by === 'owner' ? ownerPortrait : item.by === 'anya' ? '/anya-plaster/anya-avatar.webp' : item.portrait;
   return (
     <div data-entry={item.n} className={'flex gap-2 ' + (item.mine ? 'justify-end' : '')}>
       {staff &&
         !item.mine &&
-        (img ? (
-          <img alt="" src={img} className="w-9 h-9 rounded-full object-cover" />
+        (img && failed !== img ? (
+          <img alt="" onError={() => setFailed(img)} src={img} className="w-9 h-9 rounded-full object-cover" />
         ) : (
           <BadgeCheck className="text-zine-terracotta" />
         ))}
@@ -506,7 +520,7 @@ function Bubble({ item, read }: { item: Entry; read: number }) {
     </div>
   );
 }
-function Conversation({ page, summary, banned, refresh, close, show }: Props) {
+function Conversation({ page, summary, banned, refresh, close, show, previewAvatar }: Props) {
   const desk = !!page.desk;
   const [chat, set] = useState<Chat>(),
     [text, write] = useState(''),
@@ -686,6 +700,7 @@ function Conversation({ page, summary, banned, refresh, close, show }: Props) {
       lock(false);
     }
   }
+  const firstView = !desk && !chat && !banned && !loading && !error;
   const footer = (
     <>
       {desk && chat && writable && topic !== 'news' && (
@@ -703,7 +718,7 @@ function Conversation({ page, summary, banned, refresh, close, show }: Props) {
         <p className="text-cap font-bold text-zine-terracotta mb-1 truncate">Кому пишешь · {target}</p>
       )}
       {allowed ? (
-        <div className="flex items-end gap-2 pb-2">
+        <div className="flex items-end gap-2 pb-2 [@media(max-height:630px)]:pb-0">
           <textarea
             ref={draft}
             rows={1}
@@ -718,7 +733,15 @@ function Conversation({ page, summary, banned, refresh, close, show }: Props) {
               e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px';
             }}
             className="min-w-0 flex-1 px-4 py-3 bg-zine-card border border-zine-border rounded-3xl text-body resize-none min-h-[48px]"
-            placeholder={topic === 'news' ? 'Текст новости…' : desk ? 'Ответить…' : 'Напиши сообщение…'}
+            placeholder={
+              topic === 'news'
+                ? 'Текст новости…'
+                : desk
+                  ? 'Ответить…'
+                  : firstView
+                    ? topicStyles[topic].prompt
+                    : 'Напиши сообщение…'
+            }
           />
           <button
             className={primary + ' grid place-items-center w-12 h-12 !rounded-full'}
@@ -749,9 +772,11 @@ function Conversation({ page, summary, banned, refresh, close, show }: Props) {
       onBack={desk ? history : close}
       headerAction={
         <>
-          <button className="w-11 h-11 grid place-items-center" aria-label="Все темы" onClick={history}>
-            <Inbox size={21} />
-          </button>
+          {!firstView && (
+            <button className="w-11 h-11 grid place-items-center" aria-label="Все темы" onClick={history}>
+              <Inbox size={21} />
+            </button>
+          )}
           {!desk && !banned && summary && (
             <button
               className="w-11 h-11 grid place-items-center"
@@ -766,78 +791,111 @@ function Conversation({ page, summary, banned, refresh, close, show }: Props) {
       footer={footer}
     >
       {summary?.preview && (
-        <div className="mb-3 flex items-center justify-between gap-2 rounded-2xl bg-zine-sage/15 pl-3 pr-1 py-1">
-          <b className="text-cap">
-            🔒 Только ты
-            <br />
-            {desk ? 'Администратор' : 'Участник'}
-          </b>
+        <div className="mb-2 flex items-center justify-between gap-1 rounded-full bg-zine-sage/15 pl-3 pr-1 text-cap font-bold">
+          <span className="flex items-center gap-1.5">
+            <LockKeyhole size={14} />
+            {desk ? 'Администратор' : 'Участник'} · тест
+          </span>
           <button
-            className={minor}
+            className="flex min-h-[44px] items-center gap-1.5 px-2 text-zine-ink transition-transform active:scale-[0.98] disabled:opacity-50"
+            aria-label={desk ? 'Как участник' : 'Как администратор'}
             disabled={busy || !!text.trim()}
-            onClick={() =>
-              show(chat ? { desk: !desk, id: chat.id } : desk ? { topic: 'question' } : { desk: true, list: true })
-            }
+            onClick={() => {
+              telegramService.haptic('selection');
+              show(
+                chat ? { desk: !desk, id: chat.id } : desk ? { topic: 'question' } : { desk: true, list: true }
+              );
+            }}
           >
-            {desk ? 'Как участник' : 'Как администратор'}
+            <ArrowLeftRight size={16} />
+            {desk ? 'В чат' : 'В админку'}
           </button>
         </div>
       )}
-      <div className="space-y-3 min-h-[43dvh]">
+      <div className={firstView ? 'space-y-3 [@media(max-height:630px)]:space-y-1.5' : 'space-y-3 min-h-[43dvh]'}>
         {error ? (
           <Retry error={error} retry={() => again(rev + 1)} />
         ) : loading ? (
           <Loading />
         ) : !chat && !desk ? (
           <>
-            <div className={card + 'relative overflow-hidden mt-2'}>
-              <div className="flex items-center gap-1 font-bold text-cap text-zine-terracotta">
-                <BadgeCheck size={18} /> Официальный чат
+            <div className="rounded-2xl border border-zine-terracotta/15 bg-zine-terracotta/[0.055] px-4 py-3 [@media(max-height:630px)]:py-1.5 max-[365px]:px-3">
+              <div className="flex flex-wrap items-center justify-between gap-x-2">
+                <h3 className="flex items-center gap-2 font-hand text-[30px] leading-[1.15] max-[365px]:text-[26px] [@media(max-height:630px)]:text-[26px]">
+                  Привет!{' '}
+                  <Heart
+                    aria-hidden
+                    size={19}
+                    className="max-[350px]:hidden -rotate-12 text-zine-terracotta fill-zine-terracotta/15"
+                  />
+                </h3>
+                <span className="flex items-center gap-1 font-bold text-cap text-zine-terracotta">
+                  <BadgeCheck size={17} /> Официальный чат
+                </span>
               </div>
-              <h3 className="font-hand text-[32px] leading-tight my-2">
-                {banned ? 'Расскажи, что случилось' : 'Привет от ГУЛЯЙ!'}
-              </h3>
-              <p className="text-body">
+              <p className="mt-1 min-h-[42px] text-balance text-sm2 text-zine-ink [@media(max-height:630px)]:mt-0" aria-live="polite">
                 {banned
-                  ? 'Если блокировка кажется ошибкой, опиши ситуацию одним сообщением. Обращение увидит автор ГУЛЯЙ! Новое обжалование доступно после решения, не чаще раза в сутки.'
-                  : 'Здесь можно задать вопрос, рассказать о проблеме или предложить идею. Сообщения читает команда ГУЛЯЙ! Отвечаем по возможности, иногда это занимает время.'}
-              </p>
-              <p className="mt-3 text-cap text-zine-inkMuted flex gap-1 items-start">
-                <LockKeyhole size={15} className="shrink-0" />
-                История хранится 30 дней после закрытия темы.
+                  ? 'Опиши ситуацию одним сообщением. Обжалование увидит автор ГУЛЯЙ!'
+                  : topic === 'complaint'
+                    ? summary?.preview
+                      ? 'Жалобу видишь только ты. Тест без блокировки.'
+                      : 'Чтобы скрыть человека, нажми «Пожаловаться» в анкете или чате.'
+                    : topic === 'appeal'
+                      ? 'Тест без блокировки. Можно отправить одно сообщение.'
+                      : 'Напиши команде ГУЛЯЙ! Ответим, как только сможем.'}
               </p>
             </div>
             {!banned && (
-              <>
-                <p className="text-cap font-bold text-zine-inkMuted">О чём хочешь написать?</p>
-                <div className="grid grid-cols-2 gap-2">
-                  {(
-                    ['question', 'idea', 'bug', 'complaint', ...(summary?.preview ? ['appeal'] : [])] as Topic[]
-                  ).map((t) => (
-                    <button
-                      key={t}
-                      aria-pressed={t === topic}
-                      onClick={() => choose(t)}
-                      className={t === topic ? primary : minor}
-                    >
-                      {labels[t]}
-                    </button>
-                  ))}
-                </div>
-                {summary?.preview && topic === 'complaint' && (
-                  <p className="text-sm2">Тест без настоящей жалобы и блокировок.</p>
-                )}
-                {!summary?.preview && topic === 'complaint' && (
-                  <p className="text-sm2">
-                    Опиши, что произошло. Это сообщение увидит автор. Чтобы скрыть человека и приложить контекст,
-                    используй «Пожаловаться» в анкете или переписке.
-                  </p>
-                )}
-                <button className={minor} onClick={history}>
-                  Мои темы
+              <div
+                className="grid grid-cols-2 gap-2 [@media(max-height:630px)]:gap-y-1.5"
+                role="group"
+                aria-label="Тема сообщения"
+              >
+                {(Object.keys(topicStyles) as (keyof typeof topicStyles)[])
+                  .filter((t) => t !== 'appeal' || summary?.preview)
+                  .map((t) => {
+                    const { icon: Icon, color } = topicStyles[t];
+                    const selected = topic === t;
+                    return (
+                      <button
+                        key={t}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => {
+                          choose(t);
+                          telegramService.haptic('selection');
+                        }}
+                        className={
+                          'flex min-h-[48px] [@media(max-height:630px)]:min-h-[44px] items-center gap-2 rounded-2xl border px-3 text-left text-sm2 font-bold transition-transform active:scale-[0.98] max-[365px]:px-2 max-[365px]:gap-1 max-[365px]:text-[14px] ' +
+                          (selected
+                            ? 'border-zine-terracotta bg-zine-terracotta/10'
+                            : 'border-zine-border bg-zine-cardElevated')
+                        }
+                      >
+                        <Icon
+                          aria-hidden
+                          size={18}
+                          className={'shrink-0 ' + (selected ? 'text-zine-terracotta' : color)}
+                        />
+                        {labels[t]}
+                      </button>
+                    );
+                  })}
+                <button
+                  className={
+                    minor + ' flex items-center justify-between gap-1 ' + (summary?.preview ? '' : 'col-span-2')
+                  }
+                  onClick={history}
+                >
+                  <span className="flex items-center gap-2">
+                    <Inbox size={18} />
+                    Мои темы
+                  </span>
+                  <ChevronRight size={16} className="max-[365px]:hidden" />
                 </button>
-              </>
+              </div>
             )}
+            <p className="text-center text-cap text-zine-inkMuted">Храним чат 30 дней после закрытия</p>
           </>
         ) : (
           <>
@@ -883,7 +941,11 @@ function Conversation({ page, summary, banned, refresh, close, show }: Props) {
                     {item.text} · {stamp(item.at)}
                   </p>
                 ) : (
-                  <Bubble item={item} read={chat.read} />
+                  <Bubble
+                    item={item}
+                    read={chat.read}
+                    ownerPortrait={isOwnPhoto(previewAvatar) ? thumb(previewAvatar) : chat.ownerPortrait}
+                  />
                 )}
                 {!desk && i === 0 && item.by === 'user' && (
                   <p className="text-center text-cap text-zine-inkMuted">
@@ -901,7 +963,7 @@ function Conversation({ page, summary, banned, refresh, close, show }: Props) {
             )}
           </>
         )}
-        <div className="h-1" ref={end} />
+        {chat && <div className="h-1" ref={end} />}
       </div>
       {prefs && summary && <Preferences prefs={summary.prefs} refresh={refresh} close={() => settings(false)} />}
       {details && (

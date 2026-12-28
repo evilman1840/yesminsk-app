@@ -3337,7 +3337,19 @@ export const App: React.FC = () => {
             />
           )}
 
-          {contact.enabled&&contact.page&&<React.Suspense fallback={null}><ContactSheet page={contact.page} summary={contact.summary} banned={currentScreen==='banned'} show={contact.show} close={contact.close} refresh={contact.refresh}/></React.Suspense>}
+          {contact.enabled && contact.page && (
+            <React.Suspense fallback={null}>
+              <ContactSheet
+                previewAvatar={contact.summary?.preview && contact.summary.root ? currentUser.avatarUrl : undefined}
+                page={contact.page}
+                summary={contact.summary}
+                banned={currentScreen === 'banned'}
+                show={contact.show}
+                close={contact.close}
+                refresh={contact.refresh}
+              />
+            </React.Suspense>
+          )}
           {contact.banner&&<div role="status" className="fixed z-[99999] top-[calc(var(--tg-safe-area-inset-top,env(safe-area-inset-top))+var(--tg-content-safe-area-inset-top,0px)+12px)] left-1/2 -translate-x-1/2 w-[94%] max-w-[395px] rounded-2xl bg-zine-cardElevated border border-zine-terracotta/40 shadow-xl px-3 flex items-center">
             <button className="text-left flex-1 py-3 active:scale-[0.98] transition-transform" onClick={()=>openContact({id:contact.banner})}><b className="text-zine-terracotta">🧡 Чат с ГУЛЯЙ!</b><span className="block text-sm2">Новое личное сообщение · Открыть</span></button>
             <button className="w-11 h-11" aria-label="Скрыть уведомление" onClick={contact.dismiss}>✕</button></div>}
