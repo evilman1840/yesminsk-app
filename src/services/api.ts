@@ -48,7 +48,9 @@ export interface EventBuddies {
   closed?: string | null; // почему звать сюда нельзя (сходка скоро, на двоих, мест не хватает)
 }
 
+export type UpdateTarget = 'contact' | 'events' | 'feed' | 'places' | 'news';
 export interface NewsItem {
+  announcement?: { target: UpdateTarget; title: string; summary: string; until: string };
   id: string;
   text: string;
   photos: string[];
@@ -491,6 +493,10 @@ class ApiService {
 
   async sendDonateThanks(badge: boolean, thanks: boolean): Promise<{ success: boolean }> {
     return this.request('/fund/thanks', { method: 'POST', body: JSON.stringify({ badge, thanks }) });
+  }
+
+  announcement(id:string, action:'state'|'claim'|'open') {
+    return this.request<{show:boolean;opened:boolean}>('/announcements', {method:'POST', body:JSON.stringify({id,action})},true);
   }
 
   async getNews(): Promise<NewsItem[]> {

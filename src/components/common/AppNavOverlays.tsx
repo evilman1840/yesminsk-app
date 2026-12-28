@@ -159,7 +159,7 @@ export const AppSideDrawer: React.FC<{
   onOpenDonate: () => void;
   cityName?: string;
   onOpenCityPicker?: () => void;
-  contact?:{unread:boolean;desk:boolean;count:number;open:()=>void;queue:()=>void};
+  contact?:{unread:boolean;isNew:boolean;desk:boolean;count:number;open:()=>void;queue:()=>void};
   onOpenAdminEvents?: () => void;
 }> = ({
   open,
@@ -329,7 +329,7 @@ export const AppSideDrawer: React.FC<{
                   onClick={() => pick(onOpenMatches)}
                 />
 
-                {contact&&<button className="flex items-center px-3 gap-3 text-left w-full min-h-[48px] font-bold text-zine-ink active:scale-[0.98] transition-transform" onClick={()=>pick(contact.open)}>🧡 Чат с ГУЛЯЙ! {contact.unread&&<span className="text-cap text-zine-terracotta">Новое</span>}</button>}
+                {contact&&<button className="flex items-center px-3 gap-3 text-left w-full min-h-[48px] font-bold text-zine-ink active:scale-[0.98] transition-transform" onClick={()=>pick(contact.open)}>🧡 Чат с ГУЛЯЙ! {contact.unread ? <span className="ml-auto h-2.5 w-2.5 rounded-full bg-zine-terracotta" aria-label="Непрочитанное сообщение"/> : contact.isNew && <span className="ml-auto -rotate-3 rounded-full bg-zine-mustard/35 px-2.5 py-0.5 font-hand text-[20px] leading-tight text-zine-ink">Новое</span>}</button>}
                 {onOpenMeetupChats && (
                   <DrawerInboxRow
                     emoji="💬"

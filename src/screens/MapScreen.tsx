@@ -1,3 +1,5 @@
+import { UpdateCard, useMapCard } from '../announcements/Update';
+import type { ComponentProps } from 'react';
 import { CityRanking } from '../components/common/CityRanking';
 import { MapFiltersBar, MapNotificationsButton, MapStatusButton } from '../components/map/MapControls';
 import { NavDrawerSlot } from '../components/common/AppNavOverlays';
@@ -60,6 +62,8 @@ export interface MapScreenProps {
   onChangePeopleFilters: (f: PeopleFilters) => void;
   peopleTotal?: number | null; // сколько подходит под фильтры на сервере
   onSaveLiveStatus: (want: string, offer: string, hours: number, alsoWantNow?: boolean) => Promise<{ pendingReview?: true }>;
+  updatePost?: ComponentProps<typeof UpdateCard>['post'];
+  onOpenUpdate: ComponentProps<typeof UpdateCard>['open'];
   showLiveStatusAnnouncement?: boolean;
   onOpenNews: () => void;
   activityUnread: number;
@@ -123,6 +127,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
   onChangePeopleFilters: setPeopleFilters,
   peopleTotal,
   onSaveLiveStatus,
+  updatePost, onOpenUpdate,
   showLiveStatusAnnouncement,
   onOpenNews,
   activityUnread,
@@ -291,6 +296,9 @@ export const MapScreen: React.FC<MapScreenProps> = ({
     .sort((a, b) => Number(isAvailableNow(b)) - Number(isAvailableNow(a)))
     .slice(0, 3); // четвёртое место в ряду — кнопка «Позвать друзей»
   const isVisible = currentUser?.isProfileActive !== false;
+  const promo = useMapCard(!selectedEvent && !selectedPlace && !initialPlaceId && !isStatusEditorOpen &&
+    !isLocationSheetOpen && !isMySheetOpen && !isDonateOpen && !isFiltersOpen && !isPicking &&
+    !isEventsList && !isPlaces && !belarusView ? updatePost : undefined);
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-zine-paper">
@@ -561,6 +569,9 @@ export const MapScreen: React.FC<MapScreenProps> = ({
             </div>
           )}
         </div>
+        {promo.visible && updatePost && <div className="px-3">
+          <UpdateCard post={updatePost} open={onOpenUpdate} dismiss={promo.dismiss}/>
+        </div>}
       </div>
 
       {/* Места: «С каким настроением ты сегодня?» или заглушка, пока мест нет */}
@@ -587,7 +598,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
       )}
 
       {/* Сходок по выбранному времени нет */}
-      {mapMode === 'events' && filteredEvents.length === 0 && !isEventsList && (
+      {!promo.visible && mapMode === 'events' && filteredEvents.length === 0 && !isEventsList && (
         <div className={`absolute left-4 right-[72px] ${overlayTop} z-20`}>{noEventsCard}</div>
       )}
 
@@ -617,7 +628,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
         />
       )}
 
-      {(mapMode === 'people' || mapMode === 'all') && !belarusView && cityStatus && !cityStatus.ignited && cityStatus.cityId !== 'minsk' ? (
+      {promo.visible ? null : (mapMode === 'people' || mapMode === 'all') && !belarusView && cityStatus && !cityStatus.ignited && cityStatus.cityId !== 'minsk' ? (
         <div className={`absolute inset-x-0 ${overlayTop} z-20 pointer-events-none`}>
           <CityIgniteCard status={cityStatus} compact onChangeCity={onOpenCityPicker} />
         </div>

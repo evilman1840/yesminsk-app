@@ -120,7 +120,7 @@ export const BottomSheet: React.FC<{
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center">
+    <div data-gulyai-sheet="" className="fixed inset-0 z-50 flex items-end justify-center">
       <div
         onClick={onClose}
         className="absolute inset-0 bg-black/45 animate-in fade-in duration-200"

@@ -1,3 +1,5 @@
+import { useUpdate } from './announcements/Update';
+import type { UpdateTarget } from './services/api';
 import { openGroups, refreshInbox, watchChats, type ChatChannel } from './services/chatUpdates';
 import { DONATION_SOURCES, type DonationSource } from './analytics/contract';
 import { configureAnalytics, analyticsSessionScreen } from './analytics/runtime';
@@ -2561,6 +2563,19 @@ export const App: React.FC = () => {
     inGamesScreen: currentScreen === 'games'
   });
 
+  const update = useUpdate(news, isMeLoaded && currentUser.hasAgreedToRules && currentUser.legalVersion === LEGAL_VERSION
+    ? currentUser.telegramId : undefined, contact.page ? 'contact' : currentScreen);
+  const openUpdate = (target: UpdateTarget) => {
+    if (target === 'contact') openOfficialChat();
+    else handleNavigate(target);
+  };
+  const mapFree = currentScreen === 'main' && !contact.page && !contact.banner && !chatToast && !meetupChatToast &&
+    !hostJoinToast && !directChatWith && !linkedMeetupChat && !isDirectChatsOpen && !isMeetupChatsOpen &&
+    !selectedUser && !isActivityOpen && !isAccountOpen && !isPollOpen && !isHomeTipOpen && !isDonateOpen &&
+    !isHostDonateOpen && !noticeSheet && !matchPopupUser && !sharedEvent && !invitePending && !inviteDeepLink &&
+    !profileInviteOpen && !serialSheetOpen && !isGlobalStatusEditorOpen && !isGlobalHelpOpen && !smartInvite &&
+    !contactUnread && currentUser.ageConfirmed && currentUser.profileCompleted;
+
   return (
     <OpenUserContext.Provider value={openUserById}>
     <OpenChatContext.Provider value={setDirectChatWith}>
@@ -2815,6 +2830,8 @@ export const App: React.FC = () => {
                   setCurrentUser(prev => ({ ...prev, shownCoordinates: r.shownCoordinates, locationManual: r.locationManual }));
                 }}
                 onSaveLiveStatus={handleSaveLiveStatusGlobal}
+                updatePost={mapFree && (update.post?.announcement.target !== 'contact' || contact.enabled) ? update.post : undefined}
+                onOpenUpdate={openUpdate}
                 showLiveStatusAnnouncement={!contact.page && !contact.banner && isMeLoaded && currentUser.profileCompleted && currentUser.ageConfirmed &&
                   currentUser.legalVersion === LEGAL_VERSION && !invitePending && !inviteDeepLink &&
                   !sharedEvent && !matchPopupUser && !isActivityOpen && !isPollOpen && !isHomeTipOpen &&
@@ -2961,6 +2978,8 @@ export const App: React.FC = () => {
 
             {currentScreen === 'news' && (
               <NewsScreen
+                onOpenUpdate={openUpdate}
+                contactEnabled={contact.enabled}
                 news={news}
                 isLoading={isNewsLoading}
                 onOpenDonate={() => openSupport("news")}
@@ -3535,7 +3554,7 @@ export const App: React.FC = () => {
             onOpenDonate={() => openSupport("menu")}
             cityName={currentUser.cityName}
             onOpenCityPicker={() => setIsGlobalCityPickerOpen(true)}
-            contact={contact.enabled?{unread:!!contactUnread,desk:!!contact.summary?.scopes.length,count:contact.summary?.count||0,open:openOfficialChat,queue:()=>openContact({desk:true,list:true})}:undefined}
+            contact={contact.enabled?{unread:!!contactUnread,isNew:update.contactNew,desk:!!contact.summary?.scopes.length,count:contact.summary?.count||0,open:openOfficialChat,queue:()=>openContact({desk:true,list:true})}:undefined}
             onOpenAdminEvents={isAdmin ? () => setIsAdminEventsOpen(true) : undefined}
           />
 
