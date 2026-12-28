@@ -1,3 +1,5 @@
+import { api } from '../services/api';
+import { Letter, actionLabels, type Post } from '../announcements/Update';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   BadgeCheck,
@@ -24,6 +26,7 @@ import { telegramService } from '../services/telegram';
 import { call, labels, Page, Person, Settings, Summary, Topic } from './useContact';
 type Props = {
   onSelfTest: () => void;
+  previewPost?: (post: Post) => void;
   page: Page;
   previewAvatar?: string;
   summary?: Summary;
@@ -125,7 +128,51 @@ export default function ContactSheet(p: Props) {
   if (page.list) return <Queue {...p} />;
   return <Conversation key={String(page.desk) + (page.id || page.to?.account || page.topic || 'home')} {...p} />;
 }
-function Queue({ page, summary, show, close, banned }: Props) {
+function Announcements({ back, preview }: { back: () => void; preview: (post: Post) => void }) {
+  const [items, setItems] = useState<Post[]>();
+  const [failed, setFailed] = useState(false);
+  const [rev, reload] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setFailed(false);
+    api.getNews().then(rows => {
+      if (active) setItems(rows.filter((n): n is Post =>
+        !!n.announcement && Object.hasOwnProperty.call(actionLabels, n.announcement.target)));
+    }).catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [rev]);
+  return (
+    <BottomSheet title="Объявления" onClose={back}>
+      <div className="space-y-3">
+        <p className="text-sm2 text-zine-inkMuted">Только для тебя. Карточка появится через 4 секунды на карте. Можно повторять сколько угодно.</p>
+        {failed ? <Retry error="Не удалось загрузить объявления" retry={() => reload(x => x + 1)} /> :
+          !items ? <Loading /> : !items.length ? (
+            <div className={card}>Пока нет объявлений для просмотра.
+              <button className={minor + ' w-full mt-2'} onClick={back}>К обращениям</button>
+            </div>
+          ) : items.map(post => (
+            <article key={post.id} className={card}>
+              <div className="flex items-center gap-3">
+                <Letter />
+                <div className="min-w-0">
+                  <p className="text-cap text-zine-inkMuted">{Date.parse(post.announcement.until) > Date.now() ? 'Показ до ' + stamp(post.announcement.until) : 'Показ завершён'}</p>
+                  <h3 className="font-serif font-bold text-title leading-tight break-words">{post.announcement.title}</h3>
+                </div>
+              </div>
+              <p className="my-3 text-sm2 break-words">{post.announcement.summary}</p>
+              <button className={primary + ' w-full'} onClick={() => {
+                telegramService.haptic('light');
+                preview(post);
+              }}>Посмотреть на себе</button>
+            </article>
+          ))}
+      </div>
+    </BottomSheet>
+  );
+}
+
+function Queue({ page, summary, show, close, banned, previewPost }: Props) {
+  const [announcements, browse] = useState(false);
   const desk = !!page.desk;
   const [state, filter] = useState(desk ? 'pending' : '');
   const [topic, choose] = useState('');
@@ -161,6 +208,8 @@ function Queue({ page, summary, show, close, banned }: Props) {
       clearTimeout(timer);
     };
   }, [state, topic, offset, desk, rev]);
+  if (desk && summary?.root && announcements && previewPost)
+    return <Announcements back={() => browse(false)} preview={previewPost} />;
   return (
     <BottomSheet
       title={desk ? 'Обращения' : 'Мои темы'}
@@ -222,9 +271,14 @@ function Queue({ page, summary, show, close, banned }: Props) {
             </>
           ) : (
             summary?.root && (
-              <button className={minor + ' col-span-2'} onClick={() => show({ desk, team: true })}>
-                Написать человеку
-              </button>
+              <>
+                <button className={minor + (previewPost ? '' : ' col-span-2')} onClick={() => show({ desk, team: true })}>
+                  Написать человеку
+                </button>
+                {previewPost && <button className={minor + ' text-zine-terracotta'} onClick={() => browse(true)}>
+                  Объявления
+                </button>}
+              </>
             )
           )}
         </div>

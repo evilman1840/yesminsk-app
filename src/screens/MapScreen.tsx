@@ -670,7 +670,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
 
       {/* Живая Искра (НЕ)Сводник: вылезает из-за кнопки Доната */}
       <IskraCompanion
-        hidden={isPicking || isEventsList || Boolean(selectedUser) || Boolean(selectedEvent) || Boolean(selectedPlace) || isDonateOpen || isLocationSheetOpen || isStatusEditorOpen || isMySheetOpen || isFiltersOpen}
+        hidden={!!updatePost?.finishPreview || isPicking || isEventsList || Boolean(selectedUser) || Boolean(selectedEvent) || Boolean(selectedPlace) || isDonateOpen || isLocationSheetOpen || isStatusEditorOpen || isMySheetOpen || isFiltersOpen}
         quietStart={Boolean(isPlaces && (places.length === 0 || isMoodPickerOpen)) || Boolean((mapMode === 'people' || mapMode === 'all') && !belarusView && fewPeople && !isFewHintClosed)}
         onOpenDonate={() => setIsDonateOpen(true)}
         onAction={(action: IskraAction, targetId?: string) => {

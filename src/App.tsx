@@ -1,4 +1,4 @@
-import { useUpdate } from './announcements/Update';
+import { useUpdate, type Post as AnnouncementPost } from './announcements/Update';
 import type { UpdateTarget } from './services/api';
 import { openGroups, refreshInbox, watchChats, type ChatChannel } from './services/chatUpdates';
 import { DONATION_SOURCES, type DonationSource } from './analytics/contract';
@@ -2563,6 +2563,11 @@ export const App: React.FC = () => {
     inGamesScreen: currentScreen === 'games'
   });
 
+  const [previewPost, setPreviewPost] = useState<AnnouncementPost>();
+  const preview = contact.summary?.root && contact.enabled ? previewPost : undefined;
+  useEffect(() => {
+    if (previewPost && (!preview || currentScreen !== 'main' || contact.page)) setPreviewPost(undefined);
+  }, [previewPost, preview, currentScreen, contact.page]);
   const update = useUpdate(news, isMeLoaded && currentUser.hasAgreedToRules && currentUser.legalVersion === LEGAL_VERSION
     ? currentUser.telegramId : undefined, contact.page ? 'contact' : currentScreen);
   const openUpdate = (target: UpdateTarget) => {
@@ -2572,9 +2577,9 @@ export const App: React.FC = () => {
   const mapFree = currentScreen === 'main' && !contact.page && !contact.banner && !chatToast && !meetupChatToast &&
     !hostJoinToast && !directChatWith && !linkedMeetupChat && !isDirectChatsOpen && !isMeetupChatsOpen &&
     !selectedUser && !isActivityOpen && !isAccountOpen && !isPollOpen && !isHomeTipOpen && !isDonateOpen &&
-    !isHostDonateOpen && !noticeSheet && !matchPopupUser && !sharedEvent && !invitePending && !inviteDeepLink &&
+    !isHostDonateOpen && !noticeSheet && !matchPopupUser && !sharedEvent && !invitePending && (!inviteDeepLink || !!preview) &&
     !profileInviteOpen && !serialSheetOpen && !isGlobalStatusEditorOpen && !isGlobalHelpOpen && !smartInvite &&
-    !contactUnread && currentUser.ageConfirmed && currentUser.profileCompleted;
+    (!contactUnread || !!preview) && currentUser.ageConfirmed && currentUser.profileCompleted;
 
   return (
     <OpenUserContext.Provider value={openUserById}>
@@ -2830,9 +2835,9 @@ export const App: React.FC = () => {
                   setCurrentUser(prev => ({ ...prev, shownCoordinates: r.shownCoordinates, locationManual: r.locationManual }));
                 }}
                 onSaveLiveStatus={handleSaveLiveStatusGlobal}
-                updatePost={mapFree && (update.post?.announcement.target !== 'contact' || contact.enabled) ? update.post : undefined}
+                updatePost={mapFree ? preview ?? ((update.post?.announcement.target !== 'contact' || contact.enabled) ? update.post : undefined) : undefined}
                 onOpenUpdate={openUpdate}
-                showLiveStatusAnnouncement={!contact.page && !contact.banner && isMeLoaded && currentUser.profileCompleted && currentUser.ageConfirmed &&
+                showLiveStatusAnnouncement={!preview && !contact.page && !contact.banner && isMeLoaded && currentUser.profileCompleted && currentUser.ageConfirmed &&
                   currentUser.legalVersion === LEGAL_VERSION && !invitePending && !inviteDeepLink &&
                   !sharedEvent && !matchPopupUser && !isActivityOpen && !isPollOpen && !isHomeTipOpen &&
                   !isDonateOpen && !isHostDonateOpen && !noticeSheet}
@@ -3358,6 +3363,17 @@ export const App: React.FC = () => {
             <React.Suspense fallback={null}>
               <ContactSheet
                 previewAvatar={contact.summary?.preview && contact.summary.root ? currentUser.avatarUrl : undefined}
+                previewPost={contact.summary?.root && !contact.summary.preview ? post => {
+                  contact.close();
+                  setIsActivityOpen(false);
+                  setIsDirectChatsOpen(false);
+                  setDirectChatWith(null);
+                  setIsAccountOpen(false);
+                  setMapModeState('all');
+                  setIsBelarusMapView(false);
+                  handleNavigate('main');
+                  setPreviewPost({ ...post, finishPreview: () => setPreviewPost(undefined) });
+                } : undefined}
                 onSelfTest={() => {
                   contact.close();
                   setIsActivityOpen(false);

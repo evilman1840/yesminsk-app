@@ -10,7 +10,7 @@ export const actionLabels = {
   places: 'Посмотреть места',
   news: 'Читать новость'
 };
-type Post = NewsItem & { announcement: NonNullable<NewsItem['announcement']> };
+export type Post = NewsItem & { finishPreview?: () => void; announcement: NonNullable<NewsItem['announcement']> };
 type Open = (target: UpdateTarget) => void;
 
 export function useUpdate(news: NewsItem[], account: number | undefined, target?: string) {
@@ -67,6 +67,7 @@ export function useUpdate(news: NewsItem[], account: number | undefined, target?
 export function useMapCard(post?: Post) {
   const [visible, set] = useState<string>();
   const id = post?.id;
+  const finishPreview = post?.finishPreview;
   useEffect(() => {
     set(undefined);
     if (!id) return;
@@ -94,18 +95,24 @@ export function useMapCard(post?: Post) {
       if (!alive) return;
       if (covered()) {
         reset();
+        if (busy && finishPreview) {
+          clearTimeout(timeout);
+          set(undefined);
+          busy = false;
+        }
         if (busy) {
           set(undefined);
           return;
         }
       } else if (!busy && Date.now() - started >= 4000) {
         busy = true;
-        const result = await api.announcement(id!, 'claim').catch(() => null);
+        const result = finishPreview ? { show: true } : await api.announcement(id!, 'claim').catch(() => null);
         if (!alive || !result?.show || covered()) return;
         set(id);
         timeout = window.setTimeout(() => {
           alive = false;
           set(undefined);
+          finishPreview?.();
         }, 16000);
       }
       timer = window.setTimeout(check, 450);
@@ -120,8 +127,8 @@ export function useMapCard(post?: Post) {
       document.removeEventListener('pointerdown', reset);
       document.removeEventListener('visibilitychange', reset);
     };
-  }, [id]);
-  return { visible: !!id && id === visible, dismiss: () => set(undefined) };
+  }, [id, finishPreview]);
+  return { visible: !!id && id === visible, dismiss: () => { set(undefined); finishPreview?.(); } };
 }
 
 // Ink and paper envelope with a small heart seal.
