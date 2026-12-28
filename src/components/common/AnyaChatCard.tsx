@@ -7,7 +7,6 @@ import { telegramService } from '../../services/telegram';
 export interface AnyaChatCardProps {
   note: AnyaChatNoteView;
   peerName: string;
-  hasMessages: boolean;
   onSelectChoice: (choice: 0 | 1) => Promise<void>;
   onNextRound: () => Promise<void>;
   onAnswerVibe: (answer: AnyaVibeChoice) => Promise<void>;
@@ -55,7 +54,6 @@ const RoundHistoryItem: React.FC<{ round: AnyaChatRoundView; peerName: string }>
 export const AnyaChatCard: React.FC<AnyaChatCardProps> = ({
   note,
   peerName,
-  hasMessages,
   onSelectChoice,
   onNextRound,
   onAnswerVibe
@@ -69,13 +67,6 @@ export const AnyaChatCard: React.FC<AnyaChatCardProps> = ({
   const [expandedInChat, setExpandedInChat] = useState(false);
 
   const { currentRound, vibePrompt } = note;
-  const anyInteraction =
-    note.completedCount > 0 || currentRound.myChoice !== null || currentRound.peerAnswered;
-
-  // Если люди сразу начали переписываться, даже не нажав ни разу на записку - тихо убираем карточку
-  if (hasMessages && !anyInteraction) {
-    return null;
-  }
 
   const badgeText = currentRound.revealed
     ? `${note.completedCount} из ${note.totalRounds}`

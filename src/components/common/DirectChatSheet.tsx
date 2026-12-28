@@ -792,7 +792,6 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
               key={`${peerId}:${messages.length > 0}`}
               note={data.anyaNote}
               peerName={displayName}
-              hasMessages={messages.length > 0}
               onSelectChoice={handleAnyaChoice}
               onNextRound={handleAnyaNextRound}
               onAnswerVibe={handleAnyaVibe}
