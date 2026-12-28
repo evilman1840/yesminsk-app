@@ -12,8 +12,6 @@ import { useOpenUser } from '../../context/openUser';
 import { thumb } from '../../utils/thumb';
 import { BottomSheet } from '../ui/BottomSheet';
 import { ReportSheet } from './ReportSheet';
-import { ChatDonateEnvelope, ChatDonateSheet } from './ChatDonatePrompt';
-import { canShowChatDonate, getChatDonateVariant } from '../../utils/chatDonate';
 import { markCoinSeen } from './ConnectSheets';
 import { AnyaChatCard } from './AnyaChatCard';
 
@@ -133,9 +131,6 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
   const [blocking, setBlocking] = useState(false);
   const [reportedMessage,setReportedMessage]=useState<string>();
   const [reportOpen, setReportOpen] = useState(false);
-  const [donateSheetOpen, setDonateSheetOpen] = useState(false);
-  const [donateDismissed, setDonateDismissed] = useState(false);
-  const [donateVariant] = useState(() => getChatDonateVariant(telegramService.getUser()?.id));
 
   const openUser = useOpenUser();
   const retrySend = useRef<{ text: string; replyToId?: string; clientId: string }>();
@@ -537,8 +532,6 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
   const messages = data ? [...older.filter((m) => !recentIds.has(m.id)), ...data.messages] : [];
   const peerReadAtMs = data?.peerReadAt ? new Date(data.peerReadAt).getTime() : 0;
   const ttlDays = data?.expiresInDays || 7;
-
-  const showDonate = !donateDismissed && canShowChatDonate('direct', messages, !data?.canSend || safetyOpen || reportOpen);
 
   return (
     <>
@@ -1033,26 +1026,10 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
               })}
             </div>
           )}
-          {showDonate && donateVariant === 'inline_sheet' && (
-            <ChatDonateEnvelope
-              kind="direct"
-              variant={donateVariant}
-              onOpen={() => setDonateSheetOpen(true)}
-              onLater={() => setDonateDismissed(true)}
-            />
-          )}
           <div ref={bottom} />
         </div>
       </BottomSheet>
 
-      {donateSheetOpen && (
-        <ChatDonateSheet
-          kind="direct"
-          variant={donateVariant}
-          onClose={() => setDonateSheetOpen(false)}
-          onSnoozed={() => setDonateDismissed(true)}
-        />
-      )}
 
       {reportOpen && (
         <ReportSheet
