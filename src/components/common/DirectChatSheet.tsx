@@ -1,3 +1,5 @@
+import { subscribeChat, refreshInbox } from '../../services/chatUpdates';
+import { useChatScroll } from './useChatScroll';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, CheckCheck, Clock, Flag, Loader2, Reply, Send, Shield, UserX, X } from 'lucide-react';
@@ -138,7 +140,6 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
   const retrySend = useRef<{ text: string; replyToId?: string; clientId: string }>();
   const requestId = useRef(0);
   const mounted = useRef(false);
-  const bottom = useRef<HTMLDivElement>(null);
   const activeMenuRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const suppressEnterNewline = useRef(false);
@@ -153,23 +154,28 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
     longPressFired: boolean;
   } | null>(null);
   const suppressClickRef = useRef(false);
-  const knownLast = useRef<string>();
-  const scrollToNew = useRef(true);
 
   const earlier = olderBefore === undefined ? data?.before : olderBefore;
 
+  const readCallback = useRef(onRead);
+  readCallback.current = onRead;
+  const { bottom, measure, jump, shortcut } = useChatScroll(data?.messages[data.messages.length - 1]?.id, () => void refresh(true));
   const refresh = useCallback(async (quiet = false) => {
     const id = ++requestId.current;
+    const peek = quiet && !measure();
     try {
-      const next = await api.getDirectChat(peerId, undefined, quiet);
+      const next = await api.getDirectChat(peerId, undefined, quiet, peek);
       if (!mounted.current || id !== requestId.current) return;
-      const marker = bottom.current;
-      const scroller = marker?.closest('.overflow-y-auto');
-      scrollToNew.current = !scroller || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 100;
+      measure();
+      if (!next.messages.length) {
+        setOlder([]);
+        setOlderBefore(undefined);
+        setReplyingTo(null);
+      }
       setData(next);
       setError('');
       if (next.firstMove) markCoinSeen(peerId);
-      onRead?.(peerId);
+      if (!peek) readCallback.current?.(peerId);
     } catch (err: any) {
       if (!mounted.current || id !== requestId.current) return;
       if (!quiet || [401, 403, 404, 410].includes(err?.status)) {
@@ -179,7 +185,7 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
         setError(err?.message || 'Не получилось загрузить чат. Попробуй ещё раз');
       }
     }
-  }, [peerId, onRead]);
+  }, [peerId]);
 
   useEffect(() => {
     ['/iskra/envelope.png', '/iskra/leave.png'].forEach((src) => {
@@ -190,24 +196,20 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
 
   useEffect(() => {
     mounted.current = true;
+    return () => { mounted.current = false; refreshInbox('direct'); };
+  }, []);
+
+  useEffect(() => {
+    if (reportOpen || safetyOpen) return;
     void refresh();
-    const timer = window.setInterval(() => {
-      if (!document.hidden && !reportOpen && !safetyOpen) void refresh(true);
-    }, 10000);
+    const unsubscribe = subscribeChat('direct', () => {
+      if (!document.hidden) void refresh(true);
+    });
     return () => {
-      mounted.current = false;
+      unsubscribe();
       requestId.current++;
-      window.clearInterval(timer);
     };
   }, [refresh, reportOpen, safetyOpen]);
-
-  const latest = data?.messages.length ? data.messages[data.messages.length - 1].id : undefined;
-  useEffect(() => {
-    if (latest && knownLast.current !== latest && scrollToNew.current) {
-      bottom.current?.scrollIntoView({ block: 'end' });
-    }
-    knownLast.current = latest;
-  }, [latest]);
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -290,6 +292,7 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
       void askBotAccess();
       onMessageSent?.(peerId, clean);
       if (res?.message) {
+        requestId.current++;
         setData((prev) =>
           prev
             ? {
@@ -304,7 +307,7 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
       } else {
         await refresh();
       }
-      bottom.current?.scrollIntoView({ block: 'end' });
+      jump();
     } catch (err: any) {
       if (!mounted.current) return;
       if (err?.data?.code === 'REPEATED_CHAT_OPENING') {
@@ -544,6 +547,7 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
         footer={
           data?.canSend ? (
             <form onSubmit={handleSubmit}>
+              {shortcut}
               {sendError && (
                 <p role="alert" className="mb-2 text-sm2 font-semibold text-zine-danger">
                   {sendError}
@@ -604,6 +608,7 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
                 </div>
                 <button
                   type="submit"
+                  onMouseDown={(e) => e.preventDefault()}
                   aria-label="Отправить сообщение"
                   disabled={sending || !text.trim()}
                   className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-zine-terracotta text-white transition-transform active:scale-[0.95] disabled:opacity-40 cursor-pointer"
@@ -635,7 +640,7 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
                   </span>
                   <span className="mt-0.5 flex items-center gap-1 text-cap text-zine-inkMuted">
                     <Clock size={12} className="shrink-0" />
-                    <span className="truncate">Чат хранится {ttlDays} дней тишины</span>
+                    <span>Исчезнет через {ttlDays} дней тишины</span>
                   </span>
                 </span>
               </button>
@@ -815,7 +820,7 @@ export const DirectChatSheet: React.FC<DirectChatSheetProps> = ({
           {data && messages.length > 0 && (
             <div className="space-y-1 pb-1">
               <p className="text-center text-[11px] text-zine-inkMuted">
-                Свайп влево: ответить · удерживай или нажми для реакции
+                Смахни влево для ответа · Нажми для реакции
               </p>
               {messages.map((m, idx) => {
                 const prev = idx > 0 ? messages[idx - 1] : null;
@@ -1304,9 +1309,7 @@ export const DirectChatsListSheet: React.FC<{
       return (new Date(b.thread.lastMessageAt).getTime() || 0) - (new Date(a.thread.lastMessageAt).getTime() || 0);
     });
 
-  const activePeerIds = new Set(threadEntries.map((x) => x.peerId));
-  const waitingMatches = matches.filter((m) => !activePeerIds.has(Number(m.telegramId)));
-  const isEmpty = threadEntries.length === 0 && waitingMatches.length === 0;
+  const isEmpty = threadEntries.length === 0;
 
   return (
     <BottomSheet title="Личные чаты" onClose={onClose}>
@@ -1320,18 +1323,19 @@ export const DirectChatsListSheet: React.FC<{
           <div className="text-[42px] leading-none" aria-hidden>🤝</div>
           <p className="font-serif font-bold text-lead text-zine-ink">Пока нет личных переписок</p>
           <p className="text-sm2 text-zine-inkMuted">
-            Передай привет 👋 тем, кто близок по духу в разделе «Люди». При взаимности здесь сразу откроется личный чат.
+            {matches.length ? 'После 7 дней тишины чат исчезает. Написать снова можно из анкеты.' : 'Передай привет 👋 в разделе «Люди». После взаимного привета можно написать друг другу.'}
           </p>
           <button
             type="button"
             onClick={() => {
               telegramService.haptic('light');
               onClose();
-              onOpenFeed();
+              if (matches.length) onOpenProfiles();
+              else onOpenFeed();
             }}
             className="mt-2 w-full min-h-[48px] px-5 rounded-zine-sm bg-zine-terracotta text-white text-body font-bold active:scale-[0.98] transition-transform cursor-pointer"
           >
-            Найти людей рядом
+            {matches.length ? 'Перейти в «На связи»' : 'Найти людей рядом'}
           </button>
         </div>
       ) : (
@@ -1389,41 +1393,6 @@ export const DirectChatsListSheet: React.FC<{
             </div>
           )}
 
-          {waitingMatches.length > 0 && (
-            <div className="space-y-2">
-              <p className="px-1 text-xs font-bold uppercase tracking-wider text-zine-inkMuted">
-                На связи · ещё не списались
-              </p>
-              <div className="space-y-1.5">
-                {waitingMatches.map((m) => (
-                  <button
-                    key={m.telegramId}
-                    type="button"
-                    onClick={() => {
-                      telegramService.haptic('light');
-                      onClose();
-                      onOpenChat({ id: m.telegramId, name: m.firstName, avatarUrl: m.avatarUrl });
-                    }}
-                    className="w-full min-h-[56px] p-2.5 rounded-zine-sm bg-zine-card border border-zine-border flex items-center justify-between gap-3 text-left active:scale-[0.98] transition-transform cursor-pointer"
-                  >
-                    <span className="min-w-0 flex items-center gap-2.5">
-                      <ChatAvatar src={m.avatarUrl} name={m.firstName} userId={m.telegramId} size="w-10 h-10 text-sm2" />
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm2 font-bold text-zine-ink">
-                          {m.firstName}{m.age ? `, ${m.age}` : ''}
-                        </span>
-                        <span className="block truncate text-xs text-zine-inkMuted">Взаимный привет</span>
-                      </span>
-                    </span>
-                    <span className="shrink-0 px-3 py-1.5 rounded-full bg-zine-terracotta/12 text-zine-terracotta text-xs font-bold">
-                      Написать 👋
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
           {matches.length > 0 && (
             <button
               type="button"
@@ -1434,7 +1403,7 @@ export const DirectChatsListSheet: React.FC<{
               }}
               className="w-full min-h-[44px] px-4 rounded-zine-sm bg-zine-paper border border-zine-border text-xs font-bold text-zine-inkMuted active:scale-[0.98] transition-transform cursor-pointer"
             >
-              Посмотреть анкеты «На связи» ({matches.length})
+              Начать разговор · «На связи»
             </button>
           )}
         </div>

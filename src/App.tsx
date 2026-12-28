@@ -1,3 +1,4 @@
+import { openGroups, refreshInbox, watchChats, type ChatChannel } from './services/chatUpdates';
 import { DONATION_SOURCES, type DonationSource } from './analytics/contract';
 import { configureAnalytics, analyticsSessionScreen } from './analytics/runtime';
 import { AnalyticsScreen } from './analytics/contract';
@@ -973,20 +974,10 @@ export const App: React.FC = () => {
   const fetchInbox = useCallback(async (showNewMatch = false) => {
     const request = ++inboxRequest.current;
     try {
-      const [data, summary] = await Promise.all([
-        api.getInbox(),
-        api.getDirectChatsSummary(true).catch(() => null)
-      ]);
-      if (request === inboxRequest.current) setLikedMe(data.likedMe || []);
+      const data = await api.getInbox();
+      if (request !== inboxRequest.current) return;
+      setLikedMe(data.likedMe || []);
       setMatches(data.matches || []);
-      if (summary) {
-        setDirectChatsSummary(summary);
-        if (!knownChatTimesRef.current) {
-          const initial: Record<string, string> = {};
-          for (const k of Object.keys(summary.threads || {})) initial[k] = summary.threads[k].lastMessageAt;
-          knownChatTimesRef.current = initial;
-        }
-      }
 
       if (showNewMatch && data.matches?.length) {
         let seen: number[] = [];
@@ -1004,22 +995,25 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  // Фоновый опрос личных чатов: живой бейдж и смахиваемое уведомление сверху, если человек уже в приложении
+  // Один сигнал на оба списка и открытый диалог.
   useEffect(() => {
     if (!isMeLoaded) return;
     let cancelled = false;
-    const poll = async () => {
+    let directRequest = 0, meetupRequest = 0;
+    const poll = async (channel?: ChatChannel) => {
       if (document.hidden) return;
+      const directId = channel !== 'meetup' ? ++directRequest : 0;
+      const meetupId = channel !== 'direct' ? ++meetupRequest : 0;
       try {
         const [summary, meetupSummary]: [
           import('./types').DirectChatsSummary | null,
           import('./types').MeetupChatsSummary | null
         ] = await Promise.all([
-          api.getDirectChatsSummary(true).catch(() => null),
-          api.getMeetupChatsSummary(true).catch(() => null)
+          directId ? api.getDirectChatsSummary(true).catch(() => null) : null,
+          meetupId ? api.getMeetupChatsSummary(true).catch(() => null) : null
         ]);
         if (cancelled) return;
-        if (summary) {
+        if (summary && directId === directRequest) {
           setDirectChatsSummary(summary);
           const prev = knownChatTimesRef.current;
           const next: Record<string, string> = {};
@@ -1055,7 +1049,7 @@ export const App: React.FC = () => {
             setChatToast(fresh);
           }
         }
-        if (meetupSummary) {
+        if (meetupSummary && meetupId === meetupRequest) {
           setMeetupChatsSummary(meetupSummary);
           const prevMeetup = knownMeetupChatTimesRef.current;
           const nextMeetup: Record<string, string> = {};
@@ -1063,7 +1057,7 @@ export const App: React.FC = () => {
           let freshMeetupAt = 0;
           for (const [eventKey, thread] of Object.entries(meetupSummary.threads || {})) {
             nextMeetup[eventKey] = thread.lastMessageAt;
-            const isOpenHere = linkedMeetupChatRef.current?.kind === 'group' && linkedMeetupChatRef.current.eventId === eventKey;
+            const isOpenHere = openGroups.has(eventKey) || (linkedMeetupChatRef.current?.kind === 'group' && linkedMeetupChatRef.current.eventId === eventKey);
             const isFreshAfterInit = Boolean(prevMeetup && prevMeetup[eventKey] !== thread.lastMessageAt);
             const isInitialUnread = prevMeetup === null;
             if (
@@ -1095,13 +1089,12 @@ export const App: React.FC = () => {
         // тихо пропускаем временный сбой сети
       }
     };
-    void poll();
-    const timer = window.setInterval(poll, 9000);
+    const stop = watchChats(poll);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      stop();
     };
-  }, [isMeLoaded]);
+  }, [isMeLoaded, currentUser.telegramId]);
 
   useEffect(() => {
     if (!chatToast) return;
@@ -2286,6 +2279,7 @@ export const App: React.FC = () => {
   const openActivity = () => {
     setActivitySeen(previous => markActivitySeen(currentUser.telegramId, previous, activityKeys));
     setIsActivityOpen(true);
+    refreshInbox();
     fetchInbox();
     fetchNews();
     fetchEvents();
@@ -3243,6 +3237,7 @@ export const App: React.FC = () => {
 
           {directChatWith && (
             <DirectChatSheet
+              key={directChatWith.id}
               peerId={directChatWith.id}
               peerName={directChatWith.name}
               peerAvatarUrl={directChatWith.avatarUrl}
@@ -3483,7 +3478,7 @@ export const App: React.FC = () => {
             forYouUnseen={forYouUnseenCount}
             onOpenProfile={currentScreen === 'events' ? () => setIsAccountOpen(true) : undefined}
             likesCount={likedMe.length}
-            matchesCount={matches.length}
+            directChatsCount={Object.keys(directChatsSummary.threads).length}
             unreadChatsCount={unreadChatsCount}
             latestDirectChatSubtitle={
               latestUnreadDirectChat
@@ -3518,7 +3513,6 @@ export const App: React.FC = () => {
               handleNavigate('feed');
             }}
             onOpenMatches={() => {
-              fetchInbox();
               setIsDirectChatsOpen(true);
             }}
             onOpenMeetupChats={() => setIsMeetupChatsOpen(true)}

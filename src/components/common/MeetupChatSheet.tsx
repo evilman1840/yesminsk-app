@@ -1,3 +1,5 @@
+import { subscribeChat, openGroups, refreshInbox } from '../../services/chatUpdates';
+import { useChatScroll } from './useChatScroll';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Clock, Flag, Loader2, MessageCircle, Reply, Send, ShieldAlert, X } from 'lucide-react';
@@ -130,7 +132,6 @@ function ChatView({ eventId, kind, eventTitle, askerId, avatars, onRead, onClose
   const retrySend = useRef<{ text: string; replyToId?: string; clientId: string }>();
   const requestId = useRef(0);
   const mounted = useRef(false);
-  const bottom = useRef<HTMLDivElement>(null);
   const activeMenuRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const suppressEnterNewline = useRef(false);
@@ -145,23 +146,23 @@ function ChatView({ eventId, kind, eventTitle, askerId, avatars, onRead, onClose
     longPressFired: boolean;
   } | null>(null);
   const suppressClickRef = useRef(false);
-  const knownLast = useRef<string>();
-  const scrollToNew = useRef(true);
   const list = data && 'threads' in data ? data.threads : null;
   const thread = data && 'messages' in data ? data : null;
   const earlier = olderBefore === undefined ? thread?.before : olderBefore;
 
+  const readCallback = useRef(onRead);
+  readCallback.current = onRead;
+  const { bottom, measure, jump, shortcut } = useChatScroll(thread?.messages[thread.messages.length - 1]?.id, () => void refresh(true));
   const refresh = useCallback(async (quiet = false) => {
     const id = ++requestId.current;
+    const peek = quiet && !measure();
     try {
-      const next = await api.getMeetupChat(eventId, kind, askerId, undefined, quiet);
+      const next = await api.getMeetupChat(eventId, kind, askerId, undefined, quiet, peek);
       if (!mounted.current || id !== requestId.current) return;
-      const marker = bottom.current;
-      const scroller = marker?.closest('.overflow-y-auto');
-      scrollToNew.current = !scroller || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 100;
+      measure();
       setData(next);
       setError('');
-      if (kind === 'group') onRead?.(eventId);
+      if (!peek && kind === 'group') readCallback.current?.(eventId);
     } catch (err: any) {
       if (!mounted.current || id !== requestId.current) return;
       if (!quiet || [401, 403, 404, 410].includes(err.status)) {
@@ -175,22 +176,26 @@ function ChatView({ eventId, kind, eventTitle, askerId, avatars, onRead, onClose
 
   useEffect(() => {
     mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (reporting) return;
     void refresh();
-    const timer = window.setInterval(() => {
-      if (!document.hidden && !reporting) void refresh(true);
-    }, 12000);
+    const unsubscribe = subscribeChat('meetup', () => {
+      if (!document.hidden) void refresh(true);
+    });
     return () => {
-      mounted.current = false;
+      unsubscribe();
       requestId.current++;
-      window.clearInterval(timer);
     };
   }, [refresh, reporting]);
 
-  const latest = thread?.messages.length ? thread.messages[thread.messages.length - 1].id : undefined;
   useEffect(() => {
-    if (latest && knownLast.current !== latest && scrollToNew.current) bottom.current?.scrollIntoView({ block: 'end' });
-    knownLast.current = latest;
-  }, [latest]);
+    if (kind !== 'group') return;
+    openGroups.add(eventId);
+    return () => { openGroups.delete(eventId); refreshInbox('meetup'); };
+  }, [eventId, kind]);
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -281,7 +286,7 @@ function ChatView({ eventId, kind, eventTitle, askerId, avatars, onRead, onClose
       if (retrySend.current?.text !== clean || retrySend.current?.replyToId !== replyToId) {
         retrySend.current = { text: clean, replyToId, clientId: crypto.randomUUID() };
       }
-      await api.sendMeetupChatMessage(eventId, kind, clean, retrySend.current.clientId, askerId, replyToId);
+      const result = await api.sendMeetupChatMessage(eventId, kind, clean, retrySend.current.clientId, askerId, replyToId);
       if (!mounted.current) return;
       retrySend.current = undefined;
       setText('');
@@ -289,8 +294,14 @@ function ChatView({ eventId, kind, eventTitle, askerId, avatars, onRead, onClose
       setActiveMessageId(null);
       telegramService.haptic('success');
       if (kind === 'question' || kind === 'group') void askBotAccess();
-      await refresh();
-      bottom.current?.scrollIntoView({ block: 'end' });
+      if (result?.message) {
+        requestId.current++;
+        setData(prev => prev && 'messages' in prev && !prev.messages.some(m => m.id === result.message.id)
+          ? { ...prev, messages: [...prev.messages, result.message] } : prev);
+      } else {
+        await refresh(true);
+      }
+      jump();
     } catch (err: any) {
       if (!mounted.current) return;
       telegramService.haptic('error');
@@ -439,6 +450,7 @@ function ChatView({ eventId, kind, eventTitle, askerId, avatars, onRead, onClose
       onClose={onClose}
       footer={thread?.canSend ? (
         <form onSubmit={send}>
+          {shortcut}
           {sendError && <p role="alert" className="mb-2 text-sm2 font-semibold text-zine-danger">{sendError}</p>}
           {replyingTo && (
             <div className="mb-2 flex items-center justify-between gap-2 rounded-r-zine-sm border-l-2 border-zine-terracotta bg-zine-card px-3 py-1.5">
@@ -482,6 +494,7 @@ function ChatView({ eventId, kind, eventTitle, askerId, avatars, onRead, onClose
             </div>
             <button
               type="submit"
+              onMouseDown={(e) => e.preventDefault()}
               aria-label="Отправить сообщение"
               disabled={sending || !text.trim()}
               className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-zine-terracotta text-white transition-transform active:scale-[0.95] disabled:opacity-40 cursor-pointer"
@@ -504,7 +517,7 @@ function ChatView({ eventId, kind, eventTitle, askerId, avatars, onRead, onClose
             {data?.expiresAt && (
               <p className="mt-1 flex items-center gap-1.5 text-cap text-zine-inkMuted">
                 <Clock size={13} className="shrink-0" />
-                <span>Переписка хранится 48 часов, до {closeTime(data.expiresAt)} по Минску</span>
+                <span>Чат до {closeTime(data.expiresAt)} по Минску</span>
               </p>
             )}
           </div>
@@ -667,7 +680,7 @@ function ChatView({ eventId, kind, eventTitle, askerId, avatars, onRead, onClose
               {!data?.chatPaused && (
                 <p className="text-center text-[11px] text-zine-inkMuted">
                   {thread.canSend
-                    ? 'Свайп влево: ответить · удерживай или нажми для реакции'
+                    ? 'Смахни влево для ответа · Нажми для реакции'
                     : 'Удерживай или нажми на сообщение для реакции'}
                 </p>
               )}

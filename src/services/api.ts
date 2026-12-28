@@ -124,6 +124,12 @@ export interface AnyaWeeklyPlanResponse {
 }
 
 class ApiService {
+  waitForChats(cursor: { direct: string; meetup: string } | undefined, signal: AbortSignal) {
+    return this.request<{ direct: string; meetup: string }>('/chat-updates', {
+      method: 'POST', body: JSON.stringify(cursor ?? {}), signal
+    }, true);
+  }
+
   contact<T>(body:object,signal?:AbortSignal) {
     return this.request<T>('/contact',{method:'POST',body:JSON.stringify(body),signal},true);
   }
@@ -167,7 +173,7 @@ class ApiService {
       if (response.status === 204) return undefined as T; // ответ без тела
       return await response.json();
     } catch (error: any) {
-      if(endpoint!=='/contact') console.warn(`[API] Ошибка запроса к ${url}:`, error.message);
+      if(endpoint!=='/contact' && endpoint!=='/chat-updates') console.warn(`[API] Ошибка запроса к ${url}:`, error.message);
       throw error;
     } finally {
       clearTimeout(slowTimer);
@@ -613,14 +619,15 @@ class ApiService {
     this.request('/metrics/meetup-form', { method: 'POST', body: JSON.stringify(data) }).catch(() => {});
   }
 
-  async getMeetupChat(eventId: string, kind: MeetupChatKind, askerId?: number, before?: string, quiet = false): Promise<MeetupChatData> {
+  async getMeetupChat(eventId: string, kind: MeetupChatKind, askerId?: number, before?: string, quiet = false, peek = false): Promise<MeetupChatData> {
     const params = new URLSearchParams({ kind });
+    if (peek) params.set('peek', '1');
     if (askerId !== undefined) params.set('askerId', String(askerId));
     if (before) params.set('before', before);
     return this.request(`/events/${encodeURIComponent(eventId)}/chat?${params}`, {}, quiet);
   }
 
-  async sendMeetupChatMessage(eventId: string, kind: MeetupChatKind, text: string, clientId: string, askerId?: number, replyToId?: string): Promise<void> {
+  async sendMeetupChatMessage(eventId: string, kind: MeetupChatKind, text: string, clientId: string, askerId?: number, replyToId?: string): Promise<{ message: import('../types').MeetupChatMessage } | undefined> {
     return this.request(`/events/${encodeURIComponent(eventId)}/chat`, {
       method: 'POST',
       body: JSON.stringify({ kind, text, clientId, askerId, ...(replyToId ? { replyToId } : {}) })
@@ -643,10 +650,11 @@ class ApiService {
     return this.request('/chats/summary', {}, quiet);
   }
 
-  async getDirectChat(peerId: number, before?: string, quiet = false): Promise<import('../types').DirectChatData> {
+  async getDirectChat(peerId: number, before?: string, quiet = false, peek = false): Promise<import('../types').DirectChatData> {
     const params = new URLSearchParams();
     if (before) params.set('before', before);
     if (quiet) params.set('quiet', '1');
+    if (peek) params.set('peek', '1');
     const qs = params.toString();
     return this.request(`/chats/${peerId}${qs ? `?${qs}` : ''}`, {}, quiet);
   }

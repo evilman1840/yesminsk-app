@@ -130,7 +130,7 @@ export const AppSideDrawer: React.FC<{
   forYouUnseen: number;
   onOpenProfile?: () => void;
   likesCount: number;
-  matchesCount: number;
+  directChatsCount: number;
   unreadChatsCount: number;
   latestDirectChatSubtitle?: string;
   unreadMeetupChatsCount?: number;
@@ -167,7 +167,7 @@ export const AppSideDrawer: React.FC<{
   forYouUnseen,
   onOpenProfile,
   likesCount,
-  matchesCount,
+  directChatsCount,
   unreadChatsCount,
   latestDirectChatSubtitle,
   unreadMeetupChatsCount = 0,
@@ -321,11 +321,11 @@ export const AppSideDrawer: React.FC<{
                   subtitle={
                     unreadChatsCount > 0
                       ? latestDirectChatSubtitle || 'Новые личные сообщения'
-                      : 'Переписки 1 на 1 и люди На связи'
+                      : 'Переписки один на один'
                   }
                   pill={unreadChatsCount > 0 ? `${unreadChatsCount} нов.` : undefined}
                   pillTone="sage"
-                  mutedCount={unreadChatsCount === 0 && matchesCount > 0 ? matchesCount : undefined}
+                  mutedCount={unreadChatsCount === 0 && directChatsCount > 0 ? directChatsCount : undefined}
                   onClick={() => pick(onOpenMatches)}
                 />
 
