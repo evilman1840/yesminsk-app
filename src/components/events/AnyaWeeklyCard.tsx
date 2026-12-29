@@ -1,3 +1,6 @@
+import { getLanguage, useLanguage } from '../../i18n/language';
+import { dateLocale, ui } from '../../i18n/translate';
+import { beDays, beShort } from '../../i18n/eventLabels';
 import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 import {
@@ -49,7 +52,7 @@ const COMFORT_OPTIONS: Array<{ value: AnyaWeeklyComfort; emoji: string; label: s
 const WEEKDAY_HEADERS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 const SHORT_MONTHS = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 
-const shortDateFmt = new Intl.DateTimeFormat('ru-RU', {
+const shortDateFmt = () => new Intl.DateTimeFormat(dateLocale(), {
   timeZone: 'Europe/Minsk',
   weekday: 'short',
   day: 'numeric',
@@ -102,7 +105,7 @@ function buildTwoWeekCalendar(): CalendarCell[] {
     cells.push({
       key,
       dayNum: da,
-      monthShort: SHORT_MONTHS[mo],
+      monthShort: (getLanguage() === 'be' ? beShort : SHORT_MONTHS)[mo],
       isToday: key === todayKey,
       isWeekend: col >= 5,
       disabled: key < todayKey || key > maxDateKey
@@ -116,7 +119,7 @@ function formatDateKeysShort(keys?: string[]): string {
   const sorted = [...keys].sort();
   const parts = sorted.slice(0, 3).map((k) => {
     const [, m, d] = k.split('-').map(Number);
-    return `${d} ${SHORT_MONTHS[(m || 1) - 1]}`;
+    return `${d} ${(getLanguage() === 'be' ? beShort : SHORT_MONTHS)[(m || 1) - 1]}`;
   });
   return sorted.length > 3 ? `${parts.join(', ')} +${sorted.length - 3}` : parts.join(', ');
 }
@@ -124,14 +127,14 @@ function formatDateKeysShort(keys?: string[]): string {
 function formatTimeSlotsShort(slots?: AnyaWeeklyTimeSlot[]): string {
   if (!slots || slots.length === 0 || slots.length >= TIME_SLOT_OPTIONS.length) return '';
   return TIME_SLOT_OPTIONS.filter((o) => slots.includes(o.value))
-    .map((o) => o.short)
+    .map((o) => ui(o.short))
     .join(', ');
 }
 
 function formatMatchPrice(ev: AnyaWeeklyPlanMatch): string {
   if (ev.priceNote) return ev.priceNote;
   if (typeof ev.price === 'number' && ev.price > 0) return `${ev.price} BYN`;
-  return 'бесплатно';
+  return ui('бесплатно');
 }
 
 function planSummaryText(plan: AnyaWeeklyPlan, includeComfort = false): string {
@@ -145,7 +148,7 @@ function planSummaryText(plan: AnyaWeeklyPlan, includeComfort = false): string {
   const moodShort = plan.mood ? MOOD_OPTIONS.find((m) => m.value === plan.mood)?.short : '';
   const comfortShort =
     includeComfort && plan.comfort ? COMFORT_OPTIONS.find((c) => c.value === plan.comfort)?.short : '';
-  return [whenShort, slotsShort, moodShort, comfortShort].filter(Boolean).join(' · ');
+  return [whenShort, slotsShort, moodShort, comfortShort].filter(Boolean).map(ui).join(' · ');
 }
 
 export interface AnyaWeeklySavePayload {
@@ -202,7 +205,8 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
   const [lastPayload, setLastPayload] = useState<AnyaWeeklySavePayload | null>(null);
   const [highlightedNewIds, setHighlightedNewIds] = useState<string[]>([]);
 
-  const calendarCells = useMemo(() => buildTwoWeekCalendar(), []);
+  const language = useLanguage();
+  const calendarCells = useMemo(() => buildTwoWeekCalendar(), [language]);
   const minskHour = currentMinskNow().hour;
 
   // Синхронизируем начальное состояние, когда ответ сервера пришёл уже после монтирования
@@ -579,7 +583,7 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
             {calendarOpen && (
               <div className="rounded-zine-sm border border-zine-border bg-zine-paper p-2.5 space-y-1.5">
                 <div className="grid grid-cols-7 gap-1 text-center">
-                  {WEEKDAY_HEADERS.map((wd, idx) => (
+                  {(language === 'be' ? [...beDays.slice(1), beDays[0]] : WEEKDAY_HEADERS).map((wd, idx) => (
                     <span
                       key={wd}
                       className={`text-[11px] font-bold ${idx >= 5 ? 'text-zine-terracotta' : 'text-zine-inkMuted'}`}
@@ -617,7 +621,7 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
                               selected ? 'text-white/90' : 'text-zine-inkMuted'
                             }`}
                           >
-                            {cell.isToday ? 'сег' : cell.monthShort}
+                            {cell.isToday ? (language === 'be' ? 'сён' : 'сег') : cell.monthShort}
                           </span>
                         )}
                       </button>
@@ -658,7 +662,7 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
                         <span className="min-w-0 flex-1 leading-tight">
                           <span className="block text-[13px] font-bold">{slot.label}</span>
                           <span className="block text-[11px] text-zine-inkMuted tabular-nums">
-                            {past ? 'уже прошло' : slot.hours}
+                            {past ? 'уже прошло' : ui(slot.hours)}
                           </span>
                         </span>
                         {active && <Check size={15} className="shrink-0 text-zine-terracotta" aria-hidden="true" />}
@@ -839,7 +843,7 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
                             )}
                           </span>
                           <span className="mt-1 block text-cap text-zine-inkMuted">
-                            {shortDateFmt.format(new Date(ev.dateTime))} · {formatMatchPrice(ev)}
+                            {shortDateFmt().format(new Date(ev.dateTime))} · {formatMatchPrice(ev)}
                           </span>
                           {ev.locationName && (
                             <span className="mt-0.5 block text-cap text-zine-inkMuted truncate">

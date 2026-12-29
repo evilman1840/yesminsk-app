@@ -1192,7 +1192,7 @@ export const AnyaPlasterSheet: React.FC<AnyaPlasterSheetProps> = ({
                       style={{ background: t.dot }}
                     />
                   )}
-                  <span className={active ? '' : 'text-zine-inkMuted'}>{t.label}</span>
+                  <span className={active ? '' : 'text-zine-inkMuted'}>{ui(t.label)}</span>
                 </button>
               );
             })}

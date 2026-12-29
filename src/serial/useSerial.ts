@@ -1,3 +1,4 @@
+import { getLanguage } from '../i18n/language';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../services/api';
 import { EPISODES, SerialEpisode } from './episodes';
@@ -33,6 +34,11 @@ const DAYS = ['в воскресенье', 'в понедельник', 'во в
 const minskDay = (t: number) => Math.floor((t + 3 * 3600 * 1000) / 86400000);
 export const dayLabel = (t: number, withTime = false) => {
   const diff = minskDay(t) - minskDay(Date.now());
+  if (getLanguage() === 'be') {
+    const days = ['у нядзелю', 'у панядзелак', 'у аўторак', 'у сераду', 'у чацвер', 'у пятніцу', 'у суботу'];
+    const label = diff <= 0 ? 'сёння' : diff === 1 ? 'заўтра' : days[new Date(t + 3 * 3600 * 1000).getUTCDay()];
+    return withTime ? `${label} а 10:00` : label;
+  }
   const day = diff <= 0 ? 'сегодня' : diff === 1 ? 'завтра' : DAYS[new Date(t + 3 * 3600 * 1000).getUTCDay()];
   return withTime ? `${day} в 10:00` : day;
 };

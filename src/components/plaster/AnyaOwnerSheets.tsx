@@ -1,3 +1,4 @@
+import { ui } from '../../i18n/translate';
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
@@ -327,7 +328,7 @@ export const PlasterManageSheet: React.FC<{
                   className="flex-1 min-h-[36px] text-left flex items-center justify-between gap-2 cursor-pointer"
                 >
                   <span className="text-sm2 font-bold">
-                    {row.icon} {row.label}
+                    {row.icon} {ui(row.label)}
                   </span>
                   <span className="text-cap font-bold text-zine-terracotta whitespace-nowrap">Смотреть{'\u00A0'}→</span>
                 </button>
@@ -337,7 +338,7 @@ export const PlasterManageSheet: React.FC<{
                   onClick={() =>
                     void savePatch(
                       { [row.patchKey]: !row.visible },
-                      row.visible ? `Карточка «${row.label}» скрыта` : `Карточка «${row.label}» видна`
+                      row.visible ? `Карточка «${ui(row.label)}» скрыта` : `Карточка «${ui(row.label)}» видна`
                     )
                   }
                   className={`shrink-0 h-8 px-2.5 rounded-full text-cap font-bold cursor-pointer ${
@@ -380,7 +381,7 @@ export const PlasterManageSheet: React.FC<{
             <span className="text-zine-terracotta font-extrabold text-lg shrink-0">→</span>
           </button>
 
-          {statusMsg && <p className="text-center text-sm2 font-bold text-zine-sage">{statusMsg}</p>}
+          {statusMsg && <p className="text-center text-sm2 font-bold text-zine-sage">{ui(statusMsg)}</p>}
         </div>
       </div>
     </div>,

@@ -1,3 +1,4 @@
+import { ui } from '../../i18n/translate';
 import { subscribeChat, openGroups, refreshInbox } from '../../services/chatUpdates';
 import { useChatScroll } from './useChatScroll';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -38,9 +39,9 @@ const dayKey = (at: string) =>
 const dayLabel = (at: string) => {
   const key = dayKey(at);
   const now = new Date();
-  if (key === dayKey(now.toISOString())) return 'Сегодня';
+  if (key === dayKey(now.toISOString())) return ui('Сегодня');
   const yesterday = new Date(now.getTime() - 86_400_000);
-  if (key === dayKey(yesterday.toISOString())) return 'Вчера';
+  if (key === dayKey(yesterday.toISOString())) return ui('Вчера');
   return new Date(at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: MINSK_TZ });
 };
 

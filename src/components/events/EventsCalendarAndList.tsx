@@ -1,3 +1,4 @@
+import { beDays, beShort } from '../../i18n/eventLabels';
 import { getLanguage, useLanguage } from '../../i18n/language';
 import { dateLocale, ui } from '../../i18n/translate';
 import React, { useMemo } from 'react';
@@ -45,8 +46,6 @@ export const matchesDateFilter = (iso: string, when: EventWhen, selectedDateKey:
   return matchesWhen(iso, when);
 };
 
-const beDays = ['Нд', 'Пн', 'Аў', 'Ср', 'Чц', 'Пт', 'Сб'];
-const beShort = ['сту', 'лют', 'сак', 'кра', 'мая', 'чэр', 'ліп', 'жні', 'вер', 'кас', 'ліс', 'сне'];
 const beMonths = ['Студзень', 'Люты', 'Сакавік', 'Красавік', 'Май', 'Чэрвень', 'Ліпень', 'Жнівень', 'Верасень', 'Кастрычнік', 'Лістапад', 'Снежань'];
 const SHORT_WEEKDAYS = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
 const SHORT_MONTHS = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
@@ -85,10 +84,10 @@ export const formatDaySectionTitle = (dateKey: string): { primary: string; secon
   const capWeekday = weekday.charAt(0).toUpperCase() + weekday.slice(1);
 
   if (dateKey === todayKey) {
-    return { primary: 'Сегодня', secondary: `${weekday}, ${dayMonth}` };
+    return { primary: ui('Сегодня'), secondary: `${weekday}, ${dayMonth}` };
   }
   if (dateKey === tomorrowKey) {
-    return { primary: 'Завтра', secondary: `${weekday}, ${dayMonth}` };
+    return { primary: ui('Завтра'), secondary: `${weekday}, ${dayMonth}` };
   }
   return { primary: `${capWeekday}, ${dayMonth}` };
 };

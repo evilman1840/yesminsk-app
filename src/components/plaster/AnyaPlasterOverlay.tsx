@@ -1,3 +1,4 @@
+import { ui } from '../../i18n/translate';
 import React, { useId, useState } from 'react';
 import type { AnyaPlasterPublic, PlasterTabKey } from '../../types';
 import { telegramService } from '../../services/telegram';
@@ -290,7 +291,7 @@ export const AnyaPlasterOverlay: React.FC<AnyaPlasterOverlayProps> = ({
                 <button
                   key={t.key}
                   type="button"
-                  aria-label={t.ariaLabel}
+                  aria-label={ui(t.ariaLabel)}
                   onClick={(e) => handleBookmarkClick(e, t.key)}
                   className="gulyai-bm-tab relative pointer-events-auto cursor-pointer select-none inline-flex items-start justify-center gap-[3px] before:content-[''] before:absolute before:-top-4 before:-inset-x-1 before:bottom-0"
                   style={
@@ -373,7 +374,7 @@ export const AnyaPlasterOverlay: React.FC<AnyaPlasterOverlayProps> = ({
         <button
           type="button"
           onClick={handlePlasterClick}
-          aria-label={`Пластырь: ${plaster.plasterPhrase}. Нажми, чтобы открыть ценности и границы`}
+          aria-label={ui(`Пластырь: ${plaster.plasterPhrase}. Нажми, чтобы открыть ценности и границы`)}
           className="relative w-full h-full block pointer-events-auto cursor-pointer active:scale-[0.986] transition-transform"
           style={{ zIndex: 4 }}
         >

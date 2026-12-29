@@ -1,3 +1,6 @@
+import { ui } from '../../i18n/translate';
+import { getLanguage } from '../../i18n/language';
+import { eventBadge } from '../../i18n/eventLabels';
 import { MeetupInterest } from './MeetupInterest';
 import { HostTimeRequestsCard, TimeRequestSheet, timeRequestShort } from './TimeRequestSheet';
 import { useAnalyticsView } from '../../analytics/hooks';
@@ -54,10 +57,11 @@ export const plural = (n: number, one: string, few: string, many: string) => {
 export const relativeDay = (iso: string) => {
   const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const diff = Math.round((day(new Date(iso)) - day(new Date())) / 86400000);
-  if (diff < 0) return 'уже прошла';
-  if (diff === 0) return 'сегодня';
-  if (diff === 1) return 'завтра';
-  if (diff === 2) return 'послезавтра';
+  if (diff < 0) return ui('уже прошла');
+  if (diff === 0) return ui('сегодня');
+  if (diff === 1) return ui('завтра');
+  if (diff === 2) return ui('послезавтра');
+  if (getLanguage() === 'be') return `праз ${diff} ${plural(diff, 'дзень', 'дні', 'дзён')}`;
   return `через ${diff} ${plural(diff, 'день', 'дня', 'дней')}`;
 };
 
@@ -331,7 +335,7 @@ export const EventDetails: React.FC<{
         )}
         {(event.badges || []).map((b) => (
           <span key={b} className="inline-flex items-center px-3 py-1 rounded-full text-sm2 font-semibold bg-zine-card text-zine-ink">
-            {b}
+            {eventBadge(b, event.extras)}
           </span>
         ))}
       </div>

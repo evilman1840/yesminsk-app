@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n/language';
 import { ui } from '../../i18n/translate';
 import React, { useRef, useMemo, useState, useEffect, useCallback } from 'react';
 import { LocateFixed, MapPin } from 'lucide-react';
@@ -230,8 +231,8 @@ const formatMarkerDate = (iso: string) => {
       (new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() -
         new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86400000
     );
-    if (dayDiff === 0) return `сегодня · ${time}`;
-    if (dayDiff === 1) return `завтра · ${time}`;
+    if (dayDiff === 0) return `${ui('сегодня')} · ${time}`;
+    if (dayDiff === 1) return `${ui('завтра')} · ${time}`;
     const day = d.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' }).replace('.', '');
     return `${day} · ${time}`;
   } catch {
@@ -771,6 +772,7 @@ const MinskMapContent: React.FC<{
     [placeLayout, places]
   );
 
+  const language = useLanguage();
   const eventMarks = useMemo(
     () => (
       <>
@@ -817,7 +819,7 @@ const MinskMapContent: React.FC<{
       </>
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [eventLayout, eventCompactLayout, eventsWithSeparatedCoords, isZoomedIn]
+    [eventLayout, eventCompactLayout, eventsWithSeparatedCoords, isZoomedIn, language]
   );
 
   // Партнёры — вне группировки и поверх всего: метку видно на любом масштабе

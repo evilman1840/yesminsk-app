@@ -1,3 +1,4 @@
+import { coverTime, eventBadge } from '../i18n/eventLabels';
 import { getLanguage } from '../i18n/language';
 import { ui } from '../i18n/translate';
 import { Duration, GatherPreview, GatherSuccess, cost, tones } from '../components/events/GatherFields';
@@ -3226,8 +3227,7 @@ const coverDate = (iso: string) => {
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(d) - day(new Date())) / 86400000);
   const time = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-  if (diff === 0) return `Сегодня, ${time}`;
-  if (diff === 1) return `Завтра, ${time}`;
+  if (diff === 0 || diff === 1) return coverTime(diff, time);
   const s = formatEventDate(iso);
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
@@ -3560,9 +3560,9 @@ export const EventReel: React.FC<{
               <span>Встречу новичков</span>
             </span>
           )}
-          {[ev.byRequest ? M.byRequestBadge : '', audienceLabel(ev), priceLabel(ev), ...(ev.badges || [])].filter(Boolean).map((b) => (
+          {[ev.byRequest ? ui(M.byRequestBadge) : '', ui(audienceLabel(ev)), ui(priceLabel(ev)), ...(ev.badges || []).map(badge => eventBadge(badge, ev.extras))].filter(Boolean).map((b) => (
             <span key={b} className="h-7 px-2.5 shrink-0 rounded-full border border-zine-border bg-zine-card text-cap font-semibold text-zine-ink flex items-center">
-              {ui(b)}
+              {b}
             </span>
           ))}
         </div>
