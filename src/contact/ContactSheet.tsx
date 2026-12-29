@@ -1,7 +1,9 @@
+import { MemberCard } from './MemberCard';
 import { api } from '../services/api';
 import { Letter, actionLabels, type Post } from '../announcements/Update';
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ContactRound,
   BadgeCheck,
   MessageCircle,
   Lightbulb,
@@ -593,6 +595,8 @@ function Conversation({ page, summary, banned, refresh, close, show, previewAvat
     end = useRef<HTMLDivElement>(null),
     read = useRef(0),
     last = useRef(0);
+  const memberRef = useRef<HTMLDivElement>(null);
+  const showMember = desk && summary?.root && !summary.preview && chat && !error && !loading;
   const history = () => show({ desk, list: true });
   const writable = !desk || summary?.reply;
   const target = summary?.preview ? 'Только себе' : chat?.name || page.to?.name;
@@ -838,6 +842,12 @@ function Conversation({ page, summary, banned, refresh, close, show, previewAvat
       onBack={desk ? history : close}
       headerAction={
         <>
+          {showMember && (
+            <button type="button" className="w-11 h-11 grid place-items-center" aria-label="Карточка участника"
+              onClick={() => memberRef.current?.scrollIntoView({ block: 'start' })}>
+              <ContactRound size={21} />
+            </button>
+          )}
           {!firstView && (
             <button className="w-11 h-11 grid place-items-center" aria-label="Все темы" onClick={history}>
               <Inbox size={21} />
@@ -982,6 +992,11 @@ function Conversation({ page, summary, banned, refresh, close, show, previewAvat
                 </button>
               )}
             </div>
+            {showMember && (
+              <div ref={memberRef}>
+                <MemberCard key={chat.id + ':' + chat.canUnban} id={chat.id} />
+              </div>
+            )}
             {chat?.canUnban && decision('unban', 'Снять блокировку')}
             {chat?.reason && (
               <div className={card}>
