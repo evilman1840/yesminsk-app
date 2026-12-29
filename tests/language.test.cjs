@@ -34,9 +34,9 @@ test('UI slots, legal numbers and contact handles are preserved',()=>{
     assert.deepEqual(tokens(ui(s)),tokens(s),s.slice(0,40));
   }
 });
-test('the private switch is hidden until the server confirms the owner',()=>{
+test('the private switch is hidden until the server grants language access',()=>{
   const {applyLanguageSettings,languageAvailable,getLanguage}=target.exports;
-  for (const me of [{},{isAdmin:true,language:'be'},{languageAvailable:true,language:'be'}]) {
+  for (const me of [{},{isAdmin:true,language:'be'},{isAdmin:false,language:'be'}]) {
     applyLanguageSettings(me);
     assert.equal(languageAvailable(),false);
     assert.equal(getLanguage(),'ru');
@@ -44,6 +44,16 @@ test('the private switch is hidden until the server confirms the owner',()=>{
   applyLanguageSettings({isAdmin:true,languageAvailable:true,language:'be'});
   assert.equal(languageAvailable(),true);
   assert.equal(getLanguage(),'be');
+  for (const language of ['be','ru','be']) {
+    applyLanguageSettings({isAdmin:false,languageAvailable:true,language});
+    assert.equal(languageAvailable(),true);
+    assert.equal(getLanguage(),language);
+  }
+  assert.equal(ui('Карта'),'Мапа');
+  assert.equal(ui('Открыть карту'),'Адкрыць мапу');
+  assert.equal(ui('На карте'),'На мапе');
+  assert.equal(ui('Донат'),'Данат');
+  assert.equal(ui('онлайн на карту'),'анлайн на карту');
   applyLanguageSettings({isAdmin:false,languageAvailable:false,language:'be'});
   assert.equal(languageAvailable(),false);
   assert.equal(getLanguage(),'ru');

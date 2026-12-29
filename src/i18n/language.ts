@@ -20,9 +20,9 @@ export const useLanguage = () => useSyncExternalStore(subscribe, getLanguage, ge
 let available = false;
 export const languageAvailable = () => available;
 export const useLanguageAccess = () => useSyncExternalStore(subscribe, languageAvailable, languageAvailable);
-export function applyLanguageSettings(me: { languageAvailable?: boolean; language?: Language; isAdmin?: boolean }) {
+export function applyLanguageSettings(me: { languageAvailable?: boolean; language?: Language }) {
   const prior = available;
-  available = me.languageAvailable === true && me.isAdmin === true;
+  available = me.languageAvailable === true;
   setLanguage(available && me.language === 'be' ? 'be' : 'ru');
   if (prior !== available) listeners.forEach(notify => notify());
 }

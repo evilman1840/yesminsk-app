@@ -55,14 +55,14 @@ export function MapQuickControls({
 }) {
   const reducedMotion = useReducedMotion();
   return (
-    <div className="pointer-events-none absolute inset-x-3 min-[390px]:inset-x-4 bottom-7 z-20 flex items-center justify-between gap-1.5">
+    <div className="pointer-events-none absolute inset-x-2 min-[360px]:inset-x-3 min-[390px]:inset-x-4 bottom-7 z-20 flex items-center justify-between gap-1 min-[360px]:gap-1.5 [--map-pad:clamp(6px,calc(10vw-26px),14px)]">
       {onDonate ? (
         <button
           type="button"
           data-analytics="map_donate"
           onClick={() => { telegramService.haptic('light'); onDonate(); }}
           aria-label="Донат проекту"
-          className="pointer-events-auto isolate flex min-h-11 shrink-0 items-center gap-1.5 min-[390px]:gap-2 overflow-hidden rounded-full border border-zine-paper/20 bg-zine-ink px-3.5 min-[390px]:px-4 text-sm2 font-bold text-white shadow-lg shadow-zine-ink/25 dark:border-zine-blush/60 dark:bg-zine-cardElevated dark:shadow-zine-blush/20 dark:ring-1 dark:ring-zine-ink/15 transition-transform active:scale-[0.95] motion-reduce:transition-none cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zine-ink"
+          className="pointer-events-auto isolate flex min-h-11 shrink-0 items-center gap-1 min-[360px]:gap-1.5 overflow-hidden rounded-full border border-zine-paper/20 bg-zine-ink px-[var(--map-pad)] text-sm2 font-bold text-white shadow-lg shadow-zine-ink/25 dark:border-zine-blush/60 dark:bg-zine-cardElevated dark:shadow-zine-blush/20 dark:ring-1 dark:ring-zine-ink/15 transition-transform active:scale-[0.95] motion-reduce:transition-none cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zine-ink"
         >
           {!reducedMotion && (
             <motion.span
@@ -89,7 +89,7 @@ export function MapQuickControls({
         <span />
       )}
 
-      <div className="pointer-events-auto flex min-w-0 items-center gap-1.5">
+      <div className="pointer-events-auto flex min-w-0 items-center gap-1 min-[360px]:gap-1.5">
         {onToggleBelarusView && (
           <button
             type="button"
@@ -98,13 +98,13 @@ export function MapQuickControls({
               onToggleBelarusView();
             }}
             aria-pressed={belarusView}
-            className={`flex min-h-11 min-w-0 max-w-[132px] min-[390px]:max-w-[162px] items-center gap-1.5 rounded-full border px-3 text-sm2 font-bold shadow-zine transition-transform active:scale-95 motion-reduce:transition-none cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-zine-terracotta ${
+            className={`flex min-h-11 ${belarusView ? 'min-w-0 max-w-[132px] min-[390px]:max-w-[162px]' : 'shrink-0 whitespace-nowrap'} items-center rounded-full border px-[var(--map-pad)] text-sm2 font-bold shadow-zine transition-transform active:scale-95 motion-reduce:transition-none cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-zine-terracotta ${
               belarusView
                 ? 'border-zine-terracotta bg-zine-terracotta text-white'
                 : 'border-zine-border bg-zine-cardElevated text-zine-ink'
             }`}
           >
-            <span className="truncate">{belarusView ? BT.myCityBtn(cityName) : BT.belarusBtn}</span>
+            {belarusView ? <span className="truncate">{BT.myCityBtn(cityName)}</span> : <span>{BT.belarusBtn}</span>}
           </button>
         )}
 
@@ -115,7 +115,7 @@ export function MapQuickControls({
           disabled={locating}
           aria-label={LT.buttonAria}
           aria-busy={locating}
-          className={`relative flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border bg-zine-cardElevated px-3.5 text-sm2 font-bold text-zine-ink shadow-zine transition-transform active:scale-95 motion-reduce:transition-none cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-zine-terracotta disabled:opacity-65 ${
+          className={`relative flex min-h-11 shrink-0 items-center gap-1 min-[360px]:gap-1.5 rounded-full border bg-zine-cardElevated px-[var(--map-pad)] text-sm2 font-bold text-zine-ink shadow-zine transition-transform active:scale-95 motion-reduce:transition-none cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-zine-terracotta disabled:opacity-65 ${
             showLocateDot ? 'border-zine-terracotta/55' : 'border-zine-border'
           }`}
         >
