@@ -1,3 +1,4 @@
+import { newsEdition } from '../services/api';
 import { MemberCard } from './MemberCard';
 import { api } from '../services/api';
 import { Letter, actionLabels, type Post } from '../announcements/Update';
@@ -138,7 +139,7 @@ function Announcements({ back, preview }: { back: () => void; preview: (post: Po
     let active = true;
     setFailed(false);
     api.getNews().then(rows => {
-      if (active) setItems(rows.filter((n): n is Post =>
+      if (active) setItems(rows.map(newsEdition).filter((n): n is Post =>
         !!n.announcement && Object.hasOwnProperty.call(actionLabels, n.announcement.target)));
     }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; };

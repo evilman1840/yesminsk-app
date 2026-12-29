@@ -1,3 +1,5 @@
+import { getLanguage } from '../i18n/language';
+import { ui } from '../i18n/translate';
 import { Duration, GatherPreview, GatherSuccess, cost, tones } from '../components/events/GatherFields';
 import { NavDrawerSlot } from '../components/common/AppNavOverlays';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -1496,8 +1498,8 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
 
   const eventCardsCount = filteredEvents.length;
   const counterLabel = viewMode === 'cards' && eventCardsCount > 0
-    ? `${Math.min(activeCardIndex + 1, eventCardsCount)} из ${eventCardsCount}`
-    : `${eventCardsCount} ${plural(eventCardsCount, 'сходка', 'сходки', 'сходок')}`;
+    ? `${Math.min(activeCardIndex + 1, eventCardsCount)} ${ui('из')} ${eventCardsCount}`
+    : `${eventCardsCount} ${getLanguage() === 'be' ? plural(eventCardsCount, 'сустрэча', 'сустрэчы', 'сустрэч') : plural(eventCardsCount, 'сходка', 'сходки', 'сходок')}`;
 
   return (
     <div className="h-full w-full bg-zine-paper flex flex-col overflow-hidden">
@@ -3497,7 +3499,7 @@ export const EventReel: React.FC<{
                 />
               ))}
             </span>
-            {ev.maxParticipants ? `${ev.participantsCount || 1} из ${ev.maxParticipants}` : `${ev.participantsCount || people.length}`}
+            {ev.maxParticipants ? `${ev.participantsCount || 1} ${ui('из')} ${ev.maxParticipants}` : `${ev.participantsCount || people.length}`}
           </span>
         )}
         {spotlight && goingNames.length > 0 && (
@@ -3560,7 +3562,7 @@ export const EventReel: React.FC<{
           )}
           {[ev.byRequest ? M.byRequestBadge : '', audienceLabel(ev), priceLabel(ev), ...(ev.badges || [])].filter(Boolean).map((b) => (
             <span key={b} className="h-7 px-2.5 shrink-0 rounded-full border border-zine-border bg-zine-card text-cap font-semibold text-zine-ink flex items-center">
-              {b}
+              {ui(b)}
             </span>
           ))}
         </div>
@@ -3580,7 +3582,7 @@ export const EventReel: React.FC<{
                   ? M.hostMine
                   : M.hostLine(ev.creator?.name || '')}
             </span>
-            {!unclaimedExt && ev.host && ev.host.held > 0 && ` · ${M.hostedShort(ev.host.held)}`}
+            {!unclaimedExt && ev.host && ev.host.held > 0 && ` · ${ui(M.hostedShort(ev.host.held))}`}
             {!unclaimedExt && ev.host?.excellent ? ` · 😍 ${ev.host.excellent}` : ''}
           </span>
           {!unclaimedExt && ev.host && <HostBadges host={ev.host} compact />}

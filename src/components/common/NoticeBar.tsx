@@ -1,3 +1,4 @@
+import { ui } from '../../i18n/translate';
 import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { useReducedMotion } from 'framer-motion';
@@ -109,20 +110,20 @@ export const NoticeBar: React.FC<{ notices: Notice[] }> = ({ notices }) => {
   }, [state.snoozedUntil]);
   if (!notice) return null;
   const hide = () => setState(dismissNotice(notice.id, notice.hideDays));
-  const actionLabel = notice.action || (notice.onClick ? '→' : undefined);
+  const actionLabel = ui(notice.action) || (notice.onClick ? '→' : undefined);
   return (
     <div ref={ref} className="shrink-0 px-3 pt-1.5 pb-1 bg-zine-paper" aria-label="Подсказка">
       <div className="flex items-center rounded-zine-sm bg-zine-card border border-zine-border">
-        <button type="button" aria-label={`${notice.text}${actionLabel ? ` ${actionLabel}` : ''}`} onClick={() => {
+        <button type="button" aria-label={`${ui(notice.text)}${actionLabel ? ` ${actionLabel}` : ''}`} onClick={() => {
           if (!notice.onClick) return;
           track('gulyai_notice_clicked', { notice_kind: notice.kind, notice_placement: 'bottom' });
           telegramService.haptic('selection'); hide(); notice.onClick(true);
         }} disabled={!notice.onClick}
           className="flex-1 min-w-0 min-h-11 pl-3.5 pr-1.5 py-2 flex items-center gap-2 text-left text-sm2 font-semibold text-zine-ink active:scale-[0.99] transition-transform cursor-pointer disabled:cursor-default disabled:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-zine-terracotta">
           {notice.headline ? <span className="flex-1 min-w-0">
-            <NoticeMarqueeText text={notice.headline} />
-            {notice.detail && <span className="block truncate text-cap font-normal text-zine-inkMuted">{notice.detail}</span>}
-          </span> : <span className="flex-1 min-w-0"><NoticeMarqueeText text={notice.text} /></span>}
+            <NoticeMarqueeText text={ui(notice.headline)} />
+            {notice.detail && <span className="block truncate text-cap font-normal text-zine-inkMuted">{ui(notice.detail)}</span>}
+          </span> : <span className="flex-1 min-w-0"><NoticeMarqueeText text={ui(notice.text)} /></span>}
           {actionLabel && <span aria-hidden="true" className="shrink-0 text-zine-terracotta font-bold whitespace-nowrap">{notice.headline ? '→' : actionLabel}</span>}
         </button>
         <button type="button" onClick={() => {
@@ -143,8 +144,8 @@ const HelpNotice: React.FC<{ notice: Notice; onClose: () => void }> = ({ notice,
       track('gulyai_notice_clicked', { notice_kind: notice.kind, notice_placement: 'help' });
       telegramService.haptic('selection'); onClose(); notice.onClick?.();
     }}>
-      {notice.text}{notice.action && <span className="block mt-1 font-semibold text-zine-terracotta">{notice.action}</span>}
-    </button> : <p className="p-3 text-body text-zine-ink">{notice.text}</p>}
+      {ui(notice.text)}{notice.action && <span className="block mt-1 font-semibold text-zine-terracotta">{ui(notice.action)}</span>}
+    </button> : <p className="p-3 text-body text-zine-ink">{ui(notice.text)}</p>}
   </div>;
 };
 

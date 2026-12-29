@@ -1,3 +1,6 @@
+import { ui } from '../i18n/translate';
+import { rememberVillage } from '../config/belarusCities';
+import { getLanguage, type Language } from '../i18n/language';
 import type { ClientAnalyticsEvent } from '../analytics/contract';
 import type { MeetupChatData, MeetupChatKind } from '../types';
 import type { Questionnaire } from '../profile/questionnaire';
@@ -49,7 +52,16 @@ export interface EventBuddies {
 }
 
 export type UpdateTarget = 'contact' | 'events' | 'feed' | 'places' | 'news';
+export function newsEdition(item: NewsItem): NewsItem {
+  if (getLanguage() !== 'be' || !item.be?.text) return item;
+  const { text, title, summary } = item.be;
+  const announcement = item.announcement && title && summary
+    ? { ...item.announcement, title, summary } : item.announcement;
+  return { ...item, text, announcement };
+}
+
 export interface NewsItem {
+  be?: { text: string; title?: string; summary?: string };
   announcement?: { target: UpdateTarget; title: string; summary: string; until: string };
   id: string;
   text: string;
@@ -166,7 +178,7 @@ class ApiService {
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        const err: any = new Error(errorData.error || `Ошибка сервера (${response.status})`);
+        const err: any = new Error(ui(errorData.error || `Ошибка сервера (${response.status})`));
         err.status = response.status;
         err.data = errorData; // например, партия в ответ на «ход не засчитан»
         throw err;
@@ -200,7 +212,9 @@ class ApiService {
 
   async searchCities(q: string): Promise<BelarusSettlement[]> {
     const r = await this.request<{ items?: BelarusSettlement[] }>(`/cities/search?q=${encodeURIComponent(q)}`, {}, true);
-    return Array.isArray(r?.items) ? r.items : [];
+    if (!Array.isArray(r?.items)) return [];
+    r.items.forEach(rememberVillage);
+    return r.items;
   }
 
   getCityRanking() {
@@ -210,6 +224,12 @@ class ApiService {
   async getBelarusOverview(): Promise<{ cities: import('../types').BelarusCityCluster[]; totalUsers: number }> {
     const r = await this.request<{ cities?: import('../types').BelarusCityCluster[]; totalUsers?: number }>('/cities/overview', {}, true);
     return { cities: Array.isArray(r?.cities) ? r.cities : [], totalUsers: Number(r?.totalUsers) || 0 };
+  }
+
+  async setLanguage(language: Language) {
+    return this.request<{ language: Language }>('/users/language', {
+      method: 'PUT', body: JSON.stringify({ language })
+    });
   }
 
   async getMe(inviterId?: number): Promise<any> {
@@ -224,7 +244,7 @@ class ApiService {
   ): Promise<{ success: boolean; user?: any; cityStatus?: CityStatus }> {
     return this.request<{ success: boolean; user?: any; cityStatus?: CityStatus }>('/users/agree-rules', {
       method: 'POST',
-      body: JSON.stringify({ legalVersion, ...(extra || {}), termsAccepted: choices.terms, privacyAccepted: choices.privacy })
+      body: JSON.stringify({ legalVersion, language: getLanguage(), ...(extra || {}), termsAccepted: choices.terms, privacyAccepted: choices.privacy })
     });
   }
 

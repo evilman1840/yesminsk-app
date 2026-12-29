@@ -1,3 +1,5 @@
+import { getLanguage } from '../i18n/language';
+import { cities, inBelarusian } from '../i18n/cities';
 /**
  * Справочник всех городов, райцентров и крупных посёлков/агрогородков Беларуси.
  * Для маленьких деревень, которых нет в быстром списке, работает живой добор по карте Беларуси (geo:<lat>_<lng>).
@@ -7,6 +9,7 @@ export type CityKind = 'capital' | 'regional' | 'town' | 'village';
 
 export interface BelarusSettlement {
   slug: string;
+  nameBe?: string;
   name: string;
   region: string;
   coords: [number, number]; // [lat, lng]
@@ -177,6 +180,11 @@ export const BELARUS_CITIES: BelarusSettlement[] = [
   { slug: 'glusk', name: 'Глуск', region: 'Могилёвская обл.', coords: [52.8992, 28.6858], kind: 'village', aliases: ['глуск'] }
 ];
 
+for (const city of BELARUS_CITIES) {
+  city.nameBe = cities[city.name];
+  if (city.nameBe) city.aliases = [...(city.aliases || []), city.nameBe];
+}
+
 const BY_SLUG = new Map<string, BelarusSettlement>(BELARUS_CITIES.map((c) => [c.slug, c]));
 
 const norm = (s: string) =>
@@ -214,14 +222,30 @@ export function searchBelarusCities(query: string, limit = 20): BelarusSettlemen
   return [...starts, ...includes].slice(0, limit);
 }
 
+const villageNames = new Map<string, string>();
+export function rememberVillage(city: Pick<BelarusSettlement, 'slug' | 'name' | 'nameBe'>) {
+  if (city.slug.startsWith('geo:') && city.nameBe) villageNames.set(city.name, city.nameBe);
+}
+export function displayCity(name: string) {
+  if (getLanguage() !== 'be') return name;
+  return villageNames.get(name) || findCityByName(name)?.nameBe || name;
+}
+
 export function cityTaglineOf(cityName?: string | null): string {
   const raw = (cityName || 'Минск').trim();
   const clean = raw.replace(/^(г\.|д\.|аг\.|г\.п\.|п\.)\s*/i, '').trim() || 'Минск';
+  if (getLanguage() === 'be') return `ТАК! ${displayCity(raw).replace(/^(г\.|д\.|аг\.|г\.п\.|п\.)\s*/i, '').toUpperCase()}`;
   return `ДА! ${clean.toUpperCase()}`;
 }
 
 export function inCityPhrase(cityId?: string | null, cityName?: string | null): string {
   const known = findCityBySlug(cityId) || findCityByName(cityName);
+  if (getLanguage() === 'be') {
+    const phrase = known?.inName && inBelarusian[known.inName];
+    if (phrase) return phrase;
+    if (known) return 'у г. ' + displayCity(known.name);
+    return 'побач з табой';
+  }
   if (known?.inName) return known.inName;
   const label = (known?.name || cityName || '').trim();
   if (!label) return 'в Минске';

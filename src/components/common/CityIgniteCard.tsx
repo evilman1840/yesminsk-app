@@ -1,3 +1,4 @@
+import { ui } from '../../i18n/translate';
 import { cityProgress, invitationSettings } from '../../utils/cityCampaign';
 import { track } from '../../analytics/runtime';
 import React from 'react';
@@ -76,7 +77,7 @@ export const CityIgniteCard: React.FC<Partial<InvitationContext> & {
   const minsk = cityId === 'minsk';
   const gained = previous === undefined ? 0 : cityCount - previous;
   const title = minsk ? 'А вдруг твой будущий друг ещё про нас не знает?'
-    : cityName + ', ' + (cityCount > 1 ? 'вас уже ' + cityCount + '!' : 'соберём первую компанию?');
+    : ui(cityName) + ', ' + (cityCount > 1 ? ui('вас уже') + ' ' + cityCount + '!' : ui('соберём первую компанию?'));
   const message = coffee ? 'Хочется на кофе? Позови тех, кто тоже ищет компанию.'
     : empty ? 'Пока рядом тихо. Твоя открытка может привести сюда соседей.'
     : matched ? 'У тебя уже есть взаимность! Помоги ещё кому-нибудь найти своих.'
@@ -86,14 +87,14 @@ export const CityIgniteCard: React.FC<Partial<InvitationContext> & {
   return (
     <section className="p-4 rounded-zine bg-zine-cardElevated border border-zine-border space-y-3">
       <p className="text-xs text-zine-terracotta font-bold">Дружба в Беларуси начинается с тебя 💛</p>
-      <h2 className="font-serif font-bold text-lead text-zine-ink">{title}</h2>
+      <h2 className="font-serif font-bold text-lead text-zine-ink">{ui(title)}</h2>
       {!minsk && next && <div className="space-y-2">
         <p className="text-sm2 text-zine-ink">{reached && (previous === undefined || previous < reached) ? 'Рубеж ' + reached + ' пройден! ' : ''}Давайте соберём {next}?</p>
         <progress aria-label="Участники города" className="w-full h-2 accent-zine-terracotta" value={cityCount} max={next} />
       </div>}
       {gained > 0 && <p className="text-sm2 text-zine-ink">С прошлой подсказки в городе ещё +{gained} 💛</p>}
       {!!invited && <p className="text-sm2 text-zine-ink">Регистраций по твоей ссылке {invited}. Спасибо 💛</p>}
-      <p className="text-sm2 text-zine-inkMuted">{message} {minsk ? 'Можно позвать и в родной город.' : !status.ignited ? BT.igniteText(status.radiusKm) : ''}</p>
+      <p className="text-sm2 text-zine-inkMuted">{ui(message)} {minsk ? 'Можно позвать и в родной город.' : !status.ignited ? BT.igniteText(status.radiusKm) : ''}</p>
       <button type="button" onClick={handleShare} className="w-full min-h-12 rounded-zine-sm bg-zine-terracotta text-white font-bold flex items-center justify-center gap-2 active:scale-[0.98]">
         <Sparkles size={18} />Выбрать открытку
       </button>

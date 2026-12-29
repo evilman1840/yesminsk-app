@@ -1,3 +1,5 @@
+import { newsEdition } from './services/api';
+import { applyLanguageSettings, useLanguage } from './i18n/language';
 import { useUpdate, type Post as AnnouncementPost } from './announcements/Update';
 import type { UpdateTarget } from './services/api';
 import { openGroups, refreshInbox, watchChats, type ChatChannel } from './services/chatUpdates';
@@ -108,7 +110,7 @@ const PlacesScreen = React.lazy(() => import('./screens/PlacesScreen').then((m) 
 const GamesScreen = React.lazy(() => import('./screens/GamesScreen').then((m) => ({ default: m.GamesScreen })));
 const AdminAllEventsSheet = React.lazy(() => import('./components/common/AdminAllEventsSheet').then((m) => ({ default: m.AdminAllEventsSheet })));
 
-import { findCityBySlug, inCityPhrase } from './config/belarusCities';
+import { findCityBySlug, inCityPhrase, rememberVillage } from './config/belarusCities';
 import type { CityStatus } from './types';
 import type { MapMode } from './screens/MapScreen';
 import { NewsItem } from './services/api';
@@ -158,6 +160,7 @@ const getSavedCoordinates = (): [number, number] => {
 };
 
 export const App: React.FC = () => {
+  const language = useLanguage();
   const [currentScreen, setCurrentScreen] = useState<
     'onboarding' | 'profile_create' | 'main' | 'feed' | 'events' | 'places' | 'news' | 'profile_edit' | 'banned' | 'deleted' | 'games'
   >(() => {
@@ -444,7 +447,8 @@ export const App: React.FC = () => {
   const waveGateResolve = useRef<((ok: boolean) => void) | null>(null);
 
   // Новости проекта и счётчик непрочитанных
-  const [news, setNews] = useState<NewsItem[]>([]);
+  const [originalNews, setNews] = useState<NewsItem[]>([]);
+  const news = React.useMemo(() => originalNews.map(newsEdition), [originalNews, language]);
   const [isNewsLoading, setIsNewsLoading] = useState(true);
   const [newsSeenAt, setNewsSeenAt] = useState<number>(() => {
     try {
@@ -1267,6 +1271,10 @@ export const App: React.FC = () => {
         setIsAdmin(Boolean(me.isAdmin));
         isAdminRef.current = Boolean(me.isAdmin);
         setGamesOpen(Boolean(me.gamesOpen));
+        if (me.cityId && me.cityName && me.cityNameBe) {
+          rememberVillage({ slug: me.cityId, name: me.cityName, nameBe: me.cityNameBe });
+        }
+        applyLanguageSettings(me);
         gamesOpenRef.current = Boolean(me.gamesOpen);
         setAnyaPlasterOpen(me.anyaPlasterOpen !== false);
         setMyAnyaPlaster(me.anyaPlaster || null);

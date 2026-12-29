@@ -1,3 +1,4 @@
+import { ui } from '../../i18n/translate';
 import React, { useEffect, useState } from 'react';
 import { Loader2, Send } from 'lucide-react';
 import { BottomSheet } from '../ui/BottomSheet';
@@ -62,7 +63,7 @@ export const HelloSheet: React.FC<{ friendId: number; name: string; myAvatarUrl?
             result={data.firstMove}
             me={{ avatarUrl: myAvatarUrl, label: H.you }}
             them={{ avatarUrl: data.friend.avatarUrl, label: who }}
-            text={data.firstMove === 'me' ? H.coinMe : H.coinThem(who)}
+            text={ui(data.firstMove === 'me' ? H.coinMe : H.coinThem(who))}
             animate={animateCoin}
             size={animateCoin ? 104 : 76}
           />
@@ -178,9 +179,9 @@ export const UsernameSheet: React.FC<{ onDone: (username: string) => void; onLat
       <p className="text-body text-zine-inkMuted">{W.usernameText}</p>
       <ol className="mt-4 space-y-2">
         {W.usernameSteps.map((step, i) => (
-          <li key={step} className="flex items-center gap-3 text-body text-zine-ink">
+          <li key={ui(step)} className="flex items-center gap-3 text-body text-zine-ink">
             <span className="w-7 h-7 shrink-0 rounded-full bg-zine-mustard/25 text-zine-ink text-sm2 font-bold flex items-center justify-center">{i + 1}</span>
-            {step}
+            {ui(step)}
           </li>
         ))}
       </ol>

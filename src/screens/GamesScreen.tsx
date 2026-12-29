@@ -1,3 +1,4 @@
+import { ui } from '../i18n/translate';
 import { SerialTvSlot } from '../serial/SerialBits';
 import { NavDrawerSlot } from '../components/common/AppNavOverlays';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -1325,7 +1326,7 @@ export const GamesScreen: React.FC<{
               blockedDone={blockedDone}
               prizeHoldsMain={prizeHoldsMain}
               showMainFallback={(!isNativeMain || prizeHoldsMain) && !(blockedDone && game.mode === 'invite')}
-              mainText={mainText}
+              mainText={ui(mainText)}
               mainDisabled={iAskedRematch}
               onGameUpdate={(next) => (next.mode === 'bot' ? setGame(next) : receive(next))}
               onAgain={again}
@@ -1717,8 +1718,8 @@ export const ResultCard: React.FC<{
       <div className={`text-[64px] leading-none mb-2 inline-block ${kind === 'win' ? 'game-trophy' : kind === 'lose' ? 'game-wobble' : 'game-pop'}`} aria-hidden>
         {icon}
       </div>
-      <h2 className={`font-serif font-bold text-display ${kind === 'win' ? 'text-zine-terracotta' : 'text-zine-ink'}`}>{title}</h2>
-      {joke && <p className="mt-1 text-body font-semibold text-zine-ink">{joke}</p>}
+      <h2 className={`font-serif font-bold text-display ${kind === 'win' ? 'text-zine-terracotta' : 'text-zine-ink'}`}>{ui(title)}</h2>
+      {joke && <p className="mt-1 text-body font-semibold text-zine-ink">{ui(joke)}</p>}
       {note && <p className="mt-1 text-sm2 text-zine-inkMuted">{note}</p>}
       {oppWantsAgain && <p className="mt-2 text-sm2 font-semibold text-zine-terracotta">{T.rematchAsked}</p>}
       {blockedDone && <p className="mt-2 text-sm2 text-zine-inkMuted">{T.blocked}</p>}
@@ -1735,7 +1736,7 @@ export const ResultCard: React.FC<{
               : 'bg-zine-terracotta text-white'
           }`}
         >
-          {mainText}
+          {ui(mainText)}
         </button>
       )}
 

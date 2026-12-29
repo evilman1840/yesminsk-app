@@ -23,7 +23,7 @@ export const Logo: React.FC<{
   onClickTagline,
   className = ''
 }) => {
-  const tagline = cityName ? cityTaglineOf(cityName) : CITY_TAGLINE;
+  const tagline = cityTaglineOf(cityName);
   return (
     <span className={`inline-flex flex-col shrink-0 whitespace-nowrap ${className}`}>
       <span

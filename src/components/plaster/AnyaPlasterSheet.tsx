@@ -1,3 +1,4 @@
+import { ui } from '../../i18n/translate';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Send } from 'lucide-react';
@@ -1603,7 +1604,7 @@ export const AnyaSynergySheet: React.FC<{
         <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-3 space-y-3">
           <div className="rounded-zine bg-zine-cardElevated border border-zine-terracotta/30 p-3.5 space-y-2.5">
             <p className="font-serif font-bold text-[17px] leading-snug text-zine-ink">
-              {synergy.line}
+              {ui(synergy.line)}
             </p>
             {synergy.sharedChips.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
@@ -1618,11 +1619,11 @@ export const AnyaSynergySheet: React.FC<{
               </div>
             )}
             <div className="rounded-xl bg-zine-card p-3 text-sm2 leading-relaxed text-zine-ink">
-              {synergy.note}
+              {ui(synergy.note)}
             </div>
             {synergy.starter && (
               <p className="text-sm2 text-zine-inkMuted leading-snug">
-                💡 <b className="text-zine-ink">На что можно позвать:</b> {synergy.starter}
+                💡 <b className="text-zine-ink">На что можно позвать:</b> {ui(synergy.starter)}
               </p>
             )}
           </div>

@@ -1,8 +1,9 @@
+import { ui } from '../../i18n/translate';
 import React, { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { BottomSheet } from '../ui/BottomSheet';
 import { telegramService } from '../../services/telegram';
-import { TERMS, PRIVACY, LEGAL_UI as T, LegalDoc } from '../../texts/legal';
+import { LEGAL_DATE, TERMS, PRIVACY, LEGAL_UI as T, LegalDoc } from '../../texts/legal';
 
 export type LegalKind = 'terms' | 'privacy';
 const DOCS: Record<LegalKind, LegalDoc> = { terms: TERMS, privacy: PRIVACY };
@@ -14,7 +15,7 @@ export const LegalSheet: React.FC<{ kind: LegalKind; onClose: () => void }> = ({
   const doc = DOCS[kind];
   return (
     <BottomSheet title={doc.title} onClose={onClose}>
-      <p className="text-sm2 text-zine-inkMuted">{doc.intro}</p>
+      <p className="text-sm2 text-zine-inkMuted">{ui(doc.intro).replace(LEGAL_DATE, ui(LEGAL_DATE))}</p>
       {doc.sections.map((s) => (
         <section key={s.title} className="mt-5">
           <h3 className="text-body font-bold text-zine-ink">{s.title}</h3>

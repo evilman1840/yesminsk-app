@@ -1,3 +1,4 @@
+import { getLanguage } from '../i18n/language';
 /**
  * Тексты для сборки сходок: выбор шаблона, быстрое время, доп. поля, пустая лента.
  * Правила: на «ты», нейтрально по роду, без длинных тире
@@ -139,7 +140,10 @@ export const MEETUP_TEXTS = {
   seatsCustomPlaceholder: 'Сколько всего мест (от 2)',
   seatsMinTwo: 'Минимум 2 места: ты и ещё один человек',
   seatsHintPair: 'Для пары достаточно 2 мест, для пары на пару 4.',
-  duration: (minutes: number) => '≈ '+[minutes>=60?Math.floor(minutes/60)+' ч':'',minutes%60?minutes%60+' мин':''].filter(Boolean).join(' '),
+  duration: (minutes: number) => {
+    const be = getLanguage() === 'be';
+    return '≈ ' + [minutes >= 60 ? Math.floor(minutes / 60) + (be ? ' гадз' : ' ч') : '', minutes % 60 ? minutes % 60 + (be ? ' хв' : ' мин') : ''].filter(Boolean).join(' ');
+  },
 
   // Цена: по умолчанию бесплатно
   priceLabel: 'Участие',

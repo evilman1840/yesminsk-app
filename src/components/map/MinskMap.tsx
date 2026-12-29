@@ -1,3 +1,4 @@
+import { ui } from '../../i18n/translate';
 import React, { useRef, useMemo, useState, useEffect, useCallback } from 'react';
 import { LocateFixed, MapPin } from 'lucide-react';
 import { toast } from 'sonner';
@@ -1377,7 +1378,7 @@ export const MinskMap: React.FC<MinskMapProps> = ({
           <div className="relative px-4 py-2 rounded-full bg-zine-cardElevated/90 border border-zine-border shadow-zine-sm flex items-center gap-2 motion-safe:animate-pulse">
             <span className="w-2.5 h-2.5 rounded-full bg-zine-terracotta" />
             <span className="font-serif font-bold text-sm2 text-zine-ink">
-              {belarusView ? 'Открываем карту Беларуси…' : `Открываем карту · ${cityName || 'Минск'}…`}
+              {belarusView ? 'Открываем карту Беларуси…' : `Открываем карту · ${ui(cityName || 'Минск')}…`}
             </span>
           </div>
         </div>

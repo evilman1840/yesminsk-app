@@ -1,3 +1,4 @@
+import { ui } from '../../i18n/translate';
 import { useAnalyticsView } from '../../analytics/hooks';
 import { AnalyticsElement } from '../../analytics/contract';
 import React, { useEffect, useRef, useState } from 'react';
@@ -62,8 +63,9 @@ export const eventsAtPlace = (place: PlaceItem, events: AppEvent[]) => {
 
 // «завтра, 19:00» для ближайших дней, иначе «сб, 24 октября, 19:00»
 export const shortWhen = (iso: string) => {
-  const rel = relativeDay(iso);
-  if (rel.startsWith('через') || rel === 'уже прошла') return formatEventDate(iso);
+  const day = relativeDay(iso);
+  if (day.startsWith('через') || day === 'уже прошла') return formatEventDate(iso);
+  const rel = ui(day);
   return `${rel[0].toUpperCase()}${rel.slice(1)}, ${new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
 };
 
@@ -256,7 +258,7 @@ export const PlaceSheet: React.FC<{
         <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm2">
           {place.category && (
             <span className="font-semibold text-zine-inkMuted">
-              {placeTypeEmoji(place.category)} {place.category}
+              {placeTypeEmoji(place.category)} {ui(place.category)}
             </span>
           )}
           {place.category && place.rating ? <span className="text-zine-border">·</span> : null}

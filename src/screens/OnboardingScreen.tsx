@@ -1,3 +1,6 @@
+import { useLanguageAccess } from '../i18n/language';
+import { displayCity } from '../config/belarusCities';
+import { LanguageSwitch } from '../components/ui/LanguageSwitch';
 import React, { useEffect, useRef, useState } from 'react';
 import { LegalCheckboxes, LegalSheet, LegalKind } from '../components/common/Legal';
 import { LEGAL_UI } from '../texts/legal';
@@ -84,6 +87,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ initialCityS
       setBusy(false);
     }
   };
+  const canChooseLanguage = useLanguageAccess();
   const hasNativeAgree = useMainButton({
     text: 'Выходим гулять!',
     onClick: tryAgree,
@@ -93,6 +97,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ initialCityS
   });
   return (
   <div className="flex flex-col h-full w-full bg-zine-paper overflow-y-auto px-6 pt-7">
+    <div className={canChooseLanguage ? "flex flex-wrap gap-2 justify-between items-center" : "contents"}>
     <Logo
       size="lg"
       withTagline
@@ -102,6 +107,9 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ initialCityS
         setIsCityPickerOpen(true);
       }}
     />
+
+    {canChooseLanguage && <LanguageSwitch draft disabled={busy} />}
+    </div>
 
     {/* Выбор любого города или села Беларуси прямо на входе */}
     <div className="mt-4 p-3.5 rounded-zine bg-zine-cardElevated border border-zine-border shadow-zine-sm space-y-2.5">
@@ -117,7 +125,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ initialCityS
           <MapPin size={20} className="shrink-0 text-zine-terracotta" />
           <span className="min-w-0">
             <span className="block text-cap text-zine-inkMuted">{BT.onboardingCityLabel}</span>
-            <span className="block text-body font-bold text-zine-ink truncate">{selectedCity.cityName}</span>
+            <span className="block text-body font-bold text-zine-ink truncate">{displayCity(selectedCity.cityName)}</span>
           </span>
         </span>
         <span className="shrink-0 px-3 py-1.5 rounded-full bg-zine-terracotta/12 text-zine-terracotta text-sm2 font-bold">
@@ -143,13 +151,13 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ initialCityS
                   : 'bg-zine-card border border-zine-border text-zine-ink'
               }`}
             >
-              {c.name}
+              {displayCity(c.name)}
             </button>
           );
         })}
         {!QUICK_CITY_SLUGS.includes(selectedCity.cityId as any) && (
           <span className="min-h-[36px] px-3 rounded-full bg-zine-terracotta text-white text-xs font-bold inline-flex items-center">
-            {selectedCity.cityName}
+            {displayCity(selectedCity.cityName)}
           </span>
         )}
       </div>
@@ -216,7 +224,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ initialCityS
     {isCityPickerOpen && (
       <CityPickerSheet
         currentCityId={selectedCity.cityId}
-        currentCityName={selectedCity.cityName}
+        currentCityName={displayCity(selectedCity.cityName)}
         onSelect={(next) => {
           setSelectedCity(next);
           setIsCityPickerOpen(false);

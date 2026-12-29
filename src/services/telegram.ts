@@ -1,3 +1,4 @@
+import { ui } from '../i18n/translate';
 import { BELARUS_TEXTS } from '../texts/belarus';
 import type { Partner } from '../components/partners/partners';
 
@@ -254,7 +255,7 @@ export const telegramService = {
   bindSecondaryButton(text: string, onClick: () => void): () => void {
     if (!telegramService.hasSecondaryButton()) return () => {};
     const button = (tg() as any).SecondaryButton;
-    button.setParams({ text, position: 'top', is_visible: true, is_active: true });
+    button.setParams({ text: ui(text), position: 'top', is_visible: true, is_active: true });
     button.onClick(onClick);
     return () => { button.offClick(onClick); button.hide(); };
   },
@@ -301,7 +302,7 @@ export const telegramService = {
   alert(message: string, kind: 'error' | 'info' = 'error'): Promise<void> {
     if (kind === 'error') telegramService.haptic('error');
     const webapp = tg();
-    const text = message.slice(0, 256);
+    const text = ui(message).slice(0, 256);
     if (!webapp || !insideTelegram() || !webapp.isVersionAtLeast('6.2')) {
       window.alert(text);
       return Promise.resolve();
@@ -313,7 +314,7 @@ export const telegramService = {
   confirm(message: string, opts: { okText?: string; destructive?: boolean } = {}): Promise<boolean> {
     if (opts.destructive) telegramService.haptic('warning');
     const webapp = tg();
-    const text = message.slice(0, 256);
+    const text = ui(message).slice(0, 256);
     if (!webapp || !insideTelegram() || !webapp.isVersionAtLeast('6.2')) {
       return Promise.resolve(window.confirm(text));
     }
@@ -324,8 +325,8 @@ export const telegramService = {
           buttons: [
             { id: 'cancel', type: 'cancel' },
             opts.destructive
-              ? { id: 'ok', type: 'destructive', text: opts.okText || 'Удалить' }
-              : { id: 'ok', type: 'default', text: opts.okText || 'OK' }
+              ? { id: 'ok', type: 'destructive', text: ui(opts.okText || 'Удалить') }
+              : { id: 'ok', type: 'default', text: ui(opts.okText || 'OK') }
           ]
         },
         (id) => resolve(id === 'ok')
@@ -336,7 +337,7 @@ export const telegramService = {
   /** Выбор из 2–3 вариантов в окне Telegram. Возвращает id нажатой кнопки или null (закрыли) */
   choose(message: string, buttons: { id: string; text: string; destructive?: boolean }[]): Promise<string | null> {
     const webapp = tg();
-    const text = message.slice(0, 256);
+    const text = ui(message).slice(0, 256);
     if (!webapp || !insideTelegram() || !webapp.isVersionAtLeast('6.2')) {
       // В обычном браузере (разработка) — по очереди через confirm
       for (const b of buttons) if (window.confirm(`${text}\n\n${b.text}?`)) return Promise.resolve(b.id);
@@ -347,7 +348,7 @@ export const telegramService = {
         {
           message: text,
           buttons: [
-            ...buttons.slice(0, 2).map((b) => ({ id: b.id, type: b.destructive ? ('destructive' as const) : ('default' as const), text: b.text.slice(0, 64) })),
+            ...buttons.slice(0, 2).map((b) => ({ id: b.id, type: b.destructive ? ('destructive' as const) : ('default' as const), text: ui(b.text).slice(0, 64) })),
             { id: 'cancel', type: 'cancel' as const }
           ]
         },

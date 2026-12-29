@@ -1,3 +1,5 @@
+import { ui } from '../../i18n/translate';
+import { displayCity } from '../../config/belarusCities';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, MapPin, Search, X } from 'lucide-react';
 import { BottomSheet } from '../ui/BottomSheet';
@@ -219,7 +221,7 @@ export const CityPickerSheet: React.FC<CityPickerSheetProps> = ({
                           : 'bg-zine-card border border-zine-border text-zine-ink'
                       }`}
                     >
-                      <span>{c.name}</span>
+                      <span>{displayCity(c.name)}</span>
                       {active && <Check size={15} strokeWidth={3} />}
                     </button>
                   );
@@ -262,8 +264,8 @@ export const CityPickerSheet: React.FC<CityPickerSheetProps> = ({
                     className="w-full min-h-[50px] px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer active:bg-zine-paper/70 transition-colors"
                   >
                     <span className="min-w-0">
-                      <span className="block text-body font-bold text-zine-ink truncate">{c.name}</span>
-                      <span className="block text-cap text-zine-inkMuted truncate">{c.region}</span>
+                      <span className="block text-body font-bold text-zine-ink truncate">{displayCity(c.name)}</span>
+                      <span className="block text-cap text-zine-inkMuted truncate">{ui(c.region)}</span>
                     </span>
                     {isSelected ? (
                       <span className="w-7 h-7 shrink-0 rounded-full bg-zine-terracotta text-white grid place-items-center">

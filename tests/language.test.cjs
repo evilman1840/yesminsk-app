@@ -1,0 +1,49 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { buildSync } = require('esbuild');
+const data = buildSync({stdin:{contents:`
+  export * from './src/i18n/language';
+  export * from './src/i18n/translate';
+  export * from './src/i18n/catalog';
+  export * from './src/config/belarusCities';
+  export * from './src/texts/legal';`,resolveDir:process.cwd()},bundle:true,write:false,platform:'node',format:'cjs'});
+const target={exports:{}};
+new Function('module','require',data.outputFiles[0].text)(target, require);
+const {setLanguage,ui,dateLocale,cityTaglineOf,searchBelarusCities,BELARUS_CITIES,catalog,TERMS,PRIVACY}=target.exports;
+test('switches both ways without modifying search IDs',()=>{
+  assert.equal(ui('Мой профиль'),'Мой профиль');
+  setLanguage('be');
+  assert.equal(ui('Мой профиль'),'Мой профіль');
+  assert.equal(ui('ГУЛЯЙ'),'ГУЛЯЙ');
+  assert.equal(dateLocale(),'be-BY');
+  assert.equal(cityTaglineOf('Минск'),'ТАК! МІНСК');
+  assert.equal(cityTaglineOf('Борисов'),'ТАК! БАРЫСАЎ');
+  assert.equal(searchBelarusCities('Барысаў')[0].name,'Борисов');
+  assert.ok(BELARUS_CITIES.every(c=>c.nameBe));
+  setLanguage('ru');
+  assert.equal(cityTaglineOf('Минск'),'ДА! МИНСК');
+});
+test('UI slots, legal numbers and contact handles are preserved',()=>{
+  setLanguage('be');
+  const slots=s=>(s.match(/\{\d+\}/g)||[]).sort();
+  for(const [ru,be] of Object.entries(catalog)) assert.deepEqual(slots(ru),slots(be),ru);
+  const tokens=s=>(s.match(/@[a-z_0-9]+|\d+|gulyai\.app|PostHog|Anthropic|Gemini|Telegram/gi)||[]).sort();
+  for(const doc of [TERMS,PRIVACY]) for(const s of [doc.intro,...doc.sections.flatMap(c=>c.text)]){
+    assert.notEqual(ui(s),s,s.slice(0,40));
+    assert.deepEqual(tokens(ui(s)),tokens(s),s.slice(0,40));
+  }
+});
+test('the private switch is hidden until the server confirms the owner',()=>{
+  const {applyLanguageSettings,languageAvailable,getLanguage}=target.exports;
+  for (const me of [{},{isAdmin:true,language:'be'},{languageAvailable:true,language:'be'}]) {
+    applyLanguageSettings(me);
+    assert.equal(languageAvailable(),false);
+    assert.equal(getLanguage(),'ru');
+  }
+  applyLanguageSettings({isAdmin:true,languageAvailable:true,language:'be'});
+  assert.equal(languageAvailable(),true);
+  assert.equal(getLanguage(),'be');
+  applyLanguageSettings({isAdmin:false,languageAvailable:false,language:'be'});
+  assert.equal(languageAvailable(),false);
+  assert.equal(getLanguage(),'ru');
+});

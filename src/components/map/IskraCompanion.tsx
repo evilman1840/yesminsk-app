@@ -1,3 +1,4 @@
+import { ui } from '../../i18n/translate';
 import { invitationSettings } from '../../utils/cityCampaign';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshCw, X } from 'lucide-react';
@@ -263,6 +264,7 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
   const speak = useCallback(
     (fullText: string, frames: IskraPose[], restPose: IskraPose) => {
       clearAnimTimers();
+      fullText = ui(fullText);
       fullTextRef.current = { text: fullText, restPose };
       if (reducedMotion.current) {
         setPose(restPose);
@@ -762,7 +764,7 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
                   }}
                   className="h-9 rounded-full bg-[#D63B78] px-3.5 text-[12.5px] font-bold text-white shadow-sm cursor-pointer active:scale-95 transition-transform dark:bg-[#E84B8A]"
                 >
-                  {INTRO_STEPS[introStep].cta} ›
+                  {ui(INTRO_STEPS[introStep].cta)} ›
                 </button>
                 <button
                   type="button"
@@ -839,7 +841,7 @@ export const IskraCompanion: React.FC<IskraCompanionProps> = ({
                       }}
                       className="h-9 rounded-full bg-[#D63B78] px-3.5 text-[12.5px] font-bold text-white shadow-sm cursor-pointer active:scale-95 transition-transform dark:bg-[#E84B8A]"
                     >
-                      {tip.ctaLabel} ›
+                      {ui(tip.ctaLabel)} ›
                     </button>
                   )}
                   <button

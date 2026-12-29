@@ -1,3 +1,4 @@
+import { ui } from '../../i18n/translate';
 import React from 'react';
 import { GameSummary, GameLobby, GameView, SeaLobby } from '../../games/types';
 import { DrawLobby } from '../../games/drawTypes';
@@ -169,7 +170,7 @@ const GameCard: React.FC<{
     <div className="grid grid-cols-3 border-t border-zine-border">
       {stats.map((s, i) => (
         <div key={i} className={`px-1.5 py-2 text-center min-w-0 ${i ? 'border-l border-zine-border' : ''}`}>
-          <div className={`font-serif font-bold leading-6 tabular-nums truncate ${s.small ? 'text-body' : 'text-lead'} ${s.tone || 'text-zine-ink'}`}>{s.value}</div>
+          <div className={`font-serif font-bold leading-6 tabular-nums truncate ${s.small ? 'text-body' : 'text-lead'} ${s.tone || 'text-zine-ink'}`}>{ui(s.value)}</div>
           <div className="text-[12px] leading-4 text-zine-inkMuted">{s.label}</div>
         </div>
       ))}

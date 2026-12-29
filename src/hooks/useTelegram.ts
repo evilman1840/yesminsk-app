@@ -1,3 +1,4 @@
+import { ui } from '../i18n/translate';
 import { AnalyticsElement } from '../analytics/contract';
 import { trackClick, trackImpression, whenAnalyticsEnabled } from '../analytics/runtime';
 import { useEffect, useRef } from 'react';
@@ -16,7 +17,8 @@ export function useMainButton(opts: {
   loading?: boolean;
   active?: boolean; // false — кнопка на этом экране сейчас не нужна
 }): boolean {
-  const { text, onClick, enabled = true, loading = false, active = true } = opts;
+  const text = ui(opts.text);
+  const { onClick, enabled = true, loading = false, active = true } = opts;
   const isNative = telegramService.isInsideTelegram();
   const analyticsElement = useRef(opts.analyticsElement);
   analyticsElement.current = opts.analyticsElement;

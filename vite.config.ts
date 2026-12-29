@@ -1,3 +1,4 @@
+import localizeJsx from './scripts/localize-jsx.mjs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
@@ -27,7 +28,7 @@ function gulyaiBridgeDevPlugin() {
 }
 
 export default defineConfig({
-  plugins: [react(), gulyaiBridgeDevPlugin()],
+  plugins: [react({ babel: { plugins: [localizeJsx] } }), gulyaiBridgeDevPlugin()],
   build: {
     rollupOptions: {
       output: {

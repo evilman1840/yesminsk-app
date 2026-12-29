@@ -1,3 +1,4 @@
+import { ui } from '../i18n/translate';
 import { CityIgniteCard, type InvitationContext } from '../components/common/CityIgniteCard';
 import { invitationSettings } from '../utils/cityCampaign';
 import { LiveStatusText, useLiveStatusExpiry } from '../components/common/LiveStatus';
@@ -916,7 +917,7 @@ export const PersonReel: React.FC<{
             </button>
           </>
         )}
-        {statuses.length > 0 && <span className={`absolute ${anyaPlasterOpen && gallery.length > 1 ? 'top-5' : 'top-3'} left-3 z-20 max-w-[calc(100%-24px)] truncate h-8 px-3 rounded-full text-sm2 font-semibold flex items-center pointer-events-none ${statuses[0].cls}`}>{statuses[0].text}</span>}
+        {statuses.length > 0 && <span className={`absolute ${anyaPlasterOpen && gallery.length > 1 ? 'top-5' : 'top-3'} left-3 z-20 max-w-[calc(100%-24px)] truncate h-8 px-3 rounded-full text-sm2 font-semibold flex items-center pointer-events-none ${statuses[0].cls}`}>{ui(statuses[0].text)}</span>}
 
         {anyaPlasterOpen ? (
           photoIndex === 0 ? (
@@ -1082,8 +1083,8 @@ export const PersonReel: React.FC<{
           {statuses.length > 1 && (
             <div data-no-swipe className="flex gap-1.5 overflow-x-auto no-scrollbar">
               {statuses.slice(1).map((st) => (
-                <span key={st.text} className={`h-6 px-2.5 shrink-0 whitespace-nowrap rounded-full text-cap font-bold flex items-center ${st.cls}`}>
-                  {st.text}
+                <span key={ui(st.text)} className={`h-6 px-2.5 shrink-0 whitespace-nowrap rounded-full text-cap font-bold flex items-center ${st.cls}`}>
+                  {ui(st.text)}
                 </span>
               ))}
             </div>
@@ -1191,7 +1192,7 @@ export const PersonReel: React.FC<{
                 </span>
               </span>
               <span className="flex-1 min-w-0 font-serif font-bold text-[13.6px] leading-[1.2] text-zine-ink line-clamp-2">
-                {(synergyPreview ?? buildQuickSynergyPreview(user, myGoals, viewerProfile)).line}
+                {ui((synergyPreview ?? buildQuickSynergyPreview(user, myGoals, viewerProfile)).line)}
               </span>
               <span className="text-zine-terracotta font-extrabold text-[17px] leading-none shrink-0">›</span>
             </button>
@@ -1208,8 +1209,8 @@ export const PersonReel: React.FC<{
           {statuses.length > 1 && (
             <div data-no-swipe className="mb-1.5 flex gap-1.5 overflow-x-auto no-scrollbar">
               {statuses.slice(1).map((st) => (
-                <span key={st.text} className={`h-7 px-2.5 shrink-0 whitespace-nowrap rounded-full text-cap font-bold flex items-center ${st.cls}`}>
-                  {st.text}
+                <span key={ui(st.text)} className={`h-7 px-2.5 shrink-0 whitespace-nowrap rounded-full text-cap font-bold flex items-center ${st.cls}`}>
+                  {ui(st.text)}
                 </span>
               ))}
             </div>
@@ -1279,11 +1280,11 @@ export const PersonReel: React.FC<{
                         }}
                         className="shrink-0 flex items-center gap-1 underline underline-offset-4 decoration-zine-mustard/60 cursor-pointer"
                       >
-                        {reason}
+                        {ui(reason)}
                         <ChevronRight size={16} className="shrink-0" />
                       </button>
                     ) : (
-                      <span className="shrink-0">{reason}</span>
+                      <span className="shrink-0">{ui(reason)}</span>
                     )}
                   </React.Fragment>
                 );
@@ -1423,8 +1424,8 @@ const EmptyState: React.FC<{ tab: FeedTab }> = ({ tab }) => {
   return (
     <div className="mt-6 p-8 rounded-zine bg-zine-card text-center">
       <div className="text-[44px] mb-3">{content.emoji}</div>
-      <h3 className="font-serif font-bold text-title text-zine-ink mb-2">{content.title}</h3>
-      <p className="text-body text-zine-inkMuted">{content.text}</p>
+      <h3 className="font-serif font-bold text-title text-zine-ink mb-2">{ui(content.title)}</h3>
+      <p className="text-body text-zine-inkMuted">{ui(content.text)}</p>
       {tab === 'all' && (
         <button
           onClick={() => telegramService.shareApp()}

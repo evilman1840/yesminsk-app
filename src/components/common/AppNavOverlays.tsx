@@ -1,3 +1,7 @@
+import { useLanguageAccess } from '../../i18n/language';
+import { ui } from '../../i18n/translate';
+import { displayCity } from '../../config/belarusCities';
+import { LanguageSwitch } from '../ui/LanguageSwitch';
 import { AMBASSADOR_GOAL, invitationBadge } from '../../texts/belarus';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
@@ -573,6 +577,7 @@ export const ProfileAccountSheet: React.FC<{
 }) => {
   const activeStatus = useLiveStatus(user.liveStatus);
   const isVisible = user.isProfileActive !== false;
+  const canChooseLanguage = useLanguageAccess();
   const [togglingVis, setTogglingVis] = useState(false);
   const [clearingStatus, setClearingStatus] = useState(false);
   const [badgesInfoOpen, setBadgesInfoOpen] = useState(false);
@@ -619,7 +624,7 @@ export const ProfileAccountSheet: React.FC<{
         : 'Все';
     const min = user.preferredAgeRange?.min ?? 18;
     const max = user.preferredAgeRange?.max ?? 99;
-    return `${g} · ${min}-${max}`;
+    return `${ui(g)} · ${min}-${max}`;
   })();
 
   const handleVisClick = async () => {
@@ -651,7 +656,7 @@ export const ProfileAccountSheet: React.FC<{
 
   return (
     <>
-      <BottomSheet title="Мой профиль" onClose={onClose}>
+      <BottomSheet title="Мой профиль" headerAction={canChooseLanguage ? <LanguageSwitch /> : undefined} onClose={onClose}>
         <div className="space-y-3.5">
           {/* Шапка карточки аккаунта + кольцо заполненности + живые бейджики */}
           <div className="p-3 rounded-zine bg-zine-card border border-zine-border space-y-2">
@@ -720,15 +725,15 @@ export const ProfileAccountSheet: React.FC<{
                       onClose();
                       onOpenCityPicker();
                     }}
-                    aria-label={`Город: ${user.cityName || 'Минск'}. Нажми, чтобы сменить`}
+                    aria-label={`Город: ${displayCity(user.cityName || 'Минск')}. Нажми, чтобы сменить`}
                     className="mt-1.5 inline-flex items-center gap-1 max-w-full min-h-[34px] px-2.5 py-1 rounded-full bg-zine-cardElevated border border-zine-border text-sm2 font-semibold text-zine-terracotta active:scale-[0.97] transition-transform cursor-pointer"
                   >
                     <MapPin size={14} className="shrink-0" aria-hidden />
-                    <span className="truncate">{user.cityName || 'Минск'}</span>
+                    <span className="truncate">{displayCity(user.cityName || 'Минск')}</span>
                     <span className="shrink-0 text-xs leading-none" aria-hidden>▾</span>
                   </button>
                 ) : (
-                  <p className="mt-1 text-sm2 text-zine-inkMuted leading-snug truncate">{user.cityName || user.area || 'Минск'}</p>
+                  <p className="mt-1 text-sm2 text-zine-inkMuted leading-snug truncate">{displayCity(user.cityName || user.area || 'Минск')}</p>
                 )}
                 {(!user.cityId || user.cityId === 'minsk') && user.area && user.area !== 'Минск' && (
                   <p className="mt-1 text-xs text-zine-inkMuted leading-snug truncate">{user.area}</p>
@@ -940,7 +945,7 @@ export const ProfileAccountSheet: React.FC<{
                   <span className="min-w-0">
                     <span className="block text-sm2 font-bold text-zine-ink leading-snug">
                       {isUnignitedCity && cityStatus
-                        ? `Как это работает · ${cityStatus.cityName} (${cityStatus.cityCount}/${cityStatus.cityGoal})`
+                        ? `Как это работает · ${displayCity(cityStatus.cityName)} (${cityStatus.cityCount}/${cityStatus.cityGoal})`
                         : 'Как это работает'}
                     </span>
                     <span className="block mt-0.5 text-xs text-zine-inkMuted leading-snug">

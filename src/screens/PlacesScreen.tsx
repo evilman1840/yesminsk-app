@@ -1,3 +1,4 @@
+import { ui } from '../i18n/translate';
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bookmark, BookmarkCheck, CalendarPlus, ChevronLeft, ChevronRight, Plus, SlidersHorizontal, X } from 'lucide-react';
 import { useBackButton } from '../hooks/useTelegram';
@@ -428,7 +429,7 @@ const PlaceReel: React.FC<{
         {/* Одна строка: тип · рейтинг · с детьми · отзывы, затем вайбы места; не влезает — листается */}
         <div data-no-swipe className="-mx-4 px-4 flex items-center gap-2 overflow-x-auto no-scrollbar fade-right text-sm2 font-semibold text-zine-inkMuted whitespace-nowrap">
           {[
-            place.category ? `${placeTypeEmoji(place.category)} ${place.category}` : '',
+            place.category ? `${placeTypeEmoji(place.category)} ${ui(place.category)}` : '',
             place.rating ? `★ ${place.rating.toFixed(1).replace('.', ',')}` : '',
             place.kidsLevel && KIDS_LEVELS[place.kidsLevel] ? `👶 ${KIDS_LEVELS[place.kidsLevel].tiny}` : '',
             commentsCount > 0 ? `💬 ${commentsCount}` : ''

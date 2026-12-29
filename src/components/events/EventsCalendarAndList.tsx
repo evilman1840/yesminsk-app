@@ -1,3 +1,5 @@
+import { getLanguage, useLanguage } from '../../i18n/language';
+import { dateLocale, ui } from '../../i18n/translate';
 import React, { useMemo } from 'react';
 import { Calendar, Check, ChevronRight, Edit2, Heart, Loader2, MapPin, Plus, Repeat2 } from 'lucide-react';
 import { BottomSheet } from '../ui/BottomSheet';
@@ -43,25 +45,29 @@ export const matchesDateFilter = (iso: string, when: EventWhen, selectedDateKey:
   return matchesWhen(iso, when);
 };
 
+const beDays = ['Нд', 'Пн', 'Аў', 'Ср', 'Чц', 'Пт', 'Сб'];
+const beShort = ['сту', 'лют', 'сак', 'кра', 'мая', 'чэр', 'ліп', 'жні', 'вер', 'кас', 'ліс', 'сне'];
+const beMonths = ['Студзень', 'Люты', 'Сакавік', 'Красавік', 'Май', 'Чэрвень', 'Ліпень', 'Жнівень', 'Верасень', 'Кастрычнік', 'Лістапад', 'Снежань'];
 const SHORT_WEEKDAYS = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
 const SHORT_MONTHS = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 const FULL_MONTHS_NOM = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
 
 /** Короткая подпись для кнопки в шапке и чипа сброса: «Все дни», «Сегодня», «Сб, 26 дек» */
 export const formatWhenButtonLabel = (when: EventWhen, selectedDateKey: string | null): string => {
+  const be = getLanguage() === 'be';
   if (selectedDateKey) {
     const todayKey = toLocalDateKey(new Date());
     const tmr = new Date();
     tmr.setDate(tmr.getDate() + 1);
-    if (selectedDateKey === todayKey) return 'Сегодня';
-    if (selectedDateKey === toLocalDateKey(tmr)) return 'Завтра';
+    if (selectedDateKey === todayKey) return ui('Сегодня');
+    if (selectedDateKey === toLocalDateKey(tmr)) return ui('Завтра');
     const d = parseLocalDateKey(selectedDateKey);
-    return `${SHORT_WEEKDAYS[d.getDay()]}, ${d.getDate()} ${SHORT_MONTHS[d.getMonth()]}`;
+    return `${(be ? beDays : SHORT_WEEKDAYS)[d.getDay()]}, ${d.getDate()} ${(be ? beShort : SHORT_MONTHS)[d.getMonth()]}`;
   }
-  if (when === 'today') return 'Сегодня';
-  if (when === 'tomorrow') return 'Завтра';
-  if (when === 'weekend') return 'Выходные';
-  return 'Все дни';
+  if (when === 'today') return ui('Сегодня');
+  if (when === 'tomorrow') return ui('Завтра');
+  if (when === 'weekend') return ui('Выходные');
+  return ui('Все дни');
 };
 
 /** Заголовок дня в компактном списке «По дням» */
@@ -74,8 +80,8 @@ export const formatDaySectionTitle = (dateKey: string): { primary: string; secon
   const tomorrowKey = toLocalDateKey(tomorrow);
 
   const d = parseLocalDateKey(dateKey);
-  const dayMonth = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
-  const weekday = d.toLocaleDateString('ru-RU', { weekday: 'long' });
+  const dayMonth = d.toLocaleDateString(dateLocale(), { day: 'numeric', month: 'long' });
+  const weekday = d.toLocaleDateString(dateLocale(), { weekday: 'long' });
   const capWeekday = weekday.charAt(0).toUpperCase() + weekday.slice(1);
 
   if (dateKey === todayKey) {
@@ -142,6 +148,8 @@ export const EventsCalendarSheet: React.FC<{
   const todayKey = useMemo(() => toLocalDateKey(today), [today]);
 
   // Считаем количество актуальных сходок по дням и быстрым периодам
+  const language = useLanguage();
+  const months = language === 'be' ? beMonths : FULL_MONTHS_NOM;
   const { countsByDate, quickCounts, calendarWeeks, monthHeader } = useMemo(() => {
     const byDate: Record<string, number> = {};
     let all = 0;
@@ -195,9 +203,9 @@ export const EventsCalendarSheet: React.FC<{
       weeks.push(days.slice(w * 7, w * 7 + 7));
     }
 
-    const firstMonth = FULL_MONTHS_NOM[today.getMonth()];
+    const firstMonth = months[today.getMonth()];
     const lastDay = days[days.length - 1];
-    const lastMonth = FULL_MONTHS_NOM[lastDay.month];
+    const lastMonth = months[lastDay.month];
     const header = firstMonth === lastMonth ? firstMonth : `${firstMonth} · ${lastMonth}`;
 
     return {
@@ -206,7 +214,7 @@ export const EventsCalendarSheet: React.FC<{
       calendarWeeks: weeks,
       monthHeader: header
     };
-  }, [events, today, todayKey]);
+  }, [events, today, todayKey, months]);
 
   const quickPresets: Array<{ id: EventWhen; label: string; count: number }> = [
     { id: 'all', label: 'Все дни', count: quickCounts.all },
@@ -265,7 +273,7 @@ export const EventsCalendarSheet: React.FC<{
           </div>
 
           <div className="grid grid-cols-7 gap-1 mb-1 text-center">
-            {['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((wd, idx) => (
+            {(language === 'be' ? [...beDays.slice(1), beDays[0]] : ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']).map((wd, idx) => (
               <span
                 key={wd}
                 className={`text-cap font-bold py-1 ${idx >= 5 ? 'text-zine-terracotta' : 'text-zine-inkMuted'}`}
@@ -286,7 +294,7 @@ export const EventsCalendarSheet: React.FC<{
                       key={day.key}
                       type="button"
                       disabled={day.isPast}
-                      aria-label={`${day.dayNum} ${SHORT_MONTHS[day.month]}${day.count > 0 ? `, сходок: ${day.count}` : ', пока нет сходок'}`}
+                      aria-label={`${day.dayNum} ${(language === 'be' ? beShort : SHORT_MONTHS)[day.month]}${day.count > 0 ? `, сходок: ${day.count}` : ', пока нет сходок'}`}
                       aria-pressed={isSelected}
                       onClick={() => {
                         telegramService.haptic('selection');
@@ -417,6 +425,7 @@ export const EventsDayListView: React.FC<{
   anyaMatchesById
 }) => {
   // Группируем по локальному дню в хронологическом порядке, чтобы удобно планировать неделю
+  const language = useLanguage();
   const sections = useMemo(() => {
     const sorted = [...events].sort((a, b) => new Date(a.dateTime).getTime() - new Date(b.dateTime).getTime());
     const map = new Map<string, AppEvent[]>();
@@ -431,7 +440,7 @@ export const EventsDayListView: React.FC<{
       heading: formatDaySectionTitle(dateKey),
       items
     }));
-  }, [events]);
+  }, [events, language]);
 
   return (
     <div className="h-full overflow-y-auto overscroll-contain px-3 pb-6 pt-1 space-y-5">
@@ -441,7 +450,7 @@ export const EventsDayListView: React.FC<{
           {/* Редакционный заголовок дня */}
           <div className="sticky top-0 z-10 -mx-3 px-3 py-1.5 bg-zine-paper/95 backdrop-blur-sm border-b border-zine-border/60 flex items-baseline justify-between gap-2">
             <div className="flex items-baseline gap-2 min-w-0">
-              <h3 className="font-serif font-bold text-lead text-zine-ink truncate">{section.heading.primary}</h3>
+              <h3 className="font-serif font-bold text-lead text-zine-ink truncate">{ui(section.heading.primary)}</h3>
               {section.heading.secondary && (
                 <span className="text-cap font-medium text-zine-inkMuted truncate">{section.heading.secondary}</span>
               )}
