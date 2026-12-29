@@ -587,6 +587,7 @@ function Conversation({ page, summary, banned, refresh, close, show, previewAvat
   const [topic, choose] = useState<Topic>(banned ? 'appeal' : page.topic || 'question');
   useClosingConfirmation(!!text.trim());
   const [confirm, ask] = useState<{ decision: string; label: string }>();
+  const [decisionReason, setDecisionReason] = useState('');
   const [prefs, settings] = useState(false),
     [details, inspect] = useState<Details>();
   const [loading, load] = useState(!page.topic && !page.to);
@@ -749,7 +750,10 @@ function Conversation({ page, summary, banned, refresh, close, show, previewAvat
     }
   }
   const decision = (decision: string, label: string) => (
-    <button className={minor + ' w-full'} disabled={busy} onClick={() => ask({ decision, label })}>
+    <button className={minor + ' w-full'} disabled={busy} onClick={() => {
+        setDecisionReason(decision === 'ban' ? (chat?.reason || '') : '');
+        ask({ decision, label });
+      }}>
       {label}
     </button>
   );
@@ -757,7 +761,11 @@ function Conversation({ page, summary, banned, refresh, close, show, previewAvat
     if (!chat || !confirm || busy) return;
     lock(true);
     try {
-      await call('moderate', { id: chat.id, decision: confirm.decision });
+      await call('moderate', {
+        id: chat.id,
+        decision: confirm.decision,
+        reason: decisionReason.trim() || undefined
+      });
       ask(undefined);
       inspect(undefined);
       toast.success('Решение сохранено');
@@ -1087,11 +1095,28 @@ function Conversation({ page, summary, banned, refresh, close, show, previewAvat
       {confirm && (
         <BottomSheet title="Подтвердить решение?" onClose={() => ask(undefined)}>
           <p className="font-bold break-words">{confirm.label}</p>
-          <p className="text-sm2 my-3">
-            Это отдельное действие модератора. Блокировка скроет сходки человека. Отклонение жалоб затронет все
-            открытые жалобы на эту цель и вернёт её видимость.
-          </p>
-          <button className={primary + ' w-full'} disabled={busy} onClick={moderate}>
+          {confirm.decision === 'ban' || confirm.decision === 'unban' ? (
+            <label className="block text-sm2 my-3">
+              {confirm.decision === 'ban' ? 'Причина блокировки' : 'Почему снимаешь блокировку?'}
+              <textarea
+                className="mt-2 w-full rounded-2xl p-3 text-body bg-zine-card border border-zine-border"
+                rows={2}
+                maxLength={240}
+                placeholder={confirm.decision === 'ban' ? 'Укажи причину' : 'По итогам обжалования'}
+                value={decisionReason}
+                onChange={event => setDecisionReason(event.target.value)}
+              />
+              <span className="block text-cap text-zine-inkMuted">
+                Только для тебя. Не указывай имена и личные данные.
+                {confirm.decision === 'ban' ? ' Сходки участника будут скрыты.' : ' Если оставить пустым, сохраним «По итогам обжалования».'}
+              </span>
+            </label>
+          ) : (
+            <p className="text-sm2 my-3">
+              Это отдельное действие модератора. Отклонение жалоб затронет все открытые жалобы на эту цель и вернёт её видимость.
+            </p>
+          )}
+          <button className={primary + ' w-full'} disabled={busy || (confirm.decision === 'ban' && !decisionReason.trim())} onClick={moderate}>
             Подтвердить
           </button>
           <button className={minor + ' w-full mt-2'} onClick={() => ask(undefined)}>

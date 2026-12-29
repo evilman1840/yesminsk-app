@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Copy, LockKeyhole, UserRound, Flag } from 'lucide-react';
+import { History as HistoryIcon, ChevronRight, Copy, LockKeyhole, UserRound, Flag } from 'lucide-react';
 import { toast } from 'sonner';
 import { BottomSheet } from '../components/ui/BottomSheet';
 import { GOALS_CONFIG, type ActivityGoal } from '../types';
 import { telegramService } from '../services/telegram';
 import { call } from './useContact';
 
+type Restriction = { at: string; ban: boolean; reason: string; source: string };
 type Member = {
+  bans?: Restriction[];
   name: string;
   telegramId: number;
   age?: number;
@@ -134,7 +136,7 @@ function History({ id, name, close }: { id: string; name: string; close: () => v
             <>
               {!!actions.length && (
                 <div className="text-sm2 space-y-1">
-                  <b>Действия в админке</b>
+                  <b>Запросы из админки</b>
                   {actions.map((a, i) => (
                     <p key={i}>
                       {date(a.at)} · {a.ban ? 'Запрос блокировки' : 'Запрос разблокировки'}
@@ -168,10 +170,20 @@ function History({ id, name, close }: { id: string; name: string; close: () => v
 }
 
 export function MemberCard({ id }: { id: string }) {
-  const [view, show] = useState<'profile' | 'history'>();
+  const [view, show] = useState<'profile' | 'history' | 'bans'>();
+  const [revision, reload] = useState(0);
+  useEffect(() => {
+    const resume = () => {
+      if (!document.hidden) reload((n) => n + 1);
+    };
+    document.addEventListener('visibilitychange', resume);
+    return () => document.removeEventListener('visibilitychange', resume);
+  }, []);
   return (
-    <Load<Member> get={(signal) => call('member', { id }, signal)}>
+    <Load<Member> key={revision} get={(signal) => call('member', { id }, signal)}>
       {(m) => {
+        const bans = m.bans || [];
+        const last = bans[0];
         const label = [m.name, m.age, m.city].filter(Boolean).join(' · ');
         const copy = async () => {
           try {
@@ -195,7 +207,9 @@ export function MemberCard({ id }: { id: string }) {
               <div className="flex-1 min-w-0">
                 <h4 className="font-serif text-body font-bold leading-tight">{label}</h4>
                 {m.banned ? (
-                  <span className="text-cap font-bold text-zine-danger">Аккаунт заблокирован</span>
+                  <span className="text-cap font-bold text-zine-danger">
+                    {last?.ban ? 'Блокировка · ' + date(last.at) : 'Аккаунт заблокирован'}
+                  </span>
                 ) : m.hidden ? (
                   <span className="text-cap">Анкета скрыта</span>
                 ) : null}
@@ -225,6 +239,55 @@ export function MemberCard({ id }: { id: string }) {
                 Жалобы · {m.count}
               </button>
             </div>
+            {(m.banned || last) && (
+              <button
+                type="button"
+                className={tap + ' w-full flex gap-2 items-center text-left py-2'}
+                onClick={() => show('bans')}
+              >
+                <HistoryIcon size={17} className="shrink-0 text-zine-terracotta" />
+                <span className="min-w-0 flex-1">
+                  История блокировок
+                  <span className="block text-cap font-normal text-zine-inkMuted truncate">
+                    {m.banned
+                      ? last?.ban
+                        ? last.reason
+                        : 'Дата и причина не сохранены'
+                      : last && 'Снята · ' + date(last.at)}
+                  </span>
+                </span>
+                <ChevronRight size={16} className="shrink-0" />
+              </button>
+            )}
+            {view === 'bans' && (
+              <BottomSheet title="История блокировок" onClose={() => show(undefined)}>
+                <div className="space-y-3 break-words">
+                  <p className="font-bold">{label}</p>
+                  <p className="text-cap text-zine-inkMuted">Только для тебя · Время Минска</p>
+                  {bans.map((record, i) => (
+                    <article key={i} className={paper + 'space-y-1'}>
+                      <h4
+                        className={
+                          'font-serif font-bold text-body ' + (record.ban ? 'text-zine-danger' : 'text-zine-sage')
+                        }
+                      >
+                        {record.ban ? 'Аккаунт заблокирован' : 'Блокировка снята'}
+                      </h4>
+                      <p className="text-cap text-zine-inkMuted">
+                        {date(record.at)} · {record.source}
+                      </p>
+                      <p className="whitespace-pre-wrap text-sm2">{record.reason}</p>
+                    </article>
+                  ))}
+                  {((m.banned && !last) || bans[bans.length - 1]?.ban === false) && (
+                    <p className={paper + 'text-sm2'}>Дата и причина прежней блокировки не сохранились.</p>
+                  )}
+                  <button className={tap + ' w-full'} onClick={() => show(undefined)}>
+                    К обращению
+                  </button>
+                </div>
+              </BottomSheet>
+            )}
             {view === 'profile' && (
               <BottomSheet title="Анкета" onClose={() => show(undefined)}>
                 <div className="space-y-3 break-words">
@@ -233,7 +296,10 @@ export function MemberCard({ id }: { id: string }) {
                   <p className="select-text text-sm2">Telegram ID {m.telegramId}</p>
                   {m.joined && <p className="text-cap text-zine-inkMuted">В ГУЛЯЙ! с {date(m.joined)}</p>}
                   {m.banned && (
-                    <p className="text-sm2 text-zine-danger">Аккаунт заблокирован. Точная дата не сохранена.</p>
+                    <p className="text-sm2 text-zine-danger">
+                      Аккаунт заблокирован.{' '}
+                      {last?.ban ? date(last.at) + ' · ' + last.reason : 'Точная дата не сохранена.'}
+                    </p>
                   )}
                   {m.photosHidden && <p>Фото скрыты</p>}
                   <p className="whitespace-pre-wrap">{m.bio || 'О себе пока ничего не написано'}</p>
