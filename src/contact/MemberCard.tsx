@@ -6,7 +6,7 @@ import { GOALS_CONFIG, type ActivityGoal } from '../types';
 import { telegramService } from '../services/telegram';
 import { call } from './useContact';
 
-type Restriction = { at: string; ban: boolean; reason: string; source: string };
+type Restriction = { at: string; ban: boolean; reason: string; source: string; evidence?: { words: string[]; text: string } };
 type Member = {
   bans?: Restriction[];
   name: string;
@@ -243,7 +243,7 @@ export function MemberCard({ id }: { id: string }) {
               <button
                 type="button"
                 className={tap + ' w-full flex gap-2 items-center text-left py-2'}
-                onClick={() => show('bans')}
+                onClick={() => { telegramService.haptic('light'); show('bans'); }}
               >
                 <HistoryIcon size={17} className="shrink-0 text-zine-terracotta" />
                 <span className="min-w-0 flex-1">
@@ -251,7 +251,7 @@ export function MemberCard({ id }: { id: string }) {
                   <span className="block text-cap font-normal text-zine-inkMuted truncate">
                     {m.banned
                       ? last?.ban
-                        ? last.reason
+                        ? last.evidence?.words.length ? last.evidence.words.join(', ') : last.reason
                         : 'Дата и причина не сохранены'
                       : last && 'Снята · ' + date(last.at)}
                   </span>
@@ -277,6 +277,21 @@ export function MemberCard({ id }: { id: string }) {
                         {date(record.at)} · {record.source}
                       </p>
                       <p className="whitespace-pre-wrap text-sm2">{record.reason}</p>
+                      {record.ban && record.evidence ? (
+                        <div className="ph-no-capture space-y-2 pt-2 [overflow-wrap:anywhere]">
+                          <p className="text-cap font-bold text-zine-inkMuted">Что нашёл фильтр</p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {record.evidence.words.map(word => (
+                              <b key={word} dir="auto" className="max-w-full rounded-xl bg-zine-terracotta/10 text-zine-terracotta px-2 py-1 text-sm2">{word}</b>
+                            ))}
+                          </div>
+                          <p className="text-cap font-bold text-zine-inkMuted">Текст, вызвавший блокировку</p>
+                          <blockquote dir="auto" className="select-text whitespace-pre-wrap rounded-xl bg-zine-cardElevated p-3 text-sm2 leading-relaxed">{record.evidence.text}</blockquote>
+                          <p className="text-cap text-zine-inkMuted">Текст доступен 7 дней с момента блокировки.</p>
+                        </div>
+                      ) : record.ban && record.source === 'Автоматический фильтр' ? (
+                        <p className="text-cap text-zine-inkMuted">Текст не сохранился или срок хранения истёк.</p>
+                      ) : null}
                     </article>
                   ))}
                   {((m.banned && !last) || bans[bans.length - 1]?.ban === false) && (
