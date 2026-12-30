@@ -1,3 +1,4 @@
+import { ProfilePhotos } from './ProfilePhotos';
 import { newsEdition } from '../services/api';
 import { GOALS_CONFIG, type ActivityGoal } from '../types';
 import { MemberCard } from './MemberCard';
@@ -619,12 +620,7 @@ function ReportInfo({ details, chat }: { details: Details; chat: Chat }) {
         <BottomSheet title="Анкета" onClose={() => setOpen(false)}>
           <div className="space-y-3 break-words">
             <h4 className="text-title font-bold font-serif">{name}</h4>
-            {profile?.photosHidden ? <p>Фото скрыты</p> : profile && (
-              <>
-                {profile.portrait && <img src={profile.portrait} className="rounded-2xl h-36 w-36 object-cover" alt="" />}
-                <p>Фото в анкете · {profile.photoCount}</p>
-              </>
-            )}
+            <ProfilePhotos id={chat.id} side="target" hidden={profile?.photosHidden} initialCount={profile?.photoCount} />
             <p className="whitespace-pre-wrap">{bio || 'О себе пока ничего не написано'}</p>
             <div className="flex flex-wrap gap-2">
               {profile?.goals?.map(g => GOALS_CONFIG[g] && (

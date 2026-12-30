@@ -1,3 +1,4 @@
+import { ProfilePhotos } from './ProfilePhotos';
 import React, { useEffect, useState } from 'react';
 import { History as HistoryIcon, ChevronRight, Copy, LockKeyhole, UserRound, Flag } from 'lucide-react';
 import { toast } from 'sonner';
@@ -306,7 +307,6 @@ export function MemberCard({ id }: { id: string }) {
             {view === 'profile' && (
               <BottomSheet title="Анкета" onClose={() => show(undefined)}>
                 <div className="space-y-3 break-words">
-                  {m.portrait && <img src={m.portrait} className="rounded-2xl h-36 w-36 object-cover" alt="" />}
                   <h4 className="text-title font-bold font-serif">{label}</h4>
                   <p className="select-text text-sm2">Telegram ID {m.telegramId}</p>
                   {m.joined && <p className="text-cap text-zine-inkMuted">В ГУЛЯЙ! с {date(m.joined)}</p>}
@@ -316,7 +316,7 @@ export function MemberCard({ id }: { id: string }) {
                       {last?.ban ? date(last.at) + ' · ' + last.reason : 'Точная дата не сохранена.'}
                     </p>
                   )}
-                  {m.photosHidden && <p>Фото скрыты</p>}
+                  <ProfilePhotos id={id} side="member" hidden={m.photosHidden} />
                   <p className="whitespace-pre-wrap">{m.bio || 'О себе пока ничего не написано'}</p>
                   <div className="flex flex-wrap gap-2">
                     {m.goals?.map(
