@@ -52,6 +52,9 @@ import {
 export interface FeedScreenProps {
   users: UserProfile[];
   photoOnly?: boolean;
+  onPhotoOnlyChange?: (next: boolean) => void;
+  photoOnlyBusy?: boolean;
+  photoOnlyReady?: boolean;
   likedMe?: UserProfile[];
   matches?: UserProfile[];
   onSelectUser: (user: UserProfile) => void;
@@ -108,6 +111,7 @@ const press = 'transition-transform active:scale-[0.97] motion-reduce:transition
 export const FeedScreen: React.FC<FeedScreenProps> = ({
   users,
   photoOnly = false,
+  onPhotoOnlyChange, photoOnlyBusy, photoOnlyReady,
   likedMe = [],
   matches = [],
   onSelectUser,
@@ -221,7 +225,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   const [gameKinds] = useState(gameReelOrder);
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
   // Цель встречи выбирается в той же шторке — считаем её вместе с фильтрами
-  const activeFilters = countActiveFilters(filters) + Number(selectedGoal !== 'all');
+  const activeFilters = countActiveFilters(filters, myPrefs) + Number(selectedGoal !== 'all') + Number(photoOnly);
   const activeGoal = selectedGoal !== 'all' ? goalFilterItems().find((g) => g.id === selectedGoal) : undefined;
 
   const [citiesOpen, setCitiesOpen] = useState(false);
@@ -691,20 +695,19 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
       {citiesOpen && <PeopleCitySheet value={peopleScope} onApply={onScopeChange} onClose={() => setCitiesOpen(false)} />}
       {isFiltersOpen && (
         <PeopleFiltersSheet
-          peopleActions={<>
-            <div className="pb-3">{wantNowSlot}</div>
-            <button type="button" onClick={openCities}
-              className="w-full min-h-[56px] flex items-center justify-between gap-3 py-3 text-left active:scale-[0.98] transition-transform">
-              <span className="font-bold text-body text-zine-ink">{ui('Где знакомиться?')}</span>
-              <span className="flex-1 text-right text-sm2 font-semibold text-zine-terracotta">📍 {scopeTitle} ›</span>
-            </button>
-          </>}
+          peopleActions={wantNowSlot}
+          scopeTitle={scopeTitle}
+          photoOnly={photoOnly}
+          onPhotoOnlyChange={onPhotoOnlyChange}
+          photoOnlyBusy={photoOnlyBusy}
+          photoOnlyReady={photoOnlyReady}
+          loading={peopleLoading}
           hideDistance={peopleScope !== 'nearby'}
           value={filters}
           onChange={setFilters}
           goal={selectedGoal}
           onGoalChange={onSelectGoal}
-          openToSerious={myPrefs.openToSerious}
+          myPrefs={myPrefs}
           anyaPlasterOpen={anyaPlasterOpen}
           // На сервере подходит больше, чем уже загружено; «Покажут город» и «Эмпаты» — только на месте
           resultCount={

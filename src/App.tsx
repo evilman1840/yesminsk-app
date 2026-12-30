@@ -829,6 +829,40 @@ export const App: React.FC = () => {
     await fetchNearbyForSurface(activeSurface);
   }, [fetchNearbyForSurface]);
 
+  // Это общая настройка видимости анкеты. Обычный сброс поиска её не меняет.
+  const refreshAfterSave = useRef(fetchNearbyUsers);
+  refreshAfterSave.current = fetchNearbyUsers;
+  const [savingPhotoOnly, setSavingPhotoOnly] = useState(false);
+  const photoSavePending = useRef(false);
+  const changePhotoOnly = async (next: boolean) => {
+    if (!isMeLoadedRef.current || photoSavePending.current) return;
+    photoSavePending.current = true;
+    setSavingPhotoOnly(true);
+    try {
+      const result = await api.updateProfile({ photoOnly: next });
+      if (result?.user?.photoOnly !== next) throw new Error('photoOnly');
+      setCurrentUser(prev => ({ ...prev, photoOnly: next }));
+      // Не оставляем карточки со старыми ссылками Telegram даже при ошибке обновления.
+      peopleRequest.current++;
+      mapRequest.current++;
+      setPeopleUsers([]);
+      setMapUsers([]);
+      setPeopleTotal(null);
+      setMapTotal(null);
+      setHasMorePeople(false);
+      setIsPeopleUsersLoaded(false);
+      setIsMapUsersLoaded(false);
+      void refreshAfterSave.current();
+      telegramService.haptic('success');
+    } catch {
+      telegramService.haptic('error');
+      contactToast.error('Не получилось сохранить, попробуй ещё раз');
+    } finally {
+      photoSavePending.current = false;
+      setSavingPhotoOnly(false);
+    }
+  };
+
   // Долистали «Людей» — следующие 30 анкет (без повторов: пока листали, кого-то могли пропустить)
   const loadMorePeople = useCallback(async () => {
     if (!hasMorePeople || isLoadingMorePeople.current) return;
@@ -2908,6 +2942,9 @@ export const App: React.FC = () => {
             {currentScreen === 'feed' && (
               <FeedScreen
                 photoOnly={currentUser.photoOnly}
+                onPhotoOnlyChange={changePhotoOnly}
+                photoOnlyBusy={savingPhotoOnly}
+                photoOnlyReady={isMeLoaded}
                 openTab={feedOpenTab}
                 onPlayGame={gamesOpen ? openGames : undefined}
                 users={peopleUsers}

@@ -275,7 +275,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
   }, [pollLeader]);
   // Фильтры людей — общие с «Людьми» (App хранит их на устройстве и отбирает по ним на сервере)
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
-  const activeFilters = countActiveFilters(peopleFilters);
+  const activeFilters = countActiveFilters(peopleFilters, myPrefs);
   const photoOnly = Boolean(currentUser?.photoOnly);
   const { visible: users, reset: retryPhotos, unavailable } = useMapPhotos(rawUsers, photoOnly);
   const statusRevision = useLiveStatusExpiry(users, peopleFilters.liveStatusOnly);
@@ -807,7 +807,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
         <PeopleFiltersSheet
           value={peopleFilters}
           onChange={setPeopleFilters}
-          openToSerious={myPrefs.openToSerious}
+          myPrefs={myPrefs}
           // На сервере подходит больше, чем пришло на карту (там только 300 лучших); «Покажут город» и «Эмпаты» — только на месте
           resultCount={selectedGoal === 'guides' || selectedGoal === 'empaths' || selectedGoal === 'venting' || peopleTotal == null ? (mapMode === 'people' ? filteredUsers : usersForMe).length : peopleTotal}
           onClose={() => setIsFiltersOpen(false)}
