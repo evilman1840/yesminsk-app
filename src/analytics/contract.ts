@@ -68,6 +68,7 @@ export const CLIENT_EVENTS = [
   'gulyai_map_locate_gps_ok','gulyai_map_locate_gps_denied','gulyai_map_locate_manual'
 ] as const;
 export const SERVER_EVENTS = [
+  'gulyai_city_search_used','gulyai_frequent_cities_saved','gulyai_cross_city_wave_sent',
   'gulyai_donation_message_sent',
   'gulyai_profile_saved','gulyai_questionnaire_saved','gulyai_questionnaire_completed',
   'gulyai_meetup_created','gulyai_meetup_signup_saved','gulyai_meetup_joined','gulyai_meetup_join_requested','gulyai_wave_sent','gulyai_connection_created',
@@ -79,6 +80,7 @@ export const SERVER_EVENTS = [
 export type ClientEventName = typeof CLIENT_EVENTS[number];
 export type ServerEventName = typeof SERVER_EVENTS[number];
 export interface AnalyticsProperties {
+  search_scope?: 'all' | 'selected';
   navigation_layout?: 'drawer_v1';
   has_badge?: boolean;
   screen?: AnalyticsScreen;

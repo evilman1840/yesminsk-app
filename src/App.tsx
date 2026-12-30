@@ -737,7 +737,7 @@ export const App: React.FC = () => {
   const serverGoal = selectedGoal === 'guides' || selectedGoal === 'empaths' || selectedGoal === 'venting' ? 'all' : selectedGoal;
 
   // Загрузка списка для конкретной вкладки («Карта» или «Люди») за один запрос вместе с total
-  const fetchNearbyForSurface = useCallback(async (surface: 'map' | 'people', opts?: { silent?: boolean }) => {
+  const fetchNearbyForSurface = useCallback(async (surface: 'map' | 'people', opts?: { silent?: boolean; applyCities?: boolean }) => {
     const reqCounter = surface === 'people' ? peopleRequest : mapRequest;
     const request = ++reqCounter.current;
     if (surface === 'people') peopleStaleRef.current = false;
@@ -750,6 +750,7 @@ export const App: React.FC = () => {
       const { filters, scope } = surface === 'people'
         ? scopeParams(scopeRef.current, base)
         : { filters: base, scope: isBelarusMapViewRef.current ? 'all' as const : 'city' as const };
+      if (surface === 'people' && opts?.applyCities) filters.applyCities = '1';
       const res = await api.getNearbyUsersWithMeta({
         goal: serverGoal,
         surface,
@@ -2917,7 +2918,10 @@ export const App: React.FC = () => {
                 myPrefs={{ preferredGender: currentUser.preferredGender, preferredAgeRange: currentUser.preferredAgeRange, openToSerious: currentUser.openToSerious }}
                 peopleScope={peopleScope}
                 onScopeChange={next => {
-                  if (JSON.stringify(next) === JSON.stringify(scopeRef.current)) return;
+                  if (JSON.stringify(next) === JSON.stringify(scopeRef.current)) {
+                    if (next !== 'nearby') void fetchNearbyForSurface('people', { applyCities: true });
+                    return;
+                  }
                   scopeRef.current = next;
                   setPeopleScope(next);
                   try { localStorage.setItem(scopeKey, JSON.stringify(next)); } catch { /* только на сеанс */ }
@@ -2925,7 +2929,7 @@ export const App: React.FC = () => {
                   setPeopleTotal(null);
                   setHasMorePeople(false);
                   setIsPeopleUsersLoaded(false);
-                  void fetchNearbyForSurface('people');
+                  void fetchNearbyForSurface('people', { applyCities: next !== 'nearby' });
                 }}
                 peopleFilters={peopleScope === 'nearby' ? peopleFilters : { ...peopleFilters, maxKm: 0 }}
                 onChangePeopleFilters={next => setPeopleFilters(peopleScope === 'nearby' ? next : { ...next, maxKm: peopleFilters.maxKm })}
