@@ -14,6 +14,8 @@ import { MoodChips, MoodPicker, MoodFilter } from '../components/places/MoodPick
 import { PlaceSheet } from '../components/places/PlaceSheet';
 import { PlaceTypeFilter } from '../components/places/PlaceTypeFilter';
 import { telegramService } from '../services/telegram';
+import { useMapPhotos } from '../components/map/useMapPhotos';
+import { ui } from '../i18n/translate';
 import { MinskMap } from '../components/map/MinskMap';
 import { LiveStatusAnnouncement } from '../components/map/LiveStatusAnnouncement';
 import { BottomSheet } from '../components/ui/BottomSheet';
@@ -37,6 +39,7 @@ export interface MapScreenProps {
     name?: string;
     username?: string;
     avatarUrl?: string;
+    photoOnly?: boolean;
     goal?: ActivityGoal;
     area?: string;
     cityId?: string;
@@ -110,7 +113,7 @@ const NO_EVENTS: AppEvent[] = [];
 const NO_PLACES: PlaceItem[] = [];
 
 export const MapScreen: React.FC<MapScreenProps> = ({
-  users,
+  users: rawUsers,
   onOpenPeople,
   events,
   currentUser,
@@ -273,6 +276,8 @@ export const MapScreen: React.FC<MapScreenProps> = ({
   // Фильтры людей — общие с «Людьми» (App хранит их на устройстве и отбирает по ним на сервере)
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
   const activeFilters = countActiveFilters(peopleFilters);
+  const photoOnly = Boolean(currentUser?.photoOnly);
+  const { visible: users, reset: retryPhotos, unavailable } = useMapPhotos(rawUsers, photoOnly);
   const statusRevision = useLiveStatusExpiry(users, peopleFilters.liveStatusOnly);
   const prefsKey = JSON.stringify(myPrefs); // myPrefs приходит новым объектом на каждый рендер App
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -286,8 +291,8 @@ export const MapScreen: React.FC<MapScreenProps> = ({
       .getNearbyCount()
       .then((r) => setTotalPeople(r.all || r.total))
       .catch(() => {});
-  }, [users.length]);
-  const peopleCount = Math.max(totalPeople, users.length);
+  }, [rawUsers.length]);
+  const peopleCount = Math.max(totalPeople, rawUsers.length);
 
   // Для шапки: «⚡ могут сейчас» — первыми, лица с фото
   const freeNowCount = users.filter((u) => isAvailableNow(u)).length;
@@ -393,7 +398,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
                         className="flex shrink-0 rounded-full active:opacity-80 cursor-pointer"
                       >
                         {nearbyFaces.map((u) => (
-                          <img key={u.id} src={thumb(u.avatarUrl)} alt="" className="-ml-2.5 first:ml-0 w-7 h-7 rounded-full object-cover border-2 border-zine-paper bg-zine-card" />
+                          <img key={u.id} data-required-photo={photoOnly ? 'map' : undefined} src={thumb(u.avatarUrl)} alt="" className="-ml-2.5 first:ml-0 w-7 h-7 rounded-full object-cover border-2 border-zine-paper bg-zine-card" />
                         ))}
                       </button>
                     )}
@@ -628,7 +633,12 @@ export const MapScreen: React.FC<MapScreenProps> = ({
         />
       )}
 
-      {promo.visible ? null : (mapMode === 'people' || mapMode === 'all') && !belarusView && cityStatus && !cityStatus.ignited && cityStatus.cityId !== 'minsk' ? (
+      {!belarusView && (mapMode === 'people' || mapMode === 'all') && unavailable ? (
+        <button type="button" className={`absolute left-4 right-[72px] ${overlayTop} z-20 min-h-12 p-4 rounded-zine bg-zine-cardElevated shadow-zine-float text-zine-ink font-bold active:scale-[0.98] transition-transform`}
+          onClick={() => { telegramService.haptic('light'); retryPhotos(); }}>
+          {ui('Не получилось загрузить фото, попробуй ещё раз')}
+        </button>
+      ) : promo.visible ? null : (mapMode === 'people' || mapMode === 'all') && !belarusView && cityStatus && !cityStatus.ignited && cityStatus.cityId !== 'minsk' ? (
         <div className={`absolute inset-x-0 ${overlayTop} z-20 pointer-events-none`}>
           <CityIgniteCard status={cityStatus} compact onChangeCity={onOpenCityPicker} />
         </div>

@@ -104,6 +104,7 @@ export interface MinskMapProps {
     firstName?: string;
     username?: string;
     avatarUrl?: string;
+    photoOnly?: boolean;
     liveStatus?: LiveStatus | null;
     area?: string;
     coordinates?: [number, number];
@@ -316,12 +317,13 @@ const MinskMapContent: React.FC<{
   const statusBubbles = useRef(new globalThis.Map<string, HTMLElement>());
 
   // 1. Макет круглой аватарки других людей
+  const photoOnly = Boolean(currentUser?.photoOnly);
   const avatarLayout = useMemo(() => {
     if (!ymaps) return null;
     const layout = (ymaps as any).templateLayoutFactory.createClass(
       `<div style="position: relative;"><div class="ymaps-avatar-marker" style="position: absolute; left: -23px; top: -52px; width: 46px; height: 52px; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; contain: layout style; backface-visibility: hidden; -webkit-backface-visibility: hidden;">
         <div data-avatar-face class="rounded-full" style="width: 46px; height: 46px; border-radius: 50%; padding: 2px; background-color: #FAF7F2; border: 2.5px solid $[properties.borderColor]; box-shadow: 0 2px 7px rgba(43, 38, 35, 0.2); position: relative; box-sizing: border-box;">
-          <img src="$[properties.avatarUrl]" alt="$[properties.name]" decoding="async" style="width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; pointer-events: none;" onerror="this.src='/no-photo.svg'" />
+          <img src="$[properties.avatarUrl]" alt="$[properties.name]" decoding="async" style="width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; pointer-events: none;" ${photoOnly ? 'data-required-photo="map"' : "onerror=\"this.src='/no-photo.svg'\""} />
           <span data-avatar-status aria-hidden="true" class="pointer-events-none absolute -bottom-0.5 -right-0.5 hidden h-2.5 w-2.5 rounded-full bg-zine-sage ring-1 ring-zine-paper"></span>
           <span data-avatar-serious aria-hidden="true" class="pointer-events-none absolute -top-1 -right-1 hidden h-4 w-4 items-center justify-center rounded-full bg-[#C77D86] text-[10px] leading-none text-white ring-1 ring-zine-paper">♥</span>
         </div>
@@ -367,7 +369,7 @@ const MinskMapContent: React.FC<{
       }
     );
     return layout;
-  }, [ymaps]);
+  }, [ymaps, photoOnly]);
 
   // «Ты» остаётся подписанным и на общем виде карты.
   const currentUserLayout = useMemo(() => {
@@ -1064,7 +1066,16 @@ export const MinskMap: React.FC<MinskMapProps> = ({
   // Экземпляр карты в состоянии — чтобы метки получили его после загрузки и могли приближать карту
   const [mapInstance, setMapInstance] = useState<YandexMap | null>(null);
   // Список «Здесь несколько» для меток в одной точке
-  const [clusterItems, setClusterItems] = useState<ClusterItem[] | null>(null);
+  const [openCluster, setClusterItems] = useState<ClusterItem[] | null>(null);
+  // Список мог открыться до того, как пришла ошибка загрузки фотографии.
+  const clusterItems = useMemo(() => {
+    if (!openCluster || !currentUser?.photoOnly) return openCluster;
+    const visible = new Set(users.map(u => u.telegramId));
+    return openCluster.filter(item => item.kind !== 'user' || visible.has(item.user.telegramId));
+  }, [openCluster, users, currentUser?.photoOnly]);
+  useEffect(() => {
+    if (clusterItems?.length === 0) setClusterItems(null);
+  }, [clusterItems]);
   const [isGpsLoading, setIsGpsLoading] = useState(false);
   const [locationExplained, setLocationExplained] = useState(() => {
     try {
@@ -1501,7 +1512,7 @@ export const MinskMap: React.FC<MinskMapProps> = ({
         </BottomSheet>
       )}
 
-      {clusterItems && (
+      {!!clusterItems?.length && (
         <BottomSheet title={`Здесь ${clusterItems.length}`} onClose={() => setClusterItems(null)}>
           <div className="space-y-2">
             {clusterItems.map((item, i) => {
@@ -1521,7 +1532,7 @@ export const MinskMap: React.FC<MinskMapProps> = ({
               return (
                 <button key={i} onClick={pick} className="w-full p-3 rounded-zine-sm bg-zine-card flex items-center gap-3 text-left cursor-pointer active:scale-[0.99] transition-transform">
                   {img ? (
-                    <img src={img} alt="" className={`w-12 h-12 object-cover shrink-0 ${item.kind === 'user' ? 'rounded-full' : 'rounded-zine-sm'}`} />
+                    <img data-required-photo={item.kind === 'user' && currentUser?.photoOnly ? 'map' : undefined} src={img} alt="" className={`w-12 h-12 object-cover shrink-0 ${item.kind === 'user' ? 'rounded-full' : 'rounded-zine-sm'}`} />
                   ) : (
                     <span className="w-12 h-12 shrink-0 rounded-zine-sm bg-zine-cardElevated flex items-center justify-center text-[24px]">{emoji}</span>
                   )}
