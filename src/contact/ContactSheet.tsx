@@ -1,4 +1,5 @@
 import { newsEdition } from '../services/api';
+import { GOALS_CONFIG, type ActivityGoal } from '../types';
 import { MemberCard } from './MemberCard';
 import { api } from '../services/api';
 import { Letter, actionLabels, type Post } from '../announcements/Update';
@@ -58,12 +59,18 @@ type Chat = Row & {
   read: number;
   reason?: string;
   recipient?: Person;
+  complaint?: { event: boolean; name?: string; comment?: string };
 };
+type ProfileLabel = { age?: number; city?: string };
 type Details = {
+  reporter?: ProfileLabel & { name: string };
+  reason?: string;
+  targetType?: 'user' | 'event';
+  profile?: ProfileLabel & { portrait?: string; photosHidden: boolean; photoCount?: number; goals?: ActivityGoal[] };
   photo?: boolean;
   hidden?: boolean;
   bio?: string;
-  target?: Person;
+  target?: Person | null;
   event?: string;
   status: string;
   comment: string;
@@ -578,6 +585,61 @@ function Bubble({ item, read, ownerPortrait }: { item: Entry; read: number; owne
     </div>
   );
 }
+function ReportInfo({ details, chat }: { details: Details; chat: Chat }) {
+  const [open, setOpen] = useState(false);
+  const { reporter, target, profile, event, hidden, bio } = details;
+  const isEvent = details.targetType === 'event' || !!event;
+  const author = [reporter?.name || chat.name || 'Участник', reporter?.age, reporter?.city].filter(Boolean).join(' · ');
+  const name = [target?.name, profile?.age, profile?.city].filter(Boolean).join(' · ');
+  return (
+    <>
+      <dl className={card + 'space-y-3'}>
+        <div><dt className="text-sm2 text-zine-inkMuted">Жалоба от</dt><dd className="font-bold">{author}</dd></div>
+        {isEvent && <div><dt className="text-sm2 text-zine-inkMuted">На сходку</dt><dd className="font-bold">{event || 'Сходка недоступна'}</dd></div>}
+        <div>
+          <dt className="text-sm2 text-zine-inkMuted">{isEvent ? 'Организатор' : 'На кого'}</dt>
+          <dd className="font-bold">{name || 'Анкета недоступна'}</dd>
+        </div>
+        <div><dt className="text-sm2 text-zine-inkMuted">Причина</dt><dd className="font-bold">{details.reason || chat.reason}</dd></div>
+        <div>
+          <dt className="text-sm2 text-zine-inkMuted">Комментарий автора жалобы</dt>
+          <dd className="whitespace-pre-wrap">{details.comment || 'Без комментария'}</dd>
+        </div>
+      </dl>
+      {hidden && <p>Анкета временно скрыта</p>}
+      {target && (
+        <button className={primary + ' w-full'} onClick={() => {
+          telegramService.haptic('light');
+          setOpen(true);
+        }}>
+          {isEvent ? 'Открыть анкету организатора' : 'Открыть анкету'} · {target.name}
+        </button>
+      )}
+      {open && target && (
+        <BottomSheet title="Анкета" onClose={() => setOpen(false)}>
+          <div className="space-y-3 break-words">
+            <h4 className="text-title font-bold font-serif">{name}</h4>
+            {profile?.photosHidden ? <p>Фото скрыты</p> : profile && (
+              <>
+                {profile.portrait && <img src={profile.portrait} className="rounded-2xl h-36 w-36 object-cover" alt="" />}
+                <p>Фото в анкете · {profile.photoCount}</p>
+              </>
+            )}
+            <p className="whitespace-pre-wrap">{bio || 'О себе пока ничего не написано'}</p>
+            <div className="flex flex-wrap gap-2">
+              {profile?.goals?.map(g => GOALS_CONFIG[g] && (
+                <span key={g} className="rounded-full bg-zine-card px-3 py-2 text-sm2">
+                  {GOALS_CONFIG[g].emoji} {GOALS_CONFIG[g].label}
+                </span>
+              ))}
+            </div>
+            <button className={minor + ' w-full'} onClick={() => setOpen(false)}>К жалобе</button>
+          </div>
+        </BottomSheet>
+      )}
+    </>
+  );
+}
 function Conversation({ page, summary, banned, refresh, close, show, previewAvatar, onSelfTest }: Props) {
   const desk = !!page.desk;
   const [chat, set] = useState<Chat>(),
@@ -1003,13 +1065,26 @@ function Conversation({ page, summary, banned, refresh, close, show, previewAvat
             </div>
             {showMember && (
               <div ref={memberRef}>
+                {chat.topic === 'complaint' && <p className="font-bold mb-2 break-words">Жалоба от · {chat.name || 'Участник'}</p>}
                 <MemberCard key={chat.id + ':' + chat.canUnban} id={chat.id} />
               </div>
             )}
             {chat?.canUnban && decision('unban', 'Снять блокировку')}
             {chat?.reason && (
               <div className={card}>
-                <p className="font-bold">{chat.reason}</p>
+                {chat.complaint && (
+                  <p className="font-bold mb-1 break-words">
+                    {chat.complaint.event ? 'На сходку' : 'На кого'} ·{' '}
+                    {chat.complaint.name || (chat.complaint.event ? 'Сходка недоступна' : 'Анкета недоступна')}
+                  </p>
+                )}
+                <p className="font-bold">{desk && <span>Причина · </span>}{chat.reason}</p>
+                {chat.complaint?.comment && (
+                  <div className="mt-2">
+                    <p className="text-sm2 text-zine-inkMuted">Комментарий автора жалобы</p>
+                    <p className="whitespace-pre-wrap break-words">{chat.complaint.comment}</p>
+                  </div>
+                )}
                 {desk && summary?.root && (
                   <button
                     className={minor + ' mt-2'}
@@ -1056,13 +1131,10 @@ function Conversation({ page, summary, banned, refresh, close, show, previewAvat
         {chat && <div className="h-1" ref={end} />}
       </div>
       {prefs && summary && <Preferences prefs={summary.prefs} refresh={refresh} close={() => settings(false)} />}
-      {details && (
+      {details && chat && (
         <BottomSheet title="Материалы жалобы" onClose={() => inspect(undefined)}>
           <div className="space-y-3 break-words">
-            <b>{details.event || details.target?.name || 'Материал недоступен'}</b>
-            {details.bio && <p className="text-sm2">Об анкете · {details.bio}</p>}
-            {details.hidden && <p>Анкета временно скрыта</p>}
-            <p>{details.comment || 'Без комментария'}</p>
+            <ReportInfo details={details} chat={chat} />
             {details.lines.map((l, i) => (
               <p key={i} className={card}>
                 {l.from} · {l.text}
@@ -1071,7 +1143,7 @@ function Conversation({ page, summary, banned, refresh, close, show, previewAvat
             {details.target && (
               <>
                 <p className="text-sm2">Откроется отдельный разговор. Имя заявителя и жалоба не передаются.</p>
-                <button className={primary} onClick={() => show({ desk: true, to: details.target })}>
+                <button className={minor} onClick={() => show({ desk: true, to: details.target || undefined })}>
                   Написать отдельно · {details.target.name}
                 </button>
               </>
