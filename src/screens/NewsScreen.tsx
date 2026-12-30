@@ -25,8 +25,6 @@ export const NewsScreen: React.FC<{ news: NewsItem[]; onOpenUpdate: (target:Upda
   const [openedPhoto, setOpenedPhoto] = useState<{ photos: string[]; index: number } | null>(null);
   useBackButton(onBack); // в Telegram — нативная «Назад», своя стрелка только в браузере
 
-  const featured = news.find(n => n.announcement && Date.parse(n.announcement.until) > Date.now());
-  const ordered = featured ? [featured,...news.filter(n=>n.id!==featured.id)] : news;
   const actionFor = (item: NewsItem) => item.announcement && Object.hasOwnProperty.call(actionLabels,item.announcement.target) && item.announcement.target !== 'news' &&
                   (item.announcement.target !== 'contact' || contactEnabled) &&
                   <div className="my-3"><UpdateButton target={item.announcement.target} open={onOpenUpdate}/></div>;
@@ -71,7 +69,7 @@ export const NewsScreen: React.FC<{ news: NewsItem[]; onOpenUpdate: (target:Upda
       </header>
 
       <main className="flex-1 overflow-y-auto px-4 pb-6 space-y-4">
-        {!featured && resources}
+        {!news.length && resources}
         {news.length === 0 ? (
           <div className="mt-2 p-8 rounded-zine bg-zine-card text-center">
             <div className="text-[44px] mb-3">📰</div>
@@ -79,7 +77,8 @@ export const NewsScreen: React.FC<{ news: NewsItem[]; onOpenUpdate: (target:Upda
             {!isLoading && <p className="text-body text-zine-inkMuted">Скоро здесь появятся новости проекта и отчёты о донатах.</p>}
           </div>
         ) : (
-          ordered.map((item) => (
+          // Сервер возвращает свежие новости первыми, включая объявления.
+          news.map((item, index) => (
             <React.Fragment key={item.id}>
             <article className="rounded-zine bg-zine-cardElevated border border-zine-border shadow-zine-sm overflow-hidden">
               {item.photos.length > 0 && (
@@ -129,7 +128,7 @@ export const NewsScreen: React.FC<{ news: NewsItem[]; onOpenUpdate: (target:Upda
                 )}
               </div>
             </article>
-            {item===featured && resources}
+            {index === 0 && resources}
             </React.Fragment>
           ))
         )}

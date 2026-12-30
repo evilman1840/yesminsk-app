@@ -743,6 +743,9 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
                 </span>
               </button>
               <input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
+              <p className="mt-3 text-sm2 text-zine-inkMuted text-balance">
+                Некоторым спокойнее и проще общаться, когда видно лицо собеседника. Показывать своё лицо необязательно.
+              </p>
 
               <div className="grid grid-cols-2 gap-2 w-full mt-4">
                 <button
