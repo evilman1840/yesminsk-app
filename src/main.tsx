@@ -18,7 +18,7 @@ document.addEventListener(
   (e) => {
     const img = e.target as HTMLImageElement;
     // Не трогаем саму заглушку; новое битое фото в той же картинке (листание) — снова заглушка
-    if (!(img instanceof HTMLImageElement) || img.src.startsWith('data:image/svg+xml')) return;
+    if (!(img instanceof HTMLImageElement) || img.hasAttribute('data-required-photo') || img.src.startsWith('data:image/svg+xml')) return;
     img.dataset.fallback = '1';
     img.src = fallbackImage(img.alt || '');
   },
@@ -29,7 +29,7 @@ document.addEventListener(
   'load',
   (e) => {
     const img = e.target as HTMLImageElement;
-    if (!(img instanceof HTMLImageElement) || img.src.startsWith('data:image/svg+xml')) return;
+    if (!(img instanceof HTMLImageElement) || img.hasAttribute('data-required-photo') || img.src.startsWith('data:image/svg+xml')) return;
     // Telegram на умершую ссылку отдаёт пустую картинку 1×1 — тоже заглушка
     if (img.naturalWidth <= 2 && img.naturalHeight <= 2) {
       img.dataset.fallback = '1';

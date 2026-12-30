@@ -2907,6 +2907,7 @@ export const App: React.FC = () => {
 
             {currentScreen === 'feed' && (
               <FeedScreen
+                photoOnly={currentUser.photoOnly}
                 openTab={feedOpenTab}
                 onPlayGame={gamesOpen ? openGames : undefined}
                 users={peopleUsers}

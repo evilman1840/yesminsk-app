@@ -1,4 +1,5 @@
 import { cityWaveBadge, isCityWave, PeopleCitySheet, PeopleScope, PersonCities, cityNames } from '../components/people/PeopleCities';
+import { isOwnPhoto } from '../utils/thumb';
 import { ui } from '../i18n/translate';
 import { CityIgniteCard, type InvitationContext } from '../components/common/CityIgniteCard';
 import { invitationSettings } from '../utils/cityCampaign';
@@ -50,6 +51,7 @@ import {
 
 export interface FeedScreenProps {
   users: UserProfile[];
+  photoOnly?: boolean;
   likedMe?: UserProfile[];
   matches?: UserProfile[];
   onSelectUser: (user: UserProfile) => void;
@@ -105,6 +107,7 @@ const press = 'transition-transform active:scale-[0.97] motion-reduce:transition
 
 export const FeedScreen: React.FC<FeedScreenProps> = ({
   users,
+  photoOnly = false,
   likedMe = [],
   matches = [],
   onSelectUser,
@@ -255,7 +258,33 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
     });
   })();
   const tabUsers = tab === 'likes' ? likedMe : tab === 'matches' ? sortedMatches : nearbyFiltered;
-  const filteredUsers = tabUsers.filter((u) => matchesGoalFilter(u, selectedGoal));
+  // Ошибка относится только к этой версии фото в текущей ленте. На сервер пропуск не отправляем.
+  const requirePhoto = tab === 'all' && photoOnly;
+  const [failedPhotos, setFailedPhotos] = useState<Map<number, string>>(() => new Map());
+  useEffect(() => {
+    const reset = () => setFailedPhotos(new Map());
+    if (!requirePhoto) return reset();
+    window.addEventListener('online', reset);
+    return () => window.removeEventListener('online', reset);
+  }, [requirePhoto]);
+  const feedCandidates = tabUsers.filter((u) => matchesGoalFilter(u, selectedGoal));
+  const filteredUsers = requirePhoto
+    ? feedCandidates.filter(u => isOwnPhoto(u.avatarUrl) && failedPhotos.get(u.telegramId) !== u.avatarUrl)
+    : feedCandidates;
+  const photosUnavailable = requirePhoto && !filteredUsers.length && feedCandidates.some(u => failedPhotos.has(u.telegramId));
+  const retryPhotos = photosUnavailable && (
+    <div className="p-5 rounded-zine bg-zine-card text-center">
+      <p className="text-body text-zine-inkMuted mb-4">{ui('Не получилось загрузить фото, попробуй ещё раз')}</p>
+      <button type="button" className={`h-12 px-6 rounded-full bg-zine-terracotta text-zine-paper font-bold ${press}`}
+        onClick={() => {
+          telegramService.haptic('light');
+          setFailedPhotos(new Map());
+          if (hasMorePeople) onLoadMorePeople?.();
+        }}>
+        {ui('Попробовать ещё раз')}
+      </button>
+    </div>
+  );
   const feedSynergyMap = React.useMemo(
     () => (anyaPlasterOpen ? buildFeedSynergyMap(filteredUsers, myGoals, viewer as Partial<UserProfile>) : new Map<number, PairSynergyPreview>()),
     [anyaPlasterOpen, filteredUsers, myGoals, viewer]
@@ -498,7 +527,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
       <div className="relative flex-1 min-h-0">
       {isEmpty && !loadingNearby && (
         <div className="absolute inset-0 flex flex-col items-center justify-center px-6">
-          {tab === 'all' && activeFilters > 0 && users.length > 0 ? (
+          {retryPhotos || (tab === 'all' && activeFilters > 0 && users.length > 0 ? (
             <div className="w-full p-8 rounded-zine bg-zine-card text-center">
               <div className="text-[44px] mb-3">🔍</div>
               <h3 className="font-serif font-bold text-title text-zine-ink mb-2">Под фильтры никто не подходит</h3>
@@ -509,7 +538,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
             </div>
           ) : (
             postcard || <EmptyState tab={tab} />
-          )}
+          ))}
         </div>
       )}
         {loadingNearby ? (
@@ -548,7 +577,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
                   </button>
                 </section>
               )}
-              {filteredUsers.length === 0 && (postcard || <EmptyState tab={tab} />)}
+              {filteredUsers.length === 0 && (retryPhotos || postcard || <EmptyState tab={tab} />)}
             </section>
           )}
 
@@ -563,6 +592,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
               tab={tab}
               isFirst={index === 0 && !hasIntro}
               eagerPhoto={index < 2}
+              onPhotoFailed={requirePhoto ? () => setFailedPhotos(prev => new Map(prev).set(user.telegramId, user.avatarUrl)) : undefined}
               nextAvatarUrl={filteredUsers[index + 1]?.avatarUrl}
               myGoals={myGoals}
               anyaPlasterOpen={anyaPlasterOpen}
@@ -652,7 +682,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
           })}
           </AnimatePresence>
           {filteredUsers.length > 0 && postcard && <section className="snap-start snap-always h-full px-4 flex items-center">{postcard}</section>}
-          {!isEmpty && tab === 'all' && hasMorePeople && onLoadMorePeople && <LoadMoreSentinel onVisible={onLoadMorePeople} />}
+          {(!isEmpty || photosUnavailable) && tab === 'all' && hasMorePeople && onLoadMorePeople && <LoadMoreSentinel onVisible={onLoadMorePeople} />}
         </div>
         )}
 
@@ -707,6 +737,31 @@ const LoadMoreSentinel: React.FC<{ onVisible: () => void }> = ({ onVisible }) =>
   return <div ref={ref} aria-hidden className="h-px w-full shrink-0" />;
 };
 
+// Для главного фото под фильтром сами обрабатываем ошибку до подстановки буквы в main.tsx.
+const ReelPhoto = ({ onFailed, ...props }: React.ImgHTMLAttributes<HTMLImageElement> & { onFailed?: () => void }) => {
+  const [retry, setRetry] = useState(false);
+  const timer = useRef<number>();
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  if (!onFailed) return <img {...props} />;
+
+  const failed = () => {
+    if (retry) return onFailed();
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setRetry(true), 800);
+  };
+  return (
+    <img {...props} key={Number(retry)} data-required-photo="" style={{ visibility: 'hidden' }}
+      onError={failed}
+      onLoad={event => {
+        const img = event.currentTarget;
+        if (img.naturalWidth <= 2 && img.naturalHeight <= 2) return failed();
+        img.style.visibility = 'visible';
+        props.onLoad?.(event);
+      }}
+    />
+  );
+};
+
 /**
  * Человек: сверху чистое фото, под ним анкета на сплошном фоне и кнопки 🙈 и 👋 под большим пальцем
  */
@@ -715,6 +770,7 @@ export const PersonReel: React.FC<{
   tab: FeedTab;
   isFirst: boolean;
   eagerPhoto?: boolean;
+  onPhotoFailed?: () => void;
   nextAvatarUrl?: string;
   myGoals?: ActivityGoal[];
   anyaPlasterOpen?: boolean;
@@ -735,7 +791,7 @@ export const PersonReel: React.FC<{
   onOpenWingInfo?: () => void;
   showFirstPlasterCoach?: boolean;
   onDismissPlasterCoach?: () => void;
-}> = ({ user, tab, isFirst, eagerPhoto = isFirst, nextAvatarUrl, myGoals, anyaPlasterOpen = false, viewerProfile, viewerAvatarUrl, synergyPreview, onOpen, onReact, onSkip, onDeclineWave, onUnmatch, onGoTogether, onHello, onDuel, chatThread, onOpenWishKind, onOpenPlaster, onOpenWingInfo, showFirstPlasterCoach, onDismissPlasterCoach }) => {
+}> = ({ user, tab, isFirst, onPhotoFailed, eagerPhoto = isFirst, nextAvatarUrl, myGoals, anyaPlasterOpen = false, viewerProfile, viewerAvatarUrl, synergyPreview, onOpen, onReact, onSkip, onDeclineWave, onUnmatch, onGoTogether, onHello, onDuel, chatThread, onOpenWishKind, onOpenPlaster, onOpenWingInfo, showFirstPlasterCoach, onDismissPlasterCoach }) => {
   const [busy, setBusy] = useState<ReactionType | 'unmatch' | 'decline' | null>(null);
   const [isConfirmingHide, setIsConfirmingHide] = useState(false);
   const [isConfirmingUnmatch, setIsConfirmingUnmatch] = useState(false);
@@ -744,6 +800,8 @@ export const PersonReel: React.FC<{
   const common = new Set(commonGoalIds(user, myGoals));
   const goals = goalsOf(user);
   // Карточка на экране полсекунды — посмотрели (лицо замечаешь и при быстром листании): в следующий раз человек будет ниже
+  const [loadedAvatar, setLoadedAvatar] = useState<string>();
+  const canMarkSeen = !onPhotoFailed || loadedAvatar === user.avatarUrl;
   const seenRef = useRef<HTMLDivElement>(null);
   const nextPreloadedRef = useRef<string>('');
   useEffect(() => {
@@ -753,7 +811,7 @@ export const PersonReel: React.FC<{
     const io = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
-          timer = window.setTimeout(() => markPersonSeen(user.telegramId), 500);
+          if (canMarkSeen) timer = window.setTimeout(() => markPersonSeen(user.telegramId), 500);
           // Пока человек смотрит текущую карточку, заранее прогреваем главное фото следующей анкеты в ленте
           if (nextAvatarUrl && nextPreloadedRef.current !== nextAvatarUrl) {
             nextPreloadedRef.current = nextAvatarUrl;
@@ -771,7 +829,7 @@ export const PersonReel: React.FC<{
       io.disconnect();
       window.clearTimeout(timer);
     };
-  }, [user.telegramId, nextAvatarUrl]);
+  }, [user.telegramId, nextAvatarUrl, canMarkSeen]);
   // Главное фото и ещё до 5
   const gallery = [user.avatarUrl, ...(user.photos || []).map(photoSrc)];
   const [photoIndex, setPhotoIndex] = useState(0);
@@ -904,12 +962,17 @@ export const PersonReel: React.FC<{
           user.mutualSerious ? 'ring-2 ring-[#C77D86]' : ''
         }`}
       >
-        <img
+        <ReelPhoto
+          key={photoIndex === 0 && onPhotoFailed ? user.avatarUrl : 'regular'}
+          onFailed={photoIndex === 0 ? onPhotoFailed : undefined}
           src={gallery[photoIndex] || user.avatarUrl}
           alt={user.firstName}
           draggable={false}
           onClick={onOpen}
-          onLoad={preloadNext}
+          onLoad={() => {
+            if (photoIndex === 0 && onPhotoFailed) setLoadedAvatar(user.avatarUrl);
+            preloadNext();
+          }}
           className="absolute inset-0 h-full w-full object-cover cursor-pointer"
           loading={eagerPhoto ? 'eager' : 'lazy'}
           fetchPriority={isFirst ? 'high' : undefined}
