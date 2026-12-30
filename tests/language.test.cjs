@@ -74,3 +74,24 @@ test('cover dates and sport levels switch together, preserving custom text',()=>
   assert.equal(coverTime(0,'20:00'),'Сегодня, 20:00');
   assert.equal(eventBadge('🟡 Сквош · любой уровень'),'🟡 Сквош · любой уровень');
 });
+
+test('reviewer copy is shown only in Belarusian and keeps the selected terminology',()=>{
+  setLanguage('be');
+  assert.equal(ui('Поставить статус'),'Прызначыць статус');
+  assert.equal(ui('Вы на связи!'),'Вы на сувязі!');
+  assert.equal(ui('＋ Предложить своё'),'＋ Прапанаваць сваё');
+  assert.equal(ui('Донат проекту'),'Падтрымаць ГУЛЯЙ! данатам');
+  assert.equal(ui('Статус снят с карты'),'Статус прыбраны з мапы');
+  setLanguage('ru');
+  assert.equal(ui('Вы на связи!'),'Вы на связи!');
+});
+
+test('address one reader directly and keep the plural for pairs and groups',()=>{
+  setLanguage('be');
+  assert.equal(ui('Геолокация не поддерживается вашим браузером'),'Твой браўзер не падтрымлівае геалакацыю');
+  assert.equal(ui('Статус видно на карте и в анкете. Заполни одну строку или обе.'),'Статус відаць на мапе і ў анкеце. Запоўні адзін радок ці абодва.');
+  assert.equal(ui('Пишите, когда оба нажали «Пообщаться»'),'Калі вы абое націснулі «Камунікаваць», можаш напісаць');
+  assert.equal(ui('Вас 3 из 5. Ещё 2, и бот предложит время и место'),'Вас 3 з 5. Яшчэ 2, і бот прапануе час і месца');
+  setLanguage('ru');
+  assert.equal(ui('Геолокация не поддерживается вашим браузером'),'Геолокация не поддерживается вашим браузером');
+});
