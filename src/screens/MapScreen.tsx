@@ -62,6 +62,7 @@ export interface MapScreenProps {
   onSetShownLocation?: (coords: [number, number] | null) => Promise<void>; // своя метка; null — случайное смещение
   myPrefs?: MyPrefs; // «С кем комфортно» и «Возраст компании» из анкеты
   peopleFilters: PeopleFilters; // общие с «Людьми», живут в App и уходят на сервер
+  onOpenProfilePreferences: () => void;
   onChangePeopleFilters: (f: PeopleFilters) => void;
   peopleTotal?: number | null; // сколько подходит под фильтры на сервере
   onSaveLiveStatus: (want: string, offer: string, hours: number, alsoWantNow?: boolean) => Promise<{ pendingReview?: true }>;
@@ -127,6 +128,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
   onSetShownLocation,
   myPrefs = {},
   peopleFilters,
+  onOpenProfilePreferences,
   onChangePeopleFilters: setPeopleFilters,
   peopleTotal,
   onSaveLiveStatus,
@@ -805,6 +807,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
 
       {isFiltersOpen && (
         <PeopleFiltersSheet
+          onOpenProfilePreferences={onOpenProfilePreferences}
           value={peopleFilters}
           onChange={setPeopleFilters}
           myPrefs={myPrefs}

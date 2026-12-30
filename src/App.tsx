@@ -333,7 +333,7 @@ export const App: React.FC = () => {
   }, [isMeLoaded,currentUser.analyticsAvailable,currentUser.hasAgreedToRules,currentUser.legalVersion,currentScreen]);
   const [profileInviteOpen, setProfileInviteOpen] = useState(false);
   const [focusQuestionnaire, setFocusQuestionnaire] = useState(false);
-  const [focusProfileSection, setFocusProfileSection] = useState<MissingProfileSection | null>(null);
+  const [focusProfileSection, setFocusProfileSection] = useState<MissingProfileSection | 'preferences' | null>(null);
   const [inviteDismissed, setInviteDismissed] = useState(false);
   // Deep links always open their intended content first; no startup announcements during this session.
   const inviteDeepLink = useMemo(() => Object.values(telegramService.getLaunchTarget()).some(v => v !== undefined && v !== false), []);
@@ -2579,6 +2579,14 @@ export const App: React.FC = () => {
     setGamesNudge(false);
   };
 
+  const openProfilePreferences = () => {
+    if (currentScreen === 'feed' || currentScreen === 'main') lastMainTabRef.current = currentScreen;
+    setFocusQuestionnaire(false);
+    setFocusNearby(false);
+    setFocusProfileSection('preferences');
+    handleNavigate('profile_edit');
+  };
+
   const handleNavigate = (tab: TabId) => {
     setSelectedUser(null);
     if (serialJoyPending.current) {
@@ -2882,6 +2890,7 @@ export const App: React.FC = () => {
                 onUpdateLocation={handleUpdateLocation}
                 myPrefs={{ preferredGender: currentUser.preferredGender, preferredAgeRange: currentUser.preferredAgeRange, openToSerious: currentUser.openToSerious }}
                 peopleFilters={peopleFilters}
+                onOpenProfilePreferences={openProfilePreferences}
                 onChangePeopleFilters={setPeopleFilters}
                 peopleTotal={mapTotal ?? peopleTotal}
                 onSetShownLocation={async (c) => {
@@ -2970,6 +2979,7 @@ export const App: React.FC = () => {
                   void fetchNearbyForSurface('people', { applyCities: next !== 'nearby' });
                 }}
                 peopleFilters={peopleScope === 'nearby' ? peopleFilters : { ...peopleFilters, maxKm: 0 }}
+                onOpenProfilePreferences={openProfilePreferences}
                 onChangePeopleFilters={next => setPeopleFilters(peopleScope === 'nearby' ? next : { ...next, maxKm: peopleFilters.maxKm })}
                 peopleTotal={peopleTotal}
                 hasMorePeople={hasMorePeople}

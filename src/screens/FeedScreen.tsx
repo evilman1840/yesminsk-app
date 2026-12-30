@@ -75,6 +75,7 @@ export interface FeedScreenProps {
   peopleScope: PeopleScope;
   onScopeChange: (scope: PeopleScope) => void;
   peopleFilters: PeopleFilters; // общие с картой, живут в App и уходят на сервер
+  onOpenProfilePreferences: () => void;
   onChangePeopleFilters: (f: PeopleFilters) => void;
   peopleTotal?: number | null; // сколько подходит под фильтры на сервере
   peopleLoading?: boolean;
@@ -130,6 +131,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   myPrefs,
   peopleScope, onScopeChange,
   peopleFilters: filters,
+  onOpenProfilePreferences,
   onChangePeopleFilters: setFilters,
   peopleTotal,
   peopleLoading,
@@ -695,6 +697,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
       {citiesOpen && <PeopleCitySheet value={peopleScope} onApply={onScopeChange} onClose={() => setCitiesOpen(false)} />}
       {isFiltersOpen && (
         <PeopleFiltersSheet
+          onOpenProfilePreferences={onOpenProfilePreferences}
           peopleActions={wantNowSlot}
           scopeTitle={scopeTitle}
           photoOnly={photoOnly}

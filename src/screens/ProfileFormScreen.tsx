@@ -111,7 +111,7 @@ interface ProfileFormScreenProps {
   onPlacesChanged?: () => void; // вернули скрытое место — обновить список мест
   onEventsChanged?: () => void; // вернули скрытую сходку — обновить список сходок
   focusQuestionnaire?: boolean;
-  focusSection?: MissingProfileSection | null;
+  focusSection?: MissingProfileSection | 'preferences' | null;
   focusNearby?: boolean; // открыли по «Настроить или выключить» из бота — сразу к блоку «Сходки рядом»
   onNearbyChange?: (next: NearbySettings) => void;
   topPlasterSlot?: React.ReactNode;
@@ -137,10 +137,15 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
   cityStatus,
   topPlasterSlot
 }) => {
+  const preferencesRef = useRef<HTMLSpanElement>(null);
   const photoSectionRef = useRef<HTMLDivElement>(null);
   const bioSectionRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (focusSection === 'preferences') {
+      const frame = requestAnimationFrame(() => preferencesRef.current?.scrollIntoView({ block: 'start' }));
+      return () => cancelAnimationFrame(frame);
+    }
     if (focusSection === 'photo' && photoSectionRef.current) {
       requestAnimationFrame(() => photoSectionRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
     } else if (focusSection === 'bio' && bioSectionRef.current) {
@@ -498,7 +503,7 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
 
           {/* С кем комфортно: пол, возраст компании, только с фото — сразу после «О себе», всегда раскрыто */}
           <Section>
-            <span className="block text-body font-bold text-zine-ink">{GENDER_TEXTS.prefsTitle}</span>
+            <span ref={preferencesRef} className="block scroll-mt-20 text-body font-bold text-zine-ink">{GENDER_TEXTS.prefsTitle}</span>
             <span className="block text-sm2 text-zine-inkMuted">{GENDER_TEXTS.prefsHint}</span>
             <div className="mt-4 space-y-4">
               <p className="p-3 rounded-zine-sm bg-zine-card text-sm2 text-zine-ink">

@@ -261,6 +261,7 @@ const Fold: React.FC<{ title: string; summary: string; active: boolean; children
 };
 
 export const PeopleFiltersSheet: React.FC<{
+  onOpenProfilePreferences: () => void;
   peopleActions?: React.ReactNode;
   scopeTitle?: string;
   photoOnly?: boolean;
@@ -277,7 +278,7 @@ export const PeopleFiltersSheet: React.FC<{
   anyaPlasterOpen?: boolean;   // секция фильтрации по пластырю и закладкам
   resultCount: number;
   onClose: () => void;
-}> = ({ peopleActions, scopeTitle, photoOnly, onPhotoOnlyChange, photoOnlyBusy, photoOnlyReady = true, loading, hideDistance, value: f, onChange, goal, onGoalChange, myPrefs, anyaPlasterOpen = false, resultCount, onClose }) => {
+}> = ({ onOpenProfilePreferences, peopleActions, scopeTitle, photoOnly, onPhotoOnlyChange, photoOnlyBusy, photoOnlyReady = true, loading, hideDistance, value: f, onChange, goal, onGoalChange, myPrefs, anyaPlasterOpen = false, resultCount, onClose }) => {
   useAnalyticsView('gulyai_filters_opened', undefined);
   const pTabs = f.plasterTabs || [];
   const set = (patch: Partial<PeopleFilters>) => onChange({ ...f, ...patch });
@@ -441,6 +442,20 @@ export const PeopleFiltersSheet: React.FC<{
             </Chip>
           ))}
         </Section>
+
+        <button
+          type="button"
+          disabled={photoOnlyBusy}
+          onClick={() => {
+            telegramService.haptic('light');
+            onClose();
+            onOpenProfilePreferences();
+          }}
+          className="block w-full min-h-[44px] py-3 text-left text-sm2 leading-snug text-zine-inkMuted cursor-pointer active:scale-[0.98] transition-transform"
+        >
+          {ui('Пол и возраст здесь только для поиска.')}<br />
+          <span className="font-semibold text-zine-ink underline underline-offset-2">{ui('Настроить в анкете, кто тебя видит')}</span>
+        </button>
 
         {scopeTitle && hideDistance && (
           <p className="py-4 flex justify-between gap-3 text-sm2 text-zine-inkMuted">

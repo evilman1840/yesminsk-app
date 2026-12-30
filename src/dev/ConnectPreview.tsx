@@ -155,7 +155,7 @@ export const ConnectPreview: React.FC = () => {
             myPrefs={{ preferredGender: 'all', preferredAgeRange: { min: 18, max: 99 } }}
             peopleScope={scope} onScopeChange={setScope}
             peopleFilters={loadFilters()}
-            onChangePeopleFilters={noop}
+            onChangePeopleFilters={noop} onOpenProfilePreferences={noop}
             myGoals={['walk', 'boardgames']}
             myUsername="misha"
           />
