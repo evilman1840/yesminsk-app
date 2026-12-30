@@ -23,8 +23,8 @@ test('profile defaults use exact ages and gender, manual settings are independen
   const anyAge = {...DEFAULT_FILTERS,ageFromProfile:false};
   assert.deepEqual(filterQuery(anyAge),{myPrefs:'1',ages:'all'});
   assert.deepEqual(match(anyAge),[24,40,37]);
-  const manual = {...all,ageFromProfile:false,ages:['36-50']};
-  assert.deepEqual(filterQuery(manual),{gender:'all',ages:'36-50'});
+  const manual = {...all,ageFromProfile:false,ages:['36-49']};
+  assert.deepEqual(filterQuery(manual),{gender:'all',ages:'36-49'});
   assert.deepEqual(match(manual),[40,37]);
   assert.equal(countActiveFilters(manual,me),2);
   saveFilters(manual);
@@ -38,4 +38,14 @@ test('existing settings keep manual choices and respect former opt-out',()=>{
   saved=JSON.stringify({useMyPrefs:false,gender:'all',ages:[]});
   assert.deepEqual(match(loadFilters()),[30,24,40,37]);
   assert.equal(countActiveFilters(loadFilters(),{}),0);
+});
+
+test('age boundaries, legacy selection and exact profile range',()=>{
+  const rows=[17,18,45,46,49,49.5,50,51,99,100,2020].map(age=>({age}));
+  const ages=f=>applyPeopleFilters(rows,f,{preferredAgeRange:{min:18,max:45}}).map(u=>u.age);
+  assert.deepEqual(ages(DEFAULT_FILTERS),[18,45]);
+  saved=JSON.stringify({ages:['36-50']});
+  assert.deepEqual(ages(loadFilters()),[45,46,49]);
+  assert.deepEqual(ages({...DEFAULT_FILTERS,ageFromProfile:false,ages:['50+']}),[50,51,99]);
+  assert.deepEqual(ages({...DEFAULT_FILTERS,ageFromProfile:false}),[18,45,46,49,50,51,99]);
 });

@@ -25,7 +25,7 @@ import { currentLiveStatus } from '../common/LiveStatus';
  * Выбор запоминается на устройстве.
  */
 
-export type AgeBucket = '18-25' | '26-35' | '36-50' | '50+';
+export type AgeBucket = '18-25' | '26-35' | '36-49' | '50+';
 
 const PLASTER_TABS_META: { id: PlasterTabKey; label: string; dot: string }[] = [
   { id: 'vibe', label: 'Мой вайб', dot: '#EF7E5A' },
@@ -74,7 +74,8 @@ export const loadFilters = (): PeopleFilters => {
     if (!saved) return DEFAULT_FILTERS;
     const { useMyPrefs = true, ...stored } = saved;
     const gender = saved.gender === 'male' || saved.gender === 'female' ? saved.gender : 'all';
-    const ages = AGE_BUCKETS.filter(b => Array.isArray(saved.ages) && saved.ages.includes(b.id)).map(b => b.id);
+    const savedAges = Array.isArray(saved.ages) ? saved.ages.map((id: string) => id === '36-50' ? '36-49' : id) : [];
+    const ages = AGE_BUCKETS.filter(b => savedAges.includes(b.id)).map(b => b.id);
     const rawTabs = Array.isArray(saved.plasterTabs)
       ? saved.plasterTabs.filter((t: string): t is PlasterTabKey =>
           t === 'vibe' || t === 'unmasked' || t === 'key'
@@ -135,15 +136,14 @@ export const countActiveFilters = (f: PeopleFilters, my: MyPrefs = {}) =>
   Number(Boolean(f.plasterOnly) || (f.plasterTabs?.length ?? 0) > 0);
 
 const AGE_BUCKETS: { id: AgeBucket; min: number; max: number }[] = [
-  { id: '18-25', min: 0, max: 25 },
+  { id: '18-25', min: 18, max: 25 },
   { id: '26-35', min: 26, max: 35 },
-  { id: '36-50', min: 36, max: 50 },
-  { id: '50+', min: 51, max: 200 }
+  { id: '36-49', min: 36, max: 49 },
+  { id: '50+', min: 50, max: 99 }
 ];
 
-// «Возраст компании 18-45» раньше сохранялся сам - считаем, что человек его не задавал
 const profileAge = ({ preferredAgeRange: r }: MyPrefs) =>
-  r && !(r.min === 18 && (r.max === 45 || r.max === 99)) ? r : undefined;
+  r && !(r.min === 18 && r.max === 99) ? r : undefined;
 const profileGender = ({ preferredGender: g }: MyPrefs) => g === 'male' || g === 'female' ? g : undefined;
 
 export interface MyPrefs {
@@ -157,9 +157,10 @@ export const applyPeopleFilters = (users: UserProfile[], f: PeopleFilters, my: M
   const range = f.ageFromProfile ? profileAge(my) : undefined;
   return users.filter((u) => {
     if (gender && gender !== 'all' && u.gender !== gender) return false;
-    if (range && !(Number(u.age) >= range.min && Number(u.age) <= range.max)) return false;
+    const age = Number(u.age);
+    if (!Number.isInteger(age) || age < 18 || age > 99) return false;
+    if (range && !(age >= range.min && age <= range.max)) return false;
     if (!f.ageFromProfile && f.ages.length > 0) {
-      const age = Number(u.age) || 0;
       if (!AGE_BUCKETS.some((b) => f.ages.includes(b.id) && age >= b.min && age <= b.max)) return false;
     }
     if (f.maxKm && (u.distanceMeters ?? Infinity) > f.maxKm * 1000) return false;

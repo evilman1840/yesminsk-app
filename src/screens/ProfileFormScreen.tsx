@@ -397,6 +397,12 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
       return;
     }
 
+    if (!Number.isInteger(Number(age)) || Number(age) > 99) {
+      setErrorText(AGE_TEXTS.invalid);
+      telegramService.haptic('warning');
+      return;
+    }
+
     if (!gender) {
       setErrorText(GENDER_TEXTS.required);
       telegramService.haptic('warning');
