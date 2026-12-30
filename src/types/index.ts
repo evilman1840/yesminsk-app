@@ -170,6 +170,7 @@ export interface UserProfile {
   mutualSerious?: boolean;   // приходит с сервера только когда «❤️ Серьёзные отношения» отмечено у обоих
   coordinates: [number, number]; // [lat, lng]
   areaName?: string;
+  frequentCityIds?: string[];
   cityId?: string;
   cityName?: string;
   isTourist?: boolean;

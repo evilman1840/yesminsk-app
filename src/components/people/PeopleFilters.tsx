@@ -214,6 +214,8 @@ const Section: React.FC<{ title: string; hint?: string; children: React.ReactNod
 );
 
 export const PeopleFiltersSheet: React.FC<{
+  peopleActions?: React.ReactNode;
+  hideDistance?: boolean;
   value: PeopleFilters;
   onChange: (f: PeopleFilters) => void;
   goal?: GoalFilter;           // цель встречи хранится в App; на карте у неё свои чипы - там не передают
@@ -222,7 +224,7 @@ export const PeopleFiltersSheet: React.FC<{
   anyaPlasterOpen?: boolean;   // секция фильтрации по пластырю и закладкам
   resultCount: number;
   onClose: () => void;
-}> = ({ value: f, onChange, goal, onGoalChange, openToSerious, anyaPlasterOpen = false, resultCount, onClose }) => {
+}> = ({ peopleActions, hideDistance, value: f, onChange, goal, onGoalChange, openToSerious, anyaPlasterOpen = false, resultCount, onClose }) => {
   useAnalyticsView('gulyai_filters_opened', undefined);
   const pTabs = f.plasterTabs || [];
   const set = (patch: Partial<PeopleFilters>) => onChange({ ...f, ...patch });
@@ -242,6 +244,7 @@ export const PeopleFiltersSheet: React.FC<{
   return (
     <BottomSheet title="Фильтры" onClose={onClose}>
       <div className="divide-y divide-zine-border">
+        {peopleActions}
         {goal && onGoalChange && (
           <div className="py-3">
             <p className="mb-2.5 text-body font-bold text-zine-ink">Чем заняться</p>
@@ -319,13 +322,13 @@ export const PeopleFiltersSheet: React.FC<{
           ))}
         </Section>
 
-        <Section title="Расстояние">
+        {!hideDistance && <Section title="Расстояние">
           {([1, 3, 10, 0] as const).map((km) => (
             <Chip key={km} active={f.maxKm === km} onClick={() => set({ maxKm: km })}>
               {km ? `До ${km} км` : getSavedUserCity().isMinsk ? 'Весь Минск' : 'Весь город'}
             </Chip>
           ))}
-        </Section>
+        </Section>}
 
         <Section title="Обычно ходит">
           <Chip active={f.goesWith.length === 0} onClick={() => set({ goesWith: [] })}>Любые</Chip>

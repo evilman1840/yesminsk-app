@@ -1,3 +1,4 @@
+import { ui } from '../../i18n/translate';
 import { LiveStatusText, useLiveStatus } from './LiveStatus';
 import { useAnalyticsView } from '../../analytics/hooks';
 import { QuestionnaireSummary } from '../../profile/QuestionnaireSummary';
@@ -6,7 +7,7 @@ import { MeetupExperience } from './MeetupExperience';
 import { attendanceBadge, attendedLabel } from '../../texts/meetupExperience';
 import { invitationBadge } from '../../texts/belarus';
 import React, { useRef, useState } from 'react';
-import { MapPin } from 'lucide-react';
+import { PersonCities, isCityWave, cityWaveBadge } from '../people/PeopleCities';
 import {
   UserProfile,
   ActivityGoal,
@@ -82,7 +83,7 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({
   const common = new Set(commonGoalIds(user, myGoals));
   const goals = goalsOf(user).sort((a, b) => Number(common.has(b.id)) - Number(common.has(a.id)));
   const commonGoals = goals.filter((g) => common.has(g.id));
-  const distance = formatDistance(user.distanceMeters);
+
   const gallery = [user.avatarUrl, ...(user.photos || []).map(photoSrc)];
   const [photoIndex, setPhotoIndex] = useState(0);
   const galleryRef = useRef<HTMLDivElement>(null);
@@ -309,7 +310,9 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({
         )}
         <div className="absolute top-4 left-3 right-3 flex items-start justify-between gap-2 pointer-events-none">
           <div>
-            {isAvailableNow(user) ? (
+            {isCityWave(user) ? (
+              <span className={`inline-block px-3 py-1 rounded-full text-sm2 font-bold ${cityWaveBadge.cls}`}>{ui(cityWaveBadge.text)}</span>
+            ) : isAvailableNow(user) ? (
               <span className="inline-block px-3 py-1 rounded-full bg-zine-sage text-white text-sm2 font-bold">
                 ⚡ Могу сейчас
               </span>
@@ -341,17 +344,7 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({
               </span>
             )}
           </h3>
-          <p className="mt-1 flex items-center gap-1.5 text-sm2 text-white/85">
-            <MapPin size={16} className="shrink-0" />
-            <span className="truncate">
-              {user.isTourist
-                ? user.cityId && user.cityId !== 'minsk'
-                  ? `В гостях (${user.cityName || 'Беларусь'})`
-                  : 'В Минске проездом'
-                : user.areaName || user.cityName || 'Минск'}
-              {distance && ` · ${distance}`}
-            </span>
-          </p>
+          <PersonCities user={user} full />
           {!plasterUiActive && <MeetupExperience user={user} className="mt-2" />}
         </div>
       </div>

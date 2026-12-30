@@ -1,3 +1,4 @@
+import type { PeopleScope } from '../components/people/PeopleCities';
 import React, { useState } from 'react';
 import { api } from '../services/api';
 import { UserProfile } from '../types';
@@ -108,6 +109,7 @@ export const ConnectPreview: React.FC = () => {
   const screen = new URLSearchParams(location.search).get('screen') || 'match-me';
   const countPreview = new URLSearchParams(location.search).get('counts') === 'large';
   const coin = new URLSearchParams(location.search).get('coin') === 'them' ? 'them' : 'me';
+  const [scope, setScope] = useState<PeopleScope>('nearby');
   const [replay, setReplay] = useState(0);
   const [activityOpen, setActivityOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(true);
@@ -151,6 +153,7 @@ export const ConnectPreview: React.FC = () => {
             selectedGoal="all"
             onSelectGoal={noop}
             myPrefs={{ preferredGender: 'all', preferredAgeRange: { min: 18, max: 99 } }}
+            peopleScope={scope} onScopeChange={setScope}
             peopleFilters={loadFilters()}
             onChangePeopleFilters={noop}
             myGoals={['walk', 'boardgames']}

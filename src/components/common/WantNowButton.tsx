@@ -236,7 +236,7 @@ export const WantNowButton: React.FC<{
       {showInlineHint ? (
         <button
           type="button"
-          data-analytics="people_want_now"
+          data-analytics="people_want_now_filters"
           onClick={openSheet}
           aria-label={isOn ? T.onLabel(formatTime(availableUntil)) : `${T.hintTitle}, ${T.hintSub}`}
           className="group flex min-h-[44px] min-w-0 max-w-full items-center gap-2.5 rounded-full py-0.5 pr-2 text-left active:scale-[0.98] transition-transform motion-reduce:transition-none cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-zine-terracotta"

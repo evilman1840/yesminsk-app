@@ -365,6 +365,7 @@ class ApiService {
     isEmpath?: boolean;
     avatarUrl?: string;
     areaName?: string;
+    frequentCityIds?: string[];
     cityId?: string;
     cityName?: string;
     cityCoords?: [number, number];

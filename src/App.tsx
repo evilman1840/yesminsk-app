@@ -1,3 +1,4 @@
+import { PeopleScope, readScope, scopeParams } from './components/people/PeopleCities';
 import { newsEdition } from './services/api';
 import { applyLanguageSettings, useLanguage } from './i18n/language';
 import { useUpdate, type Post as AnnouncementPost } from './announcements/Update';
@@ -205,6 +206,7 @@ export const App: React.FC = () => {
     ventUntil: null as string | null,
     avatarUrl: tgUser?.photo_url || '',
     area: 'Немига / Центр',
+    frequentCityIds: [] as string[],
     cityId: (typeof localStorage !== 'undefined' && localStorage.getItem('yesminsk_city_id')) || 'minsk',
     cityName: (typeof localStorage !== 'undefined' && localStorage.getItem('yesminsk_city_name')) || 'Минск',
     isTourist: false,
@@ -710,6 +712,9 @@ export const App: React.FC = () => {
 
   // Фильтры людей — общие для карты и «Людей» (хранятся на устройстве) и уходят на сервер:
   // он отбирает из всех анкет, а не из уже присланных 300
+  const scopeKey = 'gulyai_people_scope_' + (tgUser?.id || 0);
+  const [peopleScope, setPeopleScope] = useState<PeopleScope>(() => readScope(scopeKey));
+  const scopeRef = useRef(peopleScope);
   const [peopleFilters, setPeopleFilters] = useState<PeopleFilters>(loadFilters);
   const peopleFiltersRef = useRef(peopleFilters);
   useEffect(() => {
@@ -741,8 +746,10 @@ export const App: React.FC = () => {
     try {
       if (!opts?.silent) setApiError(null);
       const coords = currentUserCoordsRef.current || getSavedCoordinates();
-      const filters = filterQuery(peopleFiltersRef.current);
-      const scope = surface === 'map' && isBelarusMapViewRef.current ? 'all' : 'city';
+      const base = filterQuery(peopleFiltersRef.current);
+      const { filters, scope } = surface === 'people'
+        ? scopeParams(scopeRef.current, base)
+        : { filters: base, scope: isBelarusMapViewRef.current ? 'all' as const : 'city' as const };
       const res = await api.getNearbyUsersWithMeta({
         goal: serverGoal,
         surface,
@@ -830,7 +837,7 @@ export const App: React.FC = () => {
       const data = await api.getNearbyUsers({
         goal: serverGoal,
         surface: 'people',
-        filters: filterQuery(peopleFiltersRef.current),
+        ...scopeParams(scopeRef.current, filterQuery(peopleFiltersRef.current)),
         offset: peopleUsersLenRef.current,
         limit: PEOPLE_FEED_PAGE
       });
@@ -1338,6 +1345,7 @@ export const App: React.FC = () => {
             ventUntil: me.ventUntil || null,
             avatarUrl: me.avatarUrl || tgUser?.photo_url || prev.avatarUrl,
             area: me.areaName || prev.area,
+            frequentCityIds: me.frequentCityIds || [],
             cityId: me.cityId || 'minsk',
             cityName: me.cityName || 'Минск',
             isTourist: Boolean(me.isTourist),
@@ -1707,6 +1715,7 @@ export const App: React.FC = () => {
     avatarUrl?: string;
     photos?: string[];
     area: string;
+    frequentCityIds?: string[];
     cityId?: string;
     cityName?: string;
     cityCoords?: [number, number];
@@ -1751,6 +1760,7 @@ export const App: React.FC = () => {
       avatarUrl: formData.avatarUrl,
       photos: formData.photos,
       areaName: formData.area,
+      frequentCityIds: formData.frequentCityIds,
       cityId: formData.cityId,
       cityName: formData.cityName,
       cityCoords: formData.cityCoords,
@@ -1781,7 +1791,7 @@ export const App: React.FC = () => {
         if (!saved.questionnaire) notSaved.push('новые ответы');
       }
       if (notSaved.length) {
-        console.warn('Профиль: сервер не сохранил', notSaved, { sent: formData, saved });
+        console.warn('Профиль: сервер не сохранил', notSaved);
         throw new Error(`Сервер не сохранил: ${notSaved.join(', ')}. Сделай скриншот и напиши разработчику`);
       }
     }
@@ -1789,6 +1799,7 @@ export const App: React.FC = () => {
     setCurrentUser(prev => ({
       ...prev,
       ...formData,
+      frequentCityIds: saved?.frequentCityIds ?? formData.frequentCityIds ?? prev.frequentCityIds,
       questionnaire: saved?.questionnaire || formData.questionnaire || prev.questionnaire,
       avatarUrl: formData.avatarUrl || prev?.avatarUrl, // фото не меняли — оставляем прежнее
       profileCompleted: prev.profileCompleted || Boolean(formData.ageConfirmed && formData.goals?.length),
@@ -2904,9 +2915,21 @@ export const App: React.FC = () => {
                 isTourist={currentUser.isTourist}
                 myGoals={currentUser.goals}
                 myPrefs={{ preferredGender: currentUser.preferredGender, preferredAgeRange: currentUser.preferredAgeRange, openToSerious: currentUser.openToSerious }}
-                peopleFilters={peopleFilters}
-                onChangePeopleFilters={setPeopleFilters}
-                peopleTotal={peopleTotal ?? mapTotal}
+                peopleScope={peopleScope}
+                onScopeChange={next => {
+                  if (JSON.stringify(next) === JSON.stringify(scopeRef.current)) return;
+                  scopeRef.current = next;
+                  setPeopleScope(next);
+                  try { localStorage.setItem(scopeKey, JSON.stringify(next)); } catch { /* только на сеанс */ }
+                  setPeopleUsers([]);
+                  setPeopleTotal(null);
+                  setHasMorePeople(false);
+                  setIsPeopleUsersLoaded(false);
+                  void fetchNearbyForSurface('people');
+                }}
+                peopleFilters={peopleScope === 'nearby' ? peopleFilters : { ...peopleFilters, maxKm: 0 }}
+                onChangePeopleFilters={next => setPeopleFilters(peopleScope === 'nearby' ? next : { ...next, maxKm: peopleFilters.maxKm })}
+                peopleTotal={peopleTotal}
                 hasMorePeople={hasMorePeople}
                 onLoadMorePeople={loadMorePeople}
                 myUsername={currentUser.username}

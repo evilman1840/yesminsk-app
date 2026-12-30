@@ -1,3 +1,4 @@
+import { cityWaveBadge, isCityWave, PeopleCitySheet, PeopleScope, PersonCities, cityNames } from '../components/people/PeopleCities';
 import { ui } from '../i18n/translate';
 import { CityIgniteCard, type InvitationContext } from '../components/common/CityIgniteCard';
 import { invitationSettings } from '../utils/cityCampaign';
@@ -8,10 +9,10 @@ import { SerialTvSlot } from '../serial/SerialBits';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
-import { MapPin, SlidersHorizontal, ChevronLeft, ChevronRight, Loader2, X, HelpCircle, Check, CheckCheck } from 'lucide-react';
+import { SlidersHorizontal, ChevronLeft, ChevronRight, Loader2, X, HelpCircle, Check, CheckCheck } from 'lucide-react';
 import { AppEvent, DirectChatsSummary, DirectChatThreadSummary, ForYouItem, MeetupCreateRequest, PlaceItem, WishSummaryItem, UserProfile, ActivityGoal, goalsOf, commonGoalIds, GOES_WITH, isVentingNow, GoalFilter, matchesGoalFilter, isAvailableNow, formatTime } from '../types';
 import { telegramService } from '../services/telegram';
-import { formatUserAreaLabel, getSavedUserCity } from '../config/belarusCities';
+import { getSavedUserCity } from '../config/belarusCities';
 import { ReactionType, useWaveState, WavesLeftNote, WavesOutCard } from '../components/common/Reactions';
 import { DirectChatRulesSheet } from '../components/common/DirectChatSheet';
 import { goalFilterItems } from '../components/ui/GoalChips';
@@ -66,6 +67,8 @@ export interface FeedScreenProps {
   selectedGoal: GoalFilter;
   onSelectGoal: (goal: GoalFilter) => void;
   myPrefs: MyPrefs;
+  peopleScope: PeopleScope;
+  onScopeChange: (scope: PeopleScope) => void;
   peopleFilters: PeopleFilters; // общие с картой, живут в App и уходят на сервер
   onChangePeopleFilters: (f: PeopleFilters) => void;
   peopleTotal?: number | null; // сколько подходит под фильтры на сервере
@@ -118,6 +121,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   selectedGoal,
   onSelectGoal,
   myPrefs,
+  peopleScope, onScopeChange,
   peopleFilters: filters,
   onChangePeopleFilters: setFilters,
   peopleTotal,
@@ -217,6 +221,10 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   const activeFilters = countActiveFilters(filters) + Number(selectedGoal !== 'all');
   const activeGoal = selectedGoal !== 'all' ? goalFilterItems().find((g) => g.id === selectedGoal) : undefined;
 
+  const [citiesOpen, setCitiesOpen] = useState(false);
+  const openCities = () => { telegramService.haptic('light'); setCitiesOpen(true); };
+  const scopeTitle = peopleScope === 'nearby' ? getSavedUserCity().cityName + ' ' + ui('и рядом')
+    : peopleScope === 'all' ? ui('Вся Беларусь') : cityNames(peopleScope.slice(0, 1)) + (peopleScope.length > 1 ? ' +' + (peopleScope.length - 1) : '');
   const [tab, setTab] = useState<FeedTab>(openTab?.tab ?? (likedMe.length > 0 ? 'likes' : 'all'));
   useEffect(() => {
     if (openTab) setTab(openTab.tab);
@@ -270,7 +278,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
 
   const totalUnreadChats = directChats?.totalUnread || 0;
   const tabs: { id: FeedTab; label: string; count: number; highlight?: boolean }[] = [
-    { id: 'all', label: 'Рядом', count: 0 },
+    { id: 'all', label: peopleScope === 'nearby' ? 'Рядом' : 'Люди', count: 0 },
     { id: 'likes', label: 'Хотят', count: likedMe.length },
     { id: 'matches', label: 'На связи', count: totalUnreadChats > 0 ? totalUnreadChats : matches.length, highlight: totalUnreadChats > 0 }
   ];
@@ -298,6 +306,14 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   const inviteHint = tab === 'all' && invitation && hintUser === hintId ? invitation : null;
   const hasIntro = tab === 'all' && (Boolean(inviteHint) || Boolean(topSlot) || showGuidesBanner);
   const isEmpty = filteredUsers.length === 0 && !hasIntro;
+  const postcard = tab === 'all' && peopleScope !== 'all' && !hasMorePeople ? (
+    <div className="w-full rounded-zine border border-zine-border bg-zine-cardElevated p-5 text-center">
+      <div className="text-[40px]" aria-hidden>💌</div>
+      <h3 className="font-serif font-bold text-title text-zine-ink">{ui('А если чуть дальше?')}</h3>
+      <p className="mt-2 mb-4 text-body text-zine-inkMuted">{ui('Здесь пока больше нет анкет. Вдруг твой будущий друг живёт в другом городе?')}</p>
+      <button type="button" onClick={openCities} className="min-h-[48px] px-5 rounded-full bg-zine-terracotta text-zine-paper font-bold active:scale-[0.98] transition-transform">{ui('Посмотреть другие города')}</button>
+    </div>
+  ) : null;
   const loadingNearby = tab === 'all' && peopleLoading;
   useEffect(() => {
     const root = listRef.current;
@@ -382,7 +398,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
               {tab === 'all' && (
                 React.isValidElement<{ compact?: boolean }>(wantNowSlot)
                   ? React.cloneElement(wantNowSlot, {
-                      compact: isMeetupInView || Boolean(activeGoal) || Boolean(hint) || filters.availableOnly
+                      compact: true
                     })
                   : wantNowSlot
               )}
@@ -416,7 +432,10 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
                   <X size={15} className="shrink-0 opacity-75" />
                 </button>
               ) : (
-                hint && <p className="px-1 text-cap font-semibold text-zine-inkMuted truncate">{hint}</p>
+                tab === 'all' && <button type="button" onClick={openCities}
+                  className="flex-1 min-w-0 flex items-center justify-center gap-1 min-h-[44px] rounded-full bg-zine-card px-2 text-sm2 font-bold text-zine-ink active:scale-[0.98] transition-transform">
+                  📍 <span className="truncate">{scopeTitle}</span> ⌄
+                </button>
               )}
             </div>
 
@@ -442,6 +461,11 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
               </button>
             )}
           </div>
+        )}
+        {tab === 'all' && (activeGoal || filters.availableOnly) && !isMeetupInView && (
+          <button type="button" onClick={openCities} className="w-full min-h-[44px] truncate text-sm2 font-bold text-zine-ink active:scale-[0.98] transition-transform">
+            📍 {scopeTitle} ⌄
+          </button>
         )}
         {tab !== 'all' && hint && <p className="mt-2 px-1 text-cap font-semibold text-zine-inkMuted">{hint}</p>}
 
@@ -484,7 +508,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
               </button>
             </div>
           ) : (
-            <EmptyState tab={tab} />
+            postcard || <EmptyState tab={tab} />
           )}
         </div>
       )}
@@ -524,7 +548,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
                   </button>
                 </section>
               )}
-              {filteredUsers.length === 0 && <EmptyState tab={tab} />}
+              {filteredUsers.length === 0 && (postcard || <EmptyState tab={tab} />)}
             </section>
           )}
 
@@ -627,14 +651,25 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
             );
           })}
           </AnimatePresence>
+          {filteredUsers.length > 0 && postcard && <section className="snap-start snap-always h-full px-4 flex items-center">{postcard}</section>}
           {!isEmpty && tab === 'all' && hasMorePeople && onLoadMorePeople && <LoadMoreSentinel onVisible={onLoadMorePeople} />}
         </div>
         )}
 
       </div>
 
+      {citiesOpen && <PeopleCitySheet value={peopleScope} onApply={onScopeChange} onClose={() => setCitiesOpen(false)} />}
       {isFiltersOpen && (
         <PeopleFiltersSheet
+          peopleActions={<>
+            <div className="pb-3">{wantNowSlot}</div>
+            <button type="button" onClick={openCities}
+              className="w-full min-h-[56px] flex items-center justify-between gap-3 py-3 text-left active:scale-[0.98] transition-transform">
+              <span className="font-bold text-body text-zine-ink">{ui('Где знакомиться?')}</span>
+              <span className="flex-1 text-right text-sm2 font-semibold text-zine-terracotta">📍 {scopeTitle} ›</span>
+            </button>
+          </>}
+          hideDistance={peopleScope !== 'nearby'}
           value={filters}
           onChange={setFilters}
           goal={selectedGoal}
@@ -762,12 +797,13 @@ export const PersonReel: React.FC<{
   // «🍩 Кормлю ГУЛЯЙ-Печку» — плашкой на фото, чтобы не занимать место под ним
   // На своей вкладке «На связи» и «Хочет пообщаться» не повторяем; «Эмпат» — в анкете
   const statuses = [
+    isCityWave(user) && cityWaveBadge,
     user.mutualSerious && {
       text: '❤️ Оба ищете серьёзные отношения',
       cls: 'bg-[#C77D86]/55 backdrop-blur-sm border border-white/25 text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.35)]'
     },
     user.isMatch && tab !== 'matches' && { text: '🤝 На связи', cls: 'bg-zine-sage text-white' },
-    user.likedMe && !user.isMatch && tab !== 'likes' && { text: '👋 Хочет пообщаться', cls: 'bg-zine-ink text-zine-paper' },
+    user.likedMe && !user.isMatch && !isCityWave(user) && tab !== 'likes' && { text: '👋 Хочет пообщаться', cls: 'bg-zine-ink text-zine-paper' },
     isAvailableNow(user) && { text: `⚡ Могу сейчас · до ${formatTime(user.availableUntil)}`, cls: 'bg-[#2FA36B] text-white' },
     isVentingNow(user) && { text: `🫂 Хочется поныть · до ${formatTime(user.ventUntil)}`, cls: 'bg-[#C77D86] text-white' },
     user.isGuide && { text: '🧭 Покажу город', cls: 'bg-zine-sky text-white' }
@@ -1116,13 +1152,9 @@ export const PersonReel: React.FC<{
                 <X size={14} />
                 {FEED_TEXTS.unmatch}
               </button>
-            ) : (
-              <p className="shrink-0 max-w-[44%] flex items-center gap-1 text-[12.5px] font-bold text-zine-inkMuted">
-                <MapPin size={14} className="shrink-0" />
-                <span className="truncate">{formatUserAreaLabel(user)}</span>
-              </p>
-            )}
+            ) : null}
           </div>
+          <PersonCities user={user} />
 
           {user.isMatch && chatThread?.lastMessagePreview ? (
             <button
@@ -1240,10 +1272,7 @@ export const PersonReel: React.FC<{
               </button>
             )}
           </div>
-          <p className="mt-0.5 flex items-center gap-1.5 text-sm2 text-zine-inkMuted">
-            <MapPin size={16} className="shrink-0" />
-            <span className="truncate">{formatUserAreaLabel(user)}</span>
-          </p>
+          <PersonCities user={user} />
           {tab === 'all' && <SharedPeopleAnswers answers={user.sharedAnswers} compact />}
           {!user.isMatch && user.questionnaire?.activities?.length > 0 && <p className="mt-1 text-sm2 line-clamp-1"><b>Позови на:</b> {user.questionnaire.activities.join(' · ')}</p>}
           {(goals.length > 0 || (user.goesWith && GOES_WITH[user.goesWith])) && (

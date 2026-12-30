@@ -1,3 +1,4 @@
+import { PeopleCitySheet, cityNames } from '../components/people/PeopleCities';
 import { BottomSheet } from '../components/ui/BottomSheet';
 import { QuestionnaireSummary } from '../profile/QuestionnaireSummary';
 import { QuestionnaireEditor } from '../profile/QuestionnaireEditor';
@@ -56,6 +57,7 @@ interface ProfileFormScreenProps {
     ventUntil?: string | null;
     avatarUrl?: string;
     area?: string;
+    frequentCityIds?: string[];
     cityId?: string;
     cityName?: string;
     isTourist?: boolean;
@@ -90,6 +92,7 @@ interface ProfileFormScreenProps {
     avatarUrl?: string;
     photos: string[]; // id ещё до 5 фото
     area: string;
+    frequentCityIds?: string[];
     cityId?: string;
     cityName?: string;
     cityCoords?: [number, number];
@@ -154,6 +157,8 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
   const [publicPreview, setPublicPreview] = useState(false);
   const [cityId, setCityId] = useState<string>(initialData?.cityId || 'minsk');
   const [cityName, setCityName] = useState<string>(initialData?.cityName || 'Минск');
+  const [visitsOpen, setVisitsOpen] = useState(false);
+  const [frequentCityIds, setFrequentCityIds] = useState<string[]>((initialData?.frequentCityIds || []).filter(id => id !== cityId));
   const [cityCoords, setCityCoords] = useState<[number, number] | undefined>(undefined);
   const [isCityPickerOpen, setIsCityPickerOpen] = useState(false);
   const [isCityPinOpen, setIsCityPinOpen] = useState(false);
@@ -305,7 +310,7 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
 
   const photoIds = photos.map((p) => p.id).filter(Boolean);
 
-  const settingsSnapshot = JSON.stringify([isEmpath, photoOnly, goesWith, area, cityId, cityName, digest, isGuide, isProfileActive, isPhotoUploading ? null : photoIds]);
+  const settingsSnapshot = JSON.stringify([isEmpath, photoOnly, goesWith, area, cityId, cityName, frequentCityIds, digest, isGuide, isProfileActive, isPhotoUploading ? null : photoIds]);
   const lastSavedSettings = useRef(settingsSnapshot);
   useEffect(() => {
     if (isFirstTime || settingsSnapshot === lastSavedSettings.current) return;
@@ -438,6 +443,7 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
         area: cityId === 'minsk' ? area : cityName,
         cityId,
         cityName,
+        frequentCityIds,
         cityCoords,
         isTourist,
         isProfileActive,
@@ -987,11 +993,21 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
             )}
           </Section>
 
+          <Section title="🧳 Часто бываю в других городах" subtitle="По желанию. Эти города видны в анкете. Там тебя тоже смогут найти в «Людях».">
+            <button type="button" onClick={() => { telegramService.haptic('light'); setVisitsOpen(true); }}
+              className="w-full min-h-[48px] px-4 py-3 rounded-zine-sm bg-zine-card border border-zine-border text-left font-bold text-zine-ink active:scale-[0.98] transition-transform">
+              {cityNames(frequentCityIds) || 'Выбрать города'} <span className="text-zine-terracotta">›</span>
+            </button>
+          </Section>
+          {visitsOpen && <PeopleCitySheet homeId={cityId} value={frequentCityIds} onClose={() => setVisitsOpen(false)}
+            onApply={ids => { if (Array.isArray(ids)) setFrequentCityIds(ids); }} />}
+
           {isCityPickerOpen && (
             <CityPickerSheet
               currentCityId={cityId}
               currentCityName={cityName}
               onSelect={(picked) => {
+                setFrequentCityIds(ids => ids.filter(id => id !== picked.cityId));
                 setCityId(picked.cityId);
                 setCityName(picked.cityName);
                 setCityCoords(picked.cityCoords);
