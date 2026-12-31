@@ -268,13 +268,6 @@ export const MapScreen: React.FC<MapScreenProps> = ({
   const [isLocationSheetOpen, setIsLocationSheetOpen] = useState(false);
   const isPollPending = Boolean(poll && !poll.myVote);
   const pollLeader = poll ? pollLeaderText(poll) : null;
-  // После голоса строка под счётчиком по очереди: «Донаты → приют» и «⚡ хочет сейчас», по 3 секунды
-  const [isLeaderShown, setIsLeaderShown] = useState(true);
-  useEffect(() => {
-    if (!pollLeader) return;
-    const t = window.setInterval(() => setIsLeaderShown((v) => !v), 3000);
-    return () => window.clearInterval(t);
-  }, [pollLeader]);
   // Фильтры людей — общие с «Людьми» (App хранит их на устройстве и отбирает по ним на сервере)
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
   const activeFilters = countActiveFilters(peopleFilters, myPrefs);
@@ -298,6 +291,14 @@ export const MapScreen: React.FC<MapScreenProps> = ({
 
   // Для шапки: «⚡ могут сейчас» — первыми, лица с фото
   const freeNowCount = users.filter((u) => isAvailableNow(u)).length;
+  const isNewYear = !poll && Date.now() < Date.parse('2027-01-02T00:00:00+03:00');
+  const rotateCaption = Boolean(pollLeader) || (isNewYear && freeNowCount > 0);
+  const [showNow, setShowNow] = useState(false);
+  useEffect(() => {
+    if (!rotateCaption) return;
+    const timer = window.setInterval(() => setShowNow((value) => !value), 3000);
+    return () => window.clearInterval(timer);
+  }, [rotateCaption]);
   const nearbyFaces = [...users]
     .filter((u) => u.avatarUrl)
     .sort((a, b) => Number(isAvailableNow(b)) - Number(isAvailableNow(a)))
@@ -427,8 +428,8 @@ export const MapScreen: React.FC<MapScreenProps> = ({
                       {peopleCount.toLocaleString('ru-RU')} с нами
                     </button>
                     <div className="mt-0.5 h-[18px] flex items-center min-w-0">
-                      {!poll && Date.now() < Date.parse('2027-01-02T00:00:00+03:00') ? (
-                        <span className="text-cap font-bold leading-[18px] text-zine-terracotta">С 🎄НГ!</span>
+                      {isNewYear && (!rotateCaption || !showNow) ? (
+                        <span key="greeting" className="fade-swap text-cap font-bold leading-[18px] text-zine-terracotta">С 🎄НГ!</span>
                       ) : isPollPending ? (
                         // Опрос: плашка-кнопка, чтобы заметили; спрашиваем по-человечески
                         <button
@@ -440,7 +441,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
                         >
                           {poll?.pill || POLL_TEXTS.headerPill}
                         </button>
-                      ) : pollLeader && isLeaderShown ? (
+                      ) : pollLeader && !showNow ? (
                         // Проголосовал: куда пока идут донаты; нажал — итоги (строго в 1 строку, чтобы шапка не дёргалась)
                         <button
                           key="leader"
@@ -453,7 +454,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
                           {pollLeader}
                         </button>
                       ) : (
-                        <span key="now" className={`${pollLeader ? 'fade-swap ' : ''}block max-w-full text-cap leading-[18px] text-zine-inkMuted whitespace-nowrap truncate`}>
+                        <span key="now" className={`${rotateCaption ? 'fade-swap ' : ''}block max-w-full text-cap leading-[18px] text-zine-inkMuted whitespace-nowrap truncate`}>
                           {freeNowCount > 0 ? `⚡ ${freeNowCount} хочет сейчас` : 'загляни к ним'}
                         </span>
                       )}
