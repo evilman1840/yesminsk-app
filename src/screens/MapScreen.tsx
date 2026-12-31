@@ -15,6 +15,7 @@ import { PlaceSheet } from '../components/places/PlaceSheet';
 import { PlaceTypeFilter } from '../components/places/PlaceTypeFilter';
 import { telegramService } from '../services/telegram';
 import { useMapPhotos } from '../components/map/useMapPhotos';
+import { usePlus } from '../plus/context';
 import { ui } from '../i18n/translate';
 import { MinskMap } from '../components/map/MinskMap';
 import { LiveStatusAnnouncement } from '../components/map/LiveStatusAnnouncement';
@@ -48,6 +49,7 @@ export interface MapScreenProps {
     bio?: string;
     age?: string | number;
     isProfileActive?: boolean;
+    mapHidden?: boolean;
     liveStatus?: LiveStatus | null;
     shownCoordinates?: [number, number] | null;
     locationManual?: boolean;
@@ -272,7 +274,9 @@ export const MapScreen: React.FC<MapScreenProps> = ({
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
   const activeFilters = countActiveFilters(peopleFilters, myPrefs);
   const photoOnly = Boolean(currentUser?.photoOnly);
-  const { visible: users, reset: retryPhotos, unavailable } = useMapPhotos(rawUsers, photoOnly);
+  // Анкеты из ленты могут прийти без метки. Не подставляем им центр города.
+  const withMarkers = useMemo(() => rawUsers.filter(u => u.coordinates?.length === 2), [rawUsers]);
+  const { visible: users, reset: retryPhotos, unavailable } = useMapPhotos(withMarkers, photoOnly);
   const statusRevision = useLiveStatusExpiry(users, peopleFilters.liveStatusOnly);
   const prefsKey = JSON.stringify(myPrefs); // myPrefs приходит новым объектом на каждый рендер App
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -303,7 +307,9 @@ export const MapScreen: React.FC<MapScreenProps> = ({
     .filter((u) => u.avatarUrl)
     .sort((a, b) => Number(isAvailableNow(b)) - Number(isAvailableNow(a)))
     .slice(0, 3); // четвёртое место в ряду — кнопка «Позвать друзей»
-  const isVisible = currentUser?.isProfileActive !== false;
+  const { hidden: incognito } = usePlus();
+  const profileVisible = currentUser?.isProfileActive !== false && !incognito;
+  const isVisible = profileVisible && !currentUser?.mapHidden;
   const promo = useMapCard(!selectedEvent && !selectedPlace && !initialPlaceId && !isStatusEditorOpen &&
     !isLocationSheetOpen && !isMySheetOpen && !isDonateOpen && !isFiltersOpen && !isPicking &&
     !isEventsList && !isPlaces && !belarusView ? updatePost : undefined);
@@ -472,10 +478,10 @@ export const MapScreen: React.FC<MapScreenProps> = ({
             ) : (
               <button
                 onClick={onOpenProfile}
-                className="flex-1 min-w-0 h-10 px-3 rounded-full bg-zine-plum/10 text-zine-plum text-cap font-bold flex items-center gap-1.5 cursor-pointer"
+                className="flex-1 min-w-0 min-h-11 px-3 rounded-full bg-zine-plum/10 text-zine-plum text-cap font-bold flex items-center gap-1.5 cursor-pointer transition-transform active:scale-[0.98]"
               >
                 <EyeOff size={16} className="shrink-0" />
-                <span className="truncate">Тебя не видно · включить</span>
+                <span className="truncate">{incognito ? 'Инкогнито' : profileVisible ? 'Метка скрыта' : 'Анкета скрыта'}</span>
               </button>
             )}
 
@@ -744,7 +750,8 @@ export const MapScreen: React.FC<MapScreenProps> = ({
         <LiveStatusAnnouncement key={currentUser.telegramId} userId={currentUser.telegramId} onTry={openStatusEditor} />}
 
       {isStatusEditorOpen && (
-        <LiveStatusEditor status={currentUser?.liveStatus} visible={isVisible} onSave={onSaveLiveStatus}
+        <LiveStatusEditor status={currentUser?.liveStatus} visible={profileVisible} mapHidden={currentUser?.mapHidden} onSave={onSaveLiveStatus}
+          events={events} onOpenMeetup={setSelectedEvent}
           onClose={() => setIsStatusEditorOpen(false)}
           activityUnread={activityUnread}
           onOpenActivity={() => { setIsStatusEditorOpen(false); onOpenActivity(); }}
@@ -771,11 +778,12 @@ export const MapScreen: React.FC<MapScreenProps> = ({
           <div className={`mt-4 p-3.5 rounded-zine-sm flex items-center gap-3 text-sm2 ${isVisible ? 'bg-zine-sage/15 text-zine-ink' : 'bg-zine-plum/10 text-zine-ink'}`}>
             {isVisible ? <Eye size={22} className="text-zine-sage shrink-0" /> : <EyeOff size={22} className="text-zine-plum shrink-0" />}
             <span>
-              {!isVisible
-                ? 'Режим невидимки: другие тебя не видят.'
+              {incognito ? 'Включено инкогнито. Тебя нет на карте и в «Людях».'
+                : !profileVisible ? 'Твоя анкета скрыта и на карте, и в «Людях».'
+                : !isVisible ? 'Свою метку видишь только ты. В «Людях» анкета видна.'
                 : currentUser.locationManual
                 ? 'Тебя видят на карте в выбранной тобой точке. Точный адрес скрыт.'
-                : 'Тебя видят на карте. Точный адрес скрыт: метка смещена на 500-800 м.'}
+                : 'Тебя видят на карте. Метка смещена на 500-800 м.'}
             </span>
           </div>
 

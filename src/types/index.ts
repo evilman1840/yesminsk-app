@@ -168,7 +168,7 @@ export interface UserProfile {
   openToCasual?: boolean;    // приватная отметка в своей анкете: «🔥 Близость без обязательств»
   casualPace?: CasualPace;   // выбранный темп близости в своей анкете
   mutualSerious?: boolean;   // приходит с сервера только когда «❤️ Серьёзные отношения» отмечено у обоих
-  coordinates: [number, number]; // [lat, lng]
+  coordinates?: [number, number]; // [lat, lng], отсутствуют при скрытой метке
   areaName?: string;
   frequentCityIds?: string[];
   cityId?: string;
@@ -196,6 +196,7 @@ export interface UserProfile {
   sharedAnswers?: Pick<Questionnaire, 'topics' | 'companySizes' | 'budget'>;
   wishKinds?: { kind: string; sport?: string; name: string }[]; // общие «Хочу сходить» — нажать и увидеть, кто ещё хочет (у «Своего» текст в sport)
   photos?: string[];        // ещё до 5 фото в анкете (адреса на сервере)
+  plusLook?: { material: 'cotton' | 'linen' | 'tram' | 'kraft'; badge: boolean };
   anyaPlaster?: AnyaPlasterPublic; // Пластырь от Ани и цветные закладки (приходит только когда включено)
 }
 

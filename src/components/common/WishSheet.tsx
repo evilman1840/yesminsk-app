@@ -13,6 +13,7 @@ import { getSavedUserCity } from '../../config/belarusCities';
 import { askBotAccess } from '../../services/botAccess';
 import { MeetupSuggestionRows } from './MeetupSuggestionRows';
 
+const lateInMinsk = () => new Date(Date.now() + 3 * 3600000).getUTCHours() >= 20;
 const WINDOWS: WishWindow[] = ['today', 'tomorrow', 'weekend', 'week'];
 // Счётчики этих желаний не показываем на карточках мест
 export const DELICATE_KINDS = ['support'];
@@ -48,12 +49,14 @@ export const WishSheet: React.FC<{
   onOpenEventById?: (eventId: string) => void;
   onAnyaPlanChanged?: (res: AnyaWeeklyPlanResponse) => void;
   presetKind?: string | null;
+  presetSport?: string | null;
+  onCreated?: (wish: WishItem) => void;
   presetWindow?: WishWindow | null;
   quick?: boolean;
   focusMine?: boolean;
   focusWishId?: string;
 }> = ({ places = [], presetPlace, onClose, onChanged, onOpenPeople, onOpenKind, onOpenMeetup, onOpenEventById, onAnyaPlanChanged,
-  presetKind = null, presetWindow = null, quick: quickStart = false, focusMine, focusWishId }) => {
+  presetKind = null, presetSport = null, onCreated, presetWindow = null, quick: quickStart = false, focusMine, focusWishId }) => {
   const [page, setPage] = useState<Page>(focusMine || focusWishId ? 'mine' : presetKind ? 'details' : 'all');
   const [templates, setTemplates] = useState(cachedTemplates());
   const [data, setData] = useState<Wishes | null>(null);
@@ -63,8 +66,8 @@ export const WishSheet: React.FC<{
   const [expanded, setExpanded] = useState(false);
   const [quick, setQuick] = useState(quickStart && Boolean(presetKind));
   const [kind, setKind] = useState(presetKind);
-  const [sport, setSport] = useState<string | null>(null);
-  const [custom, setCustom] = useState('');
+  const [sport, setSport] = useState<string | null>(presetKind === CUSTOM_TEMPLATE ? null : presetSport);
+  const [custom, setCustom] = useState(presetKind === CUSTOM_TEMPLATE ? presetSport || '' : '');
   const [time, setTime] = useState(presetWindow);
   const [place, setPlace] = useState(presetPlace ?? null);
   const [query, setQuery] = useState('');
@@ -104,6 +107,15 @@ export const WishSheet: React.FC<{
   const pickedOption = field?.options.find(o => o.value === sport);
   const isCustom = kind === CUSTOM_TEMPLATE;
   const canChooseTime = isCustom ? custom.replace(/[^a-zа-яё]/gi, '').length >= 2 : Boolean(tpl && (!field || sport));
+  // Минск, UTC+3. До последнего автоматического варианта в 22:00
+  // нужно строго больше двух часов. Ручной поиск на сегодня остаётся.
+  const [late, setLate] = useState(lateInMinsk);
+  useEffect(() => {
+    const refresh = () => setLate(lateInMinsk());
+    const timer = window.setInterval(refresh, 30000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
+  }, []);
   const instant = quick && !isCustom && !presetWindow;
   const others = (data?.summary ?? []).filter(s => s.count > Number(s.includesMe) &&
     (!presetPlace || (s.placeId === presetPlace.id && !DELICATE_KINDS.includes(s.kind)))).sort((a,b) => b.count - a.count);
@@ -193,6 +205,7 @@ export const WishSheet: React.FC<{
       const { wish } = await api.createWish(choice);
       telegramService.haptic('success');
       setSaved(wish);
+      onCreated?.(wish);
       setData(prev => prev && {
         ...prev,
         mine: [wish, ...prev.mine],
@@ -353,7 +366,7 @@ export const WishSheet: React.FC<{
           </p>}
           {isCustom && <div>
             <label className="font-bold">{T.customLabel}
-              <input autoFocus className="field mt-2" value={custom} maxLength={40} placeholder={T.customPlaceholder}
+              <input autoFocus={!presetSport} className="field mt-2" value={custom} maxLength={40} placeholder={T.customPlaceholder}
                 onChange={e => { setCustom(e.target.value); setError(''); }} />
             </label>
             <p className="mt-2 text-cap text-zine-inkMuted">{T.customHint}</p>
@@ -378,6 +391,7 @@ export const WishSheet: React.FC<{
           {(canChooseTime || isCustom) && <>
             <h4 className="font-serif font-bold text-lead">{instant ? T.quickHint : 'Когда тебе удобно?'}</h4>
             <div className="space-y-1.5">
+              {late && <p className="pb-2 text-sm2 text-zine-inkMuted">На сегодня бот уже не успеет предложить время. Можно выбрать завтра или посмотреть готовые Сходки на сегодня.</p>}
               {WINDOWS.map(w => {
                 const count = countAt(w);
                 return <button key={w} disabled={busy} aria-pressed={time === w}

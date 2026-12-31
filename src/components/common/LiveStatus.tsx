@@ -6,7 +6,10 @@ import { Drawer } from 'vaul';
 import { useBackButton } from '../../hooks/useTelegram';
 import { telegramService } from '../../services/telegram';
 import { offerPhrases, shortOffer, upperFirst, wantChips } from '../../texts/liveStatus';
-import type { LiveStatus } from '../../types';
+import type { AppEvent, LiveStatus } from '../../types';
+import { usePlus } from '../../plus/context';
+import { splitChips, wishIntents } from '../../plus/wishIntent';
+import { WishPilotCard } from '../../plus/WishPilot';
 
 export function currentLiveStatus(status?: LiveStatus | null) {
   return status && Date.parse(status.expiresAt) > Date.now() ? status : null;
@@ -76,15 +79,21 @@ function hoursUntilEvening(): number {
 }
 
 const hourMs = 3600000;
-export function LiveStatusEditor({ status, visible = true, onClose, onSave, onOpenActivity, activityUnread = 0 }: {
+export function LiveStatusEditor({ status, visible = true, mapHidden = false, onClose, onSave, events, onOpenMeetup, onOpenActivity, activityUnread = 0 }: {
   status?: LiveStatus | null;
   visible?: boolean;
+  mapHidden?: boolean;
+  events?: AppEvent[];
+  onOpenMeetup?: (event: AppEvent) => void;
   onClose: () => void;
   onSave: (want: string, offer: string, hours: number, alsoWantNow?: boolean) => Promise<{ pendingReview?: true }>;
   onOpenActivity?: () => void;
   activityUnread?: number;
 }) {
   const active = useLiveStatus(status);
+  const { enabled, hidden } = usePlus();
+  const pilot = enabled && !hidden && visible && events && onOpenMeetup;
+  const [submittedWant, setSubmittedWant] = useState('');
   const eveningHours = hoursUntilEvening();
   const quickDurations = [
     { label: '3 ч', value: 3 },
@@ -112,7 +121,7 @@ export function LiveStatusEditor({ status, visible = true, onClose, onSave, onOp
   const duration = Number(hours);
   const validDuration = Number.isInteger(duration) && duration >= 1 && duration <= 48;
 
-  useBackButton(open ? () => closeButton.current?.click() : null);
+  useBackButton(open && !submittedWant ? () => closeButton.current?.click() : null);
 
   const save = async (targetDuration: number) => {
     if (pending.current) return;
@@ -124,13 +133,16 @@ export function LiveStatusEditor({ status, visible = true, onClose, onSave, onOp
       if (pendingReview) toast('Статус скрыт до проверки', { style: toastStyle });
       else if (targetDuration) {
         toast.success(
-          alsoWantNow ? 'Планы на карте и ⚡ в «Людях» включены' : 'Планы на карте обновлены',
+          hidden || !visible ? 'Планы сохранены. Видимость не изменилась.'
+            : mapHidden ? 'Планы обновлены в анкете. Метка скрыта.'
+            : alsoWantNow ? 'Планы на карте и ⚡ в «Людях» включены' : 'Планы на карте обновлены',
           { style: toastStyle }
         );
       }
       else toast.success('Статус снят', { style: toastStyle });
       telegramService.haptic('success');
-      closeButton.current?.click();
+      if (targetDuration && !pendingReview && pilot && wishIntents(want).length) setSubmittedWant(want);
+      else closeButton.current?.click();
     } catch (err) {
       setFailure({ message: err instanceof Error ? err.message : 'Не удалось сохранить статус', clearing: targetDuration === 0 });
       telegramService.haptic('error');
@@ -145,6 +157,8 @@ export function LiveStatusEditor({ status, visible = true, onClose, onSave, onOp
     setHours(String(value));
     setCustomHours(false);
   };
+
+  if (submittedWant && pilot) return <WishPilotCard want={submittedWant} events={events} onOpenMeetup={onOpenMeetup} onClose={onClose} />;
 
   const headerButton = `relative grid h-11 w-11 shrink-0 place-items-center rounded-full text-zine-inkMuted hover:bg-zine-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-zine-terracotta ${press}`;
 
@@ -165,9 +179,10 @@ export function LiveStatusEditor({ status, visible = true, onClose, onSave, onOp
               <X size={21} aria-hidden />
             </Drawer.Close>
           </div>
-          <Drawer.Description className="mt-1 text-cap text-zine-inkMuted">{visible
-            ? 'Появится облачком у твоей метки на карте и в анкете.'
-            : 'Сейчас тебя не видно. Статус появится вместе с анкетой, если ты выйдешь из режима невидимки.'}
+          <Drawer.Description className="mt-1 text-cap text-zine-inkMuted">{hidden || !visible
+            ? 'Анкета скрыта с карты и из «Людей». Статус этого не изменит.'
+            : mapHidden ? 'Планы появятся в анкете. Метка на карте останется скрытой.'
+            : 'Появится облачком у твоей метки на карте и в анкете.'}
           </Drawer.Description>
         </div>
 
@@ -186,7 +201,7 @@ export function LiveStatusEditor({ status, visible = true, onClose, onSave, onOp
 
               {/* Живые чипы всегда открыты: 1 тап и готово */}
               <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label="Быстрые идеи">
-                {wantChips.map((chip) => {
+                {(enabled ? splitChips : wantChips).map((chip) => {
                   const selected = want.trim().toLowerCase() === chip.value.toLowerCase();
                   return (
                     <button
@@ -197,7 +212,7 @@ export function LiveStatusEditor({ status, visible = true, onClose, onSave, onOp
                         telegramService.haptic('selection');
                         setWant(selected ? '' : chip.value);
                       }}
-                      className={`min-h-[40px] px-3 py-1.5 rounded-full border text-cap font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${press} ${
+                      className={`min-h-11 px-3 py-1.5 rounded-full border text-cap font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${press} ${
                         selected
                           ? 'border-zine-terracotta bg-zine-terracotta/12 text-zine-terracotta font-bold'
                           : 'border-zine-border bg-zine-card text-zine-ink'
@@ -361,7 +376,7 @@ export function LiveStatusEditor({ status, visible = true, onClose, onSave, onOp
               disabled={saving || !validDuration || (!want.trim() && !offer.trim())}
               className={`min-h-12 w-full rounded-zine-sm bg-zine-terracotta px-3 font-bold text-white disabled:opacity-50 cursor-pointer ${press}`}
             >
-              {saving ? 'Сохраняем…' : failure && !failure.clearing ? 'Попробовать ещё раз' : active ? 'Обновить планы' : 'Показать на карте'}
+              {saving ? 'Сохраняем…' : failure && !failure.clearing ? 'Попробовать ещё раз' : active ? 'Обновить планы' : hidden || !visible || mapHidden ? 'Сохранить планы' : 'Показать на карте'}
             </button>
           </div>
         </form>

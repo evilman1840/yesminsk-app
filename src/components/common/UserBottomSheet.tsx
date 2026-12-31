@@ -22,6 +22,7 @@ import { ReactionButtons, ChatButton, ReactionType } from './Reactions';
 import { BottomSheet } from '../ui/BottomSheet';
 import { PhotoLightbox } from './PhotoLightbox';
 import { PhoenixWingButton } from '../plaster/AnyaPlasterOverlay';
+import { LookBadge, LookPatch, useDisplayedLook } from '../../plus/Look';
 import type { PlasterTabKey } from '../../types';
 import { ReportSheet, SafetyTipsSheet } from './ReportSheet';
 import { photoSrc } from './PhotoPicker';
@@ -88,6 +89,7 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({
   const commonGoals = goals.filter((g) => common.has(g.id));
 
   const gallery = [user.avatarUrl, ...(user.photos || []).map(photoSrc)];
+  const look = useDisplayedLook(user);
   const [photoIndex, setPhotoIndex] = useState(0);
   const galleryRef = useRef<HTMLDivElement>(null);
 
@@ -329,8 +331,10 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({
               </span>
             ) : null}
           </div>
+          {photoIndex === 0 && look && <LookBadge look={look} />}
         </div>
         <div className="absolute inset-x-0 bottom-0 px-4 pt-16 pb-4 bg-gradient-to-t from-black/80 via-black/40 to-transparent text-white pointer-events-none">
+          {photoIndex === 0 && look && <LookPatch look={look} user={user} />}
           {liveStatus && (
             <div className="mb-2.5">
               <LiveStatusText status={liveStatus} onPhoto />

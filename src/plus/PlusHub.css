@@ -1,0 +1,37 @@
+.gp-screen {
+  --paper:rgb(var(--c-paper)); --ink:rgb(var(--c-ink)); --raised:rgb(var(--c-card-elevated));
+  --rule:rgb(var(--c-border)); --muted:rgb(var(--c-ink-muted));
+  position:fixed; inset:0; z-index:9999; display:flex; flex-direction:column;
+  background:var(--paper); color:var(--ink); font-family:'Plus Jakarta Sans',sans-serif;
+  padding-top:max(env(safe-area-inset-top), var(--tg-safe-area-inset-top,0px));
+}
+.gp-screen > header { display:flex; flex:none; align-items:center; min-height:56px; padding:4px 10px; border-bottom:1px solid var(--rule) }
+.gp-screen h1,.gp-box h2,.gp-ticket h2 { font:700 20px/1.18 Lora,serif; overflow-wrap:anywhere }
+.gp-screen h1 { flex:1; padding-inline:8px }
+.gp-screen > header button { width:46px; height:46px; display:grid; place-items:center }
+.gp-scroll { overflow:auto; overscroll-behavior:contain; flex:1; padding:16px 14px max(34px,calc(20px + var(--tg-safe-area-inset-bottom,env(safe-area-inset-bottom)))); width:100%; max-width:540px; margin-inline:auto; }
+.gp-scroll > * + * { margin-top:14px }
+.gp-box,.gp-ticket { background:var(--raised); border:1px solid var(--rule); border-radius:20px; padding:18px; font-size:15px; line-height:1.45; overflow-wrap:anywhere }
+.gp-box > * + *,.gp-ticket > * + *,.gp-found > * + * { margin-top:12px }
+.gp-box p,.gp-ticket p { color:var(--muted) }
+.gp-box .gp-sign { font:700 24px/1.2 Caveat,cursive; color:var(--ink) }
+.gp-screen button { transition:transform .14s; touch-action:manipulation; cursor:pointer }
+.gp-screen button:active:not(:disabled) { transform:scale(.98) }
+.gp-screen button:disabled { opacity:.55; cursor:default }
+.gp-ticket { background:linear-gradient(115deg,rgb(var(--c-mustard)/.17),rgb(var(--c-blush)/.08)),var(--raised); border:1.5px dashed rgb(var(--c-mustard)/.7); transform:rotate(-.45deg) }
+.gp-ticket h2 { font-size:24px }
+.gp-stamp { display:inline-block; border-bottom:2px solid rgb(var(--c-mustard)); font:700 24px/1.1 Caveat,cursive; }
+.gp-btn { display:flex; align-items:center; justify-content:center; width:100%; min-height:48px; border-radius:14px; padding:10px 14px; background:var(--ink); color:var(--paper); font-size:15px; font-weight:700 }
+.gp-btn.inverse,.gp-box input { background:var(--raised); color:var(--ink); border:1px solid var(--rule) }
+.gp-menu { padding:4px 14px }
+.gp-line { display:flex; align-items:center; gap:12px; text-align:left; width:100%; padding:16px 0; min-height:52px; margin:0 }
+.gp-line + .gp-line { border-top:1px solid var(--rule) }
+.gp-line > span:first-child { font-size:23px }
+.gp-line > span:nth-child(2) { flex:1; min-width:0 }
+.gp-line small { display:block; font-size:13px; color:var(--muted); line-height:1.4; margin-top:3px }
+.gp-box input { width:100%; height:50px; border-radius:14px; padding-inline:10px; font-size:16px; margin-bottom:10px }
+.gp-found { border-top:1px dashed var(--rule); padding-top:14px }
+.gp-skeleton { background:rgb(var(--c-card)); height:60px; border-radius:14px; animation:pulse 1.6s ease infinite }
+.gp-error,.gp-scroll > .gp-skeleton { position:sticky; bottom:0; z-index:5; box-shadow:0 6px 24px rgb(var(--c-ink)/.1) }
+.gp-club img { float:right; margin:0 0 8px 8px; transform:rotate(8deg) }
+@media (prefers-reduced-motion:reduce) { .gp-screen button { transition:none } .gp-skeleton { animation:none } }

@@ -2,6 +2,8 @@ import { ui } from '../../i18n/translate';
 import React, { useId, useState } from 'react';
 import type { AnyaPlasterPublic, PlasterTabKey } from '../../types';
 import { telegramService } from '../../services/telegram';
+import { PlusPlaster, type Material } from './PlusFittingRoom';
+import { PLUS_ART } from '../../plus/Look';
 
 /**
  * Объёмный 3D-значок открытости «Крыло феникса с галочкой» (из 3 взлетающих перьев):
@@ -124,6 +126,7 @@ export const PhoenixWingButton: React.FC<{
 );
 
 interface AnyaPlasterOverlayProps {
+  material?: Material;
   plaster: AnyaPlasterPublic;
   onOpenTab: (tab: PlasterTabKey) => void;
   showCoachHint?: boolean;
@@ -139,6 +142,7 @@ interface AnyaPlasterOverlayProps {
  *   отрываются от пластыря и открывают свою карточку сразу в 1 касание.
  */
 export const AnyaPlasterOverlay: React.FC<AnyaPlasterOverlayProps> = ({
+  material,
   plaster,
   onOpenTab,
   showCoachHint = false,
@@ -378,6 +382,9 @@ export const AnyaPlasterOverlay: React.FC<AnyaPlasterOverlayProps> = ({
           className="relative w-full h-full block pointer-events-auto cursor-pointer active:scale-[0.986] transition-transform"
           style={{ zIndex: 4 }}
         >
+          {material && material !== 'cotton' ? (
+            <PlusPlaster kind={material} art={PLUS_ART} phrase={plaster.plasterPhrase} />
+          ) : <>
           <span
             aria-hidden="true"
             className="pointer-events-none absolute"
@@ -422,6 +429,7 @@ export const AnyaPlasterOverlay: React.FC<AnyaPlasterOverlayProps> = ({
           >
             {plaster.plasterPhrase}
           </span>
+          </>}
         </button>
       </div>
     </div>

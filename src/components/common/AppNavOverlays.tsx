@@ -1,4 +1,6 @@
+import { usePlus } from '../../plus/context';
 import { useLanguageAccess } from '../../i18n/language';
+import { MapVisibility, type SetMarker } from './MapVisibility';
 import { ui } from '../../i18n/translate';
 import { displayCity } from '../../config/belarusCities';
 import { LanguageSwitch } from '../ui/LanguageSwitch';
@@ -201,6 +203,7 @@ export const AppSideDrawer: React.FC<{
   onOpenCityPicker,
   contact,onOpenAdminEvents
 }) => {
+  const plusMenu = usePlus();
   const isAdmin = useIsAdmin();
   const reducedMotion = useReducedMotion();
   useBackButton(open ? onClose : null);
@@ -392,6 +395,8 @@ export const AppSideDrawer: React.FC<{
                   count={followingCount}
                   onClick={() => pick(onOpenMyAuthors)}
                 />
+                {plusMenu.accessible && <button className="w-full min-h-12 px-2 text-left font-bold text-zine-ink active:scale-[0.98] transition-transform"
+                  onClick={() => pick(() => plusMenu.open())}>{plusMenu.enabled ? '🎟️ ГУЛЯЙ+ и У Печки' : 'Настройки после теста'}</button>}
                 <DrawerSimpleRow
                   emoji="🙋"
                   element="menu_wishes"
@@ -525,6 +530,7 @@ export const ProfileAccountSheet: React.FC<{
     bio?: string;
     questionnaire?: Questionnaire;
     isProfileActive?: boolean;
+    mapHidden?: boolean;
     preferredGender?: PreferredGender;
     preferredAgeRange?: { min: number; max: number };
     liveStatus?: LiveStatus | null;
@@ -545,7 +551,7 @@ export const ProfileAccountSheet: React.FC<{
   onEditQuestionnaire: () => void;
   onFillMissing?: (section: MissingProfileSection) => void;
   onOpenQuestionnaireVideo?: () => void;
-  onToggleVisibility: (nextVisible: boolean) => Promise<void>;
+  onToggleVisibility: SetMarker;
   onAddToHome: () => void;
   onOpenHelp: () => void;
   onDeleteAccount: () => Promise<void>;
@@ -575,10 +581,9 @@ export const ProfileAccountSheet: React.FC<{
   onOpenPlasterManage,
   onOpenPlasterInterview
 }) => {
+  const plusAccount = usePlus();
   const activeStatus = useLiveStatus(user.liveStatus);
-  const isVisible = user.isProfileActive !== false;
   const canChooseLanguage = useLanguageAccess();
-  const [togglingVis, setTogglingVis] = useState(false);
   const [clearingStatus, setClearingStatus] = useState(false);
   const [badgesInfoOpen, setBadgesInfoOpen] = useState(false);
   const [donateOpen, setDonateOpen] = useState(false);
@@ -627,18 +632,6 @@ export const ProfileAccountSheet: React.FC<{
     return `${ui(g)} · ${min}-${max}`;
   })();
 
-  const handleVisClick = async () => {
-    if (togglingVis) return;
-    telegramService.haptic('selection');
-    setTogglingVis(true);
-    try {
-      await onToggleVisibility(!isVisible);
-    } catch {
-      toast('Не получилось переключить видимость. Попробуй ещё раз');
-    } finally {
-      setTogglingVis(false);
-    }
-  };
 
   const handleClearStatus = async () => {
     if (clearingStatus) return;
@@ -646,7 +639,7 @@ export const ProfileAccountSheet: React.FC<{
     setClearingStatus(true);
     try {
       await onClearStatus();
-      toast('Статус снят с карты');
+      toast('Статус снят');
     } catch {
       toast('Не получилось снять статус');
     } finally {
@@ -658,6 +651,11 @@ export const ProfileAccountSheet: React.FC<{
     <>
       <BottomSheet title="Мой профиль" headerAction={canChooseLanguage ? <LanguageSwitch /> : undefined} onClose={onClose}>
         <div className="space-y-3.5">
+          {plusAccount.accessible && <button type="button" className="flex items-center justify-between w-full min-h-12 gap-3 px-4 py-3 bg-zine-mustard/15 rounded-zine border border-zine-mustard/40 text-left text-zine-ink active:scale-[0.98] transition-transform"
+            onClick={() => { telegramService.haptic('light'); onClose(); plusAccount.open(); }}>
+            <span className="font-serif font-bold">{plusAccount.enabled ? '🎟️ ГУЛЯЙ+ и У Печки' : 'Настройки после теста'}</span>
+            <span className="text-sm2">{plusAccount.hidden ? 'Инкогнито' : 'Открыть'} ›</span>
+          </button>}
           {/* Шапка карточки аккаунта + кольцо заполненности + живые бейджики */}
           <div className="p-3 rounded-zine bg-zine-card border border-zine-border space-y-2">
             <div className="flex items-center gap-3">
@@ -996,7 +994,11 @@ export const ProfileAccountSheet: React.FC<{
             ) : (
               <>
                 <p className="text-xs text-zine-inkMuted leading-relaxed">
-                  Короткая фраза облачком у твоей метки на карте - куда зовёшь или чего хочется прямо сейчас.
+                  {plusAccount.hidden || user.isProfileActive === false
+                    ? 'Можно сохранить планы. Они не изменят видимость анкеты.'
+                    : user.mapHidden
+                    ? 'Расскажи в анкете, куда зовёшь или чего хочется прямо сейчас. Метка останется скрытой.'
+                    : 'Расскажи в анкете и на карте, куда зовёшь или чего хочется прямо сейчас.'}
                 </p>
                 <button
                   data-analytics="account_status"
@@ -1097,29 +1099,7 @@ export const ProfileAccountSheet: React.FC<{
               }}
             />
 
-            <button
-              type="button"
-              disabled={togglingVis}
-              onClick={handleVisClick}
-              className="w-full min-h-[54px] p-3.5 rounded-zine-sm bg-zine-card border border-zine-border flex items-center justify-between gap-2.5 text-left transition-transform active:scale-[0.98] cursor-pointer disabled:opacity-60"
-            >
-              <span className="flex items-center gap-3 min-w-0">
-                <span className="text-[20px] leading-none shrink-0" aria-hidden>{isVisible ? '👁' : '🙈'}</span>
-                <span className="min-w-0">
-                  <span className="block text-sm2 font-bold text-zine-ink leading-snug">Видимость на карте</span>
-                  <span className="block mt-0.5 text-xs text-zine-inkMuted leading-snug">
-                    {isVisible ? 'Тебя видят люди рядом' : 'Сейчас режим невидимки'}
-                  </span>
-                </span>
-              </span>
-              <span
-                className={`shrink-0 px-3 py-1 rounded-full text-xs font-extrabold ${
-                  isVisible ? 'bg-zine-sage text-white' : 'bg-zine-cardElevated border border-zine-border text-zine-inkMuted'
-                }`}
-              >
-                {isVisible ? 'Вкл' : 'Выкл'}
-              </span>
-            </button>
+            <MapVisibility user={user} onChange={onToggleVisibility} />
 
             <div className="pt-1">
               <button

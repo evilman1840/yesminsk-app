@@ -31,6 +31,8 @@ import { HelpLine } from '../components/common/HelpLine';
 import { PhotoPicker, PickedPhoto, photoFromUrl, photoSrc } from '../components/common/PhotoPicker';
 import { PHOTO_TEXTS } from '../texts/photos';
 import { BUDDY_TEXTS } from '../texts/buddies';
+import { WishPilotCard } from '../plus/WishPilot';
+import { trackPlus } from '../plus/tracking';
 import { WishSheet, DELICATE_KINDS } from '../components/common/WishSheet';
 import { pickReelWishes, reelSlotAfter } from '../utils/invitationSlots';
 import { InvitationReel } from '../components/common/WishReel';
@@ -276,7 +278,7 @@ export interface EventsScreenProps {
   myCoords?: [number, number]; // точка из анкеты [lat, lng]: расстояние до мест в форме сходки
   myGender?: string; // свой пол: «только девушки / мужчины» можно выбрать только свой
   myHostedCount?: number; // сколько состоявшихся сходок уже провёл(а) — опытным памятку новичка не показываем
-  initialWish?: { placeId?: string; mine?: boolean; kind?: string; wishId?: string } | null;
+  initialWish?: { placeId?: string; mine?: boolean; kind?: string; sport?: string | null; wishId?: string } | null;
   onInitialWishUsed?: () => void;
   onOpenWishPeople?: (item: WishSummaryItem) => void; // «76 человек хотят на кофе»: список людей, 👋 и «Позвать в компанию»
   onOpenWishMeetup?: (event: AppEvent) => void;
@@ -541,7 +543,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   // «Хочу сходить»: плашка в ленте и шторка
   const [isWishOpen, setIsWishOpen] = useState(false);
   // Шторка открыта с уже выбранным видом (чип, пустой фильтр): быстрый режим — осталось «когда»
-  const [wishPreset, setWishPreset] = useState<{ kind: string | null; window: WishWindow | null; quick: boolean } | null>(null);
+  const [wishPreset, setWishPreset] = useState<{ kind: string | null; sport?: string | null; window: WishWindow | null; quick: boolean } | null>(null);
   const openWish = (preset?: { kind: string | null; window?: WishWindow | null }, mine = false) => {
     telegramService.haptic('selection');
     setWishFocusMine(mine);
@@ -557,7 +559,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     setWishPlace((initialWish.placeId && places.find((p) => p.id === initialWish.placeId)) || null);
     setWishFocusMine(Boolean(initialWish.mine));
     setFocusedWishId(initialWish.wishId);
-    if (initialWish.kind) setWishPreset({ kind: initialWish.kind, window: null, quick: true });
+    setWishPreset(initialWish.kind ? { kind: initialWish.kind, sport: initialWish.sport, window: null, quick: !initialWish.sport } : null);
     setIsWishOpen(true);
     onInitialWishUsed?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -886,7 +888,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   }, [scrollToId]);
 
   // Одно открытие формы — для воронки «открыли → выбрали идею → опубликовали»
-  const formSession = useRef<{ id: string; done: boolean; invitation?: MeetupCreateRequest['invitation']; source?: MeetupFormSource } | null>(null);
+  const formSession = useRef<{ boardgamePilot?: boolean; id: string; done: boolean; invitation?: MeetupCreateRequest['invitation']; source?: MeetupFormSource } | null>(null);
   const track = (
     step: 'opened' | 'template' | 'published' | 'closed' | 'error',
     extra: { template?: string; source?: MeetupFormSource; closedAt?: 'pick' | 'form'; missing?: string[]; error?: string } = {}
@@ -1440,6 +1442,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
         // По этой сходке окно доната — только сейчас, при входе в приложение второй раз не покажем
         const createdId = created && String(created.id || created._id || '');
         if (createdId) markHostDonateSeen([createdId]);
+        if (createdId && formSession.current?.boardgamePilot && templateKey === 'boardgames') trackPlus('wish_host_created');
       }
 
       if (!editingEventId && formSession.current) {
@@ -1591,6 +1594,24 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
             </button>
           )}
         </div>
+
+        <WishPilotCard events={events} places={places} revision={myWishCount} onChanged={refreshWishes}
+          onOpenMeetup={event => setDetailsEventId(event.id)}
+          onDraft={templates?.some(t => t.key === 'boardgames') ? (draft, game, minPlayers, place) => {
+            openRequest({ template: 'boardgames', source: 'feed', place: place ? {
+              placeId: place.id, name: place.name, coordinates: place.coordinates, placeType: place.category
+            } : undefined });
+            if (formSession.current) formSession.current.boardgamePilot = true;
+            setTitle('🎲 ' + game);
+            setDescription('Встречу новичков у входа и объясню правила. Можно прийти без компании. ' +
+              (minPlayers === 3 ? 'Если соберёмся втроём, тоже сыграем.' : 'Для игры нужны все четверо.'));
+            setWelcome('Объясню правила на месте');
+            setWelcomesSolo(true);
+            setDateTime(toLocalInput(new Date(draft.at)));
+            setMaxParticipants('4');
+            setSmartGatherMode('basic');
+            setIsTemplateTextOpen(true);
+          } : undefined} />
 
         <div className="flex items-center justify-between gap-1">
           <div className="flex items-center min-w-0">
@@ -3135,6 +3156,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
           places={places}
           presetPlace={wishPlace}
           presetKind={wishPreset?.kind}
+          presetSport={wishPreset?.sport}
           presetWindow={wishPreset?.window}
           quick={wishPreset?.quick}
           focusMine={wishFocusMine}

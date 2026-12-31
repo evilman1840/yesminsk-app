@@ -5,7 +5,8 @@ import { QuestionnaireEditor } from '../profile/QuestionnaireEditor';
 import { Questionnaire, questionnaireCount, questionnaireComplete, legacyActivities, MissingProfileSection } from '../profile/questionnaire';
 import { SerialTvSlot } from '../serial/SerialBits';
 import React, { useState, useRef, useEffect } from 'react';
-import { Camera, Check, ArrowLeft, Upload, Link as LinkIcon, Loader2, Navigation, Eye, EyeOff } from 'lucide-react';
+import { Camera, Check, ArrowLeft, Upload, Link as LinkIcon, Loader2, Navigation } from 'lucide-react';
+import { MapVisibility, type SetMarker } from '../components/common/MapVisibility';
 import { AREA_GROUPS, RENAMED_AREAS } from '../config/areas';
 import { LegalSheet, LegalKind } from '../components/common/Legal';
 import { LEGAL_UI, PRIVACY } from '../texts/legal';
@@ -62,6 +63,7 @@ interface ProfileFormScreenProps {
     cityName?: string;
     isTourist?: boolean;
     isProfileActive?: boolean;
+    mapHidden?: boolean;
     isGuide?: boolean;
     guideAbout?: string;
     coordinates?: [number, number];
@@ -97,7 +99,6 @@ interface ProfileFormScreenProps {
     cityName?: string;
     cityCoords?: [number, number];
     isTourist: boolean;
-    isProfileActive: boolean;
     isGuide: boolean;
     guideAbout: string;
     coordinates?: [number, number];
@@ -114,6 +115,7 @@ interface ProfileFormScreenProps {
   focusSection?: MissingProfileSection | 'preferences' | null;
   focusNearby?: boolean; // открыли по «Настроить или выключить» из бота — сразу к блоку «Сходки рядом»
   onNearbyChange?: (next: NearbySettings) => void;
+  onToggleVisibility?: SetMarker;
   topPlasterSlot?: React.ReactNode;
 }
 
@@ -131,6 +133,7 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
   focusSection,
   focusNearby,
   onNearbyChange,
+  onToggleVisibility,
   onSetVent,
   onDeleteAccount,
   onAddToHome,
@@ -232,9 +235,6 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
     initialData?.coordinates
   );
 
-  const [isProfileActive, setIsProfileActive] = useState<boolean>(
-    initialData?.isProfileActive !== false
-  );
 
   const [isGuide, setIsGuide] = useState<boolean>(Boolean(initialData?.isGuide));
   const [guideAbout, setGuideAbout] = useState<string>(initialData?.guideAbout || '');
@@ -315,7 +315,7 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
 
   const photoIds = photos.map((p) => p.id).filter(Boolean);
 
-  const settingsSnapshot = JSON.stringify([isEmpath, photoOnly, goesWith, area, cityId, cityName, frequentCityIds, digest, isGuide, isProfileActive, isPhotoUploading ? null : photoIds]);
+  const settingsSnapshot = JSON.stringify([isEmpath, photoOnly, goesWith, area, cityId, cityName, frequentCityIds, digest, isGuide, isPhotoUploading ? null : photoIds]);
   const lastSavedSettings = useRef(settingsSnapshot);
   useEffect(() => {
     if (isFirstTime || settingsSnapshot === lastSavedSettings.current) return;
@@ -457,7 +457,6 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
         frequentCityIds,
         cityCoords,
         isTourist,
-        isProfileActive,
         isGuide: isGuide && !isTourist,
         guideAbout: guideAbout.trim(),
         coordinates
@@ -1142,32 +1141,7 @@ export const ProfileFormScreen: React.FC<ProfileFormScreenProps> = ({
 
           </ProfileGroup>
           <ProfileGroup title="Настройки приложения" summary="Видимость, подборки, сходки рядом, оформление и аккаунт" open={isFirstTime}>
-          {/* Видимость анкеты (режим невидимки) */}
-          {!isFirstTime && (
-            <button
-              type="button"
-              onClick={() => {
-                telegramService.haptic('selection');
-                setIsProfileActive((v) => !v);
-              }}
-              className={`w-full p-4 rounded-zine border flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
-                isProfileActive ? 'bg-zine-cardElevated border-zine-border' : 'bg-zine-plum/10 border-zine-plum/30'
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                {isProfileActive ? <Eye size={26} className="text-zine-sage shrink-0" /> : <EyeOff size={26} className="text-zine-plum shrink-0" />}
-                <div>
-                  <p className="text-body font-bold text-zine-ink">{isProfileActive ? 'Меня видно на карте' : 'Режим невидимки'}</p>
-                  <p className="text-sm2 text-zine-inkMuted">
-                    {isProfileActive ? 'Другие видят твою анкету' : 'Тебя не видно, но ты видишь других и можешь передавать привет'}
-                  </p>
-                </div>
-              </div>
-              <div className={`w-14 h-8 rounded-full p-1 transition-colors shrink-0 ${isProfileActive ? 'bg-zine-sage' : 'bg-zine-border'}`}>
-                <div className={`w-6 h-6 rounded-full bg-white shadow transition-transform ${isProfileActive ? 'translate-x-6' : 'translate-x-0'}`} />
-              </div>
-            </button>
-          )}
+          {!isFirstTime && initialData && onToggleVisibility && <MapVisibility user={initialData} onChange={onToggleVisibility} />}
 
           {/* Подборки от бота */}
           {!isFirstTime && (

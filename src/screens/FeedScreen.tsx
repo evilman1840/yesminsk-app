@@ -39,6 +39,8 @@ import { MeetupPostcard } from '../components/people/MeetupPostcard';
 import { SharedPeopleAnswers } from '../components/people/SharedPeopleAnswers';
 import { GameReel, GameLaunch, gameReelAllowed, gameReelOrder } from '../components/people/GameReel';
 import { AnyaPlasterOverlay, PhoenixWingButton } from '../components/plaster/AnyaPlasterOverlay';
+import { usePlus } from '../plus/context';
+import { LookBadge, LookPatch, useDisplayedLook } from '../plus/Look';
 import { AnyaSynergySheet, buildFeedSynergyMap, buildQuickSynergyPreview, type PairSynergyPreview } from '../components/plaster/AnyaPlasterSheet';
 import { PlasterInFeedCard } from '../components/plaster/AnyaOwnerSheets';
 import type { PlasterTabKey } from '../types';
@@ -163,6 +165,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   onOpenWingInfo,
   onStartPlasterInterview
 }) => {
+  const plusFeed = usePlus();
   const [plasterCoachSeen, setPlasterCoachSeen] = useState(() => {
     try { return localStorage.getItem('gulyai_plaster_coach_seen') === '1'; } catch { return false; }
   });
@@ -438,6 +441,11 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
           <SerialTvSlot />
         </div>
 
+        {plusFeed.enabled && tab === 'all' && <div className="mt-1 flex items-center gap-1">
+          <button type="button" className="min-h-[44px] px-3 rounded-full font-serif font-bold text-sm2 bg-zine-mustard/15 text-zine-ink active:scale-[0.98] transition-transform" onClick={() => { telegramService.haptic('light'); plusFeed.open(); }}>ГУЛЯЙ+</button>
+          <button type="button" className="min-h-[44px] flex-1 text-sm2 font-bold text-zine-ink active:scale-[0.98] transition-transform" onClick={() => { telegramService.haptic('light'); plusFeed.open('anya'); }}>Подборка Ани</button>
+          <button type="button" className="min-h-[44px] px-2 text-sm2 font-bold text-zine-ink active:scale-[0.98] transition-transform" onClick={() => { telegramService.haptic('light'); plusFeed.open('search'); }}>Поиск</button>
+        </div>}
         {/* Вторая строка только в «Рядом»: кнопка «Свободен сейчас», активная цель и фильтры */}
         {(tab === 'all' || activeGoal) && (
           <div className="mt-2 flex items-center justify-between gap-2">
@@ -859,6 +867,8 @@ export const PersonReel: React.FC<{
   // Главное фото и ещё до 5
   const gallery = [user.avatarUrl, ...(user.photos || []).map(photoSrc)];
   const [photoIndex, setPhotoIndex] = useState(0);
+  const displayedLook = useDisplayedLook(user);
+  const look = photoIndex === 0 ? displayedLook : undefined;
   const [photoOpen, setPhotoOpen] = useState(false);
   // Главное фото загрузилось — подгружаем только второе; остальные — когда начали листать.
   // Раньше качали все 5 фото каждой анкеты в ленте, даже если их не смотрели: лишний трафик
@@ -1042,12 +1052,14 @@ export const PersonReel: React.FC<{
             </button>
           </>
         )}
-        {statuses.length > 0 && <span className={`absolute ${anyaPlasterOpen && gallery.length > 1 ? 'top-5' : 'top-3'} left-3 z-20 max-w-[calc(100%-24px)] truncate h-8 px-3 rounded-full text-sm2 font-semibold flex items-center pointer-events-none ${statuses[0].cls}`}>{ui(statuses[0].text)}</span>}
+        {look?.badge && <div className={`absolute ${anyaPlasterOpen && gallery.length > 1 ? 'top-5' : 'top-3'} right-3 z-20 pointer-events-none`}><LookBadge look={look} /></div>}
+        {statuses.length > 0 && <span className={`absolute ${anyaPlasterOpen && gallery.length > 1 ? 'top-5' : 'top-3'} left-3 z-20 ${look?.badge ? 'max-w-[calc(100%-125px)]' : 'max-w-[calc(100%-24px)]'} truncate h-8 px-3 rounded-full text-sm2 font-semibold flex items-center pointer-events-none ${statuses[0].cls}`}>{ui(statuses[0].text)}</span>}
 
         {anyaPlasterOpen ? (
           photoIndex === 0 ? (
             user.anyaPlaster && onOpenPlaster ? (
               <AnyaPlasterOverlay
+                material={look?.material}
                 plaster={user.anyaPlaster}
                 onOpenTab={(t) => onOpenPlaster(user, t)}
                 showCoachHint={showFirstPlasterCoach}
@@ -1057,6 +1069,7 @@ export const PersonReel: React.FC<{
               <div className="absolute bottom-2.5 inset-x-3 z-20 pointer-events-none grid justify-items-start">
                 <LiveStatusText status={user.liveStatus} compact />
                 <MeetupExperience user={user} onPhoto />
+                {look && <LookPatch look={look} user={user} />}
               </div>
             )
           ) : photoIndex === 1 && user.bio?.trim() ? (
@@ -1158,6 +1171,7 @@ export const PersonReel: React.FC<{
           )
         ) : photoIndex === 0 && user.anyaPlaster && onOpenPlaster ? (
           <AnyaPlasterOverlay
+            material={look?.material}
             plaster={user.anyaPlaster}
             onOpenTab={(t) => onOpenPlaster(user, t)}
             showCoachHint={showFirstPlasterCoach}
@@ -1167,6 +1181,7 @@ export const PersonReel: React.FC<{
           <div className="absolute bottom-2.5 inset-x-3 z-20 pointer-events-none grid justify-items-start">
             <LiveStatusText status={user.liveStatus} compact />
             <MeetupExperience user={user} onPhoto />
+            {look && <LookPatch look={look} user={user} />}
           </div>
         )}
       </div>

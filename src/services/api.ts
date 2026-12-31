@@ -144,6 +144,10 @@ class ApiService {
     }, true);
   }
 
+  plus<T>(body: object, signal?: AbortSignal) {
+    return this.request<T>('/plus', { method: 'POST', body: JSON.stringify(body), signal }, true);
+  }
+
   contact<T>(body:object,signal?:AbortSignal) {
     return this.request<T>('/contact',{method:'POST',body:JSON.stringify(body),signal},true);
   }
@@ -384,6 +388,8 @@ class ApiService {
     isTourist?: boolean;
     coordinates?: [number, number];
     isProfileActive?: boolean;
+    mapHidden?: boolean;
+    resumeOffMap?: boolean;
     isGuide?: boolean;
     guideAbout?: string;
     photos?: string[];
@@ -781,9 +787,15 @@ class ApiService {
     await this.request('/users/me', { method: 'DELETE' });
   }
 
+  async plusSearch(filters: import('../plus/search').SearchFilters, countOnly: boolean, signal?: AbortSignal) {
+    return this.request<import('../plus/search').SearchResponse>('/plus/search', {
+      method: 'POST', body: JSON.stringify({ ...filters, countOnly }), signal
+    }, true);
+  }
+
   // Одна анкета по ссылке из сообщения бота
-  async getPublicUser(telegramId: number | string): Promise<UserProfile> {
-    return this.request<UserProfile>(`/users/${telegramId}/public`);
+  async getPublicUser(telegramId: number | string, fromPlus = false): Promise<UserProfile> {
+    return this.request<UserProfile>(`/users/${telegramId}/public${fromPlus ? '?from=plus' : ''}`);
   }
   // «Кто ещё хочет»: участники группы совпадения
   // Карточки, которые уже посмотрели в «Людях» — сервер опустит их ниже
@@ -831,6 +843,17 @@ class ApiService {
   }
 
   // «Хочу сходить»
+  async boardgamePilot(input: { action: 'load' | 'sync'; statusOnly?: boolean } | { action: 'open'; eventId: string; statusOnly?: boolean } | { action: 'answer'; eventId: string; attended: boolean }) {
+    return this.request<{
+      draft?: { at: string; placeId?: string };
+      eventIds?: string[];
+      checkIn?: { id: string; at: string; title: string };
+      outcomes?: Array<'wish_joined' | 'wish_cancelled' | 'wish_attended'>;
+      first?: boolean;
+      saved?: boolean;
+    }>('/wishes/boardgames', { method: 'POST', body: JSON.stringify(input) }, true);
+  }
+
   async getWishes(): Promise<{ mine: WishItem[]; summary: WishSummaryItem[]; windowCounts?: Pick<WishSummaryItem, 'kind' | 'sport' | 'timeWindow' | 'count'>[]; totalActive?: number; kindCounts?: Record<string, number>; maxActive: number; proposeAt?: number; stats?: MeetupStats }> {
     return this.request('/wishes');
   }

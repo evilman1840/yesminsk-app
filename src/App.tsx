@@ -33,6 +33,9 @@ import { FiveTopToasts, GlobalFiveSearchStrip, useFiveBeaconController } from '.
 import { GoTogetherContext } from './context/connect';
 import { DuelSheet, markCoinSeen } from './components/common/ConnectSheets';
 import { useContact, openContact, type Person as ContactPerson } from './contact/useContact';
+import { PlusContext, usePlusController } from './plus/context';
+import { trackPlus } from './plus/tracking';
+const PlusHub = React.lazy(() => import('./plus/PlusHub'));
 const NewYearStory = React.lazy(() => import('./newYear/NewYearStory'));
 const ContactSheet=React.lazy(()=>import('./contact/ContactSheet'));
 import type { DirectChatToastData } from './components/common/DirectChatSheet';
@@ -67,6 +70,7 @@ import {
   ProfileAvatarButton
 } from './components/common/AppNavOverlays';
 import { HostsSheet } from './components/common/HostBadges';
+import { syncBoardgameVisit } from './plus/wishVisits';
 import { LiveStatusEditor, currentLiveStatus } from './components/common/LiveStatus';
 import { readActivitySeen, markActivitySeen } from './utils/activitySeen';
 import { pickMeetupCallouts } from './components/map/MeetupCallout';
@@ -212,6 +216,7 @@ export const App: React.FC = () => {
     cityName: (typeof localStorage !== 'undefined' && localStorage.getItem('yesminsk_city_name')) || 'Минск',
     isTourist: false,
     isProfileActive: true,
+    mapHidden: false,
     isGuide: false,
     guideAbout: '',
     photos: [] as string[],
@@ -305,11 +310,15 @@ export const App: React.FC = () => {
       return true;
     }
   });
+  const fromPlus = useRef<number | null>(null);
   const [selectedUser, selectUser] = useState<UserProfile | null>(null);
   const [profileFromInbox, setProfileFromInbox] = useState(false);
   const setSelectedUser = useCallback((next: React.SetStateAction<UserProfile | null>, fromInbox = false) => {
     // Обновление уже открытой анкеты сохраняет источник. Новое открытие задаёт его заново.
-    if (typeof next !== 'function') setProfileFromInbox(fromInbox);
+    if (typeof next !== 'function') {
+      fromPlus.current = null;
+      setProfileFromInbox(fromInbox);
+    }
     selectUser(next);
   }, []);
   const [selectedGoal, setSelectedGoal] = useState<GoalFilter>('all');
@@ -328,6 +337,9 @@ export const App: React.FC = () => {
   const [hasContact,setHasContact]=useState(false);
   const [bannedDeleteOpen, setBannedDeleteOpen] = useState(false);
   const [deletedWhileBanned, setDeletedWhileBanned] = useState(false);
+  const plus = usePlusController(isMeLoaded && currentUser.hasAgreedToRules && currentUser.ageConfirmed &&
+    currentUser.profileCompleted && currentUser.legalVersion === LEGAL_VERSION &&
+    !['banned','deleted','onboarding'].includes(currentScreen) ? currentUser.telegramId : 0);
   const deleteAccountRequest = useRef<Promise<void> | null>(null);
   const isMeLoadedRef = useRef(false);
   useEffect(() => {
@@ -651,7 +663,7 @@ export const App: React.FC = () => {
       localStorage.setItem('yesminsk_home_tip_shown', '1');
     } catch (e) {}
   };
-  const [pendingWish, setPendingWish] = useState<{ placeId?: string; mine?: boolean; kind?: string; wishId?: string } | null>(null);
+  const [pendingWish, setPendingWish] = useState<{ placeId?: string; mine?: boolean; kind?: string; sport?: string | null; wishId?: string } | null>(null);
   const [wishMembersGroup, setWishMembersGroup] = useState<string | null>(null);
   const [wishKind, setWishKind] = useState<{ kind: string; sport?: string; iWant?: boolean; exact?: { window: WishWindow; placeId?: string | null; counter: string; includesMe: boolean } } | null>(null); // «Тоже хотят» из карточки в «Людях»
   const [pendingCreate, setPendingCreate] = useState<MeetupCreateRequest | null>(null);
@@ -1396,6 +1408,7 @@ export const App: React.FC = () => {
             cityName: me.cityName || 'Минск',
             isTourist: Boolean(me.isTourist),
             isProfileActive: me.isProfileActive !== false,
+            mapHidden: me.mapHidden === true,
             isGuide: Boolean(me.isGuide),
             guideAbout: me.guideAbout || '',
             photos: me.photos || [],
@@ -1766,7 +1779,6 @@ export const App: React.FC = () => {
     cityName?: string;
     cityCoords?: [number, number];
     isTourist?: boolean;
-    isProfileActive?: boolean;
     isGuide?: boolean;
     guideAbout?: string;
     coordinates?: [number, number];
@@ -1811,7 +1823,6 @@ export const App: React.FC = () => {
       cityName: formData.cityName,
       cityCoords: formData.cityCoords,
       isTourist: formData.isTourist,
-      isProfileActive: formData.isProfileActive,
       isGuide: formData.isGuide,
       guideAbout: formData.guideAbout,
       coordinates: coords
@@ -1987,7 +1998,13 @@ export const App: React.FC = () => {
     // 👋 — чтобы бот смог сообщить, когда ответят взаимно
     if (type === 'like') askBotAccess();
     try {
+      const viaAnya = plus.enabled && type === 'like' && fromPlus.current === user.telegramId;
       const result = await api.reactToUser(user.telegramId, type);
+      if (viaAnya) {
+        trackPlus('anya_wave');
+        if (result.isMatch) trackPlus('anya_mutual');
+        fromPlus.current = null;
+      }
       const id = user.telegramId;
 
       if (type === 'dislike') {
@@ -2139,6 +2156,7 @@ export const App: React.FC = () => {
       }
       setEvents(prev => prev.map(e => (e.id === event.id ? updated : e)));
       telegramService.haptic('success');
+      void syncBoardgameVisit(event.id);
       return updated;
     } catch (e: any) {
       telegramService.alert(e?.message || 'Не получилось изменить участие');
@@ -2367,9 +2385,14 @@ export const App: React.FC = () => {
     return { pendingReview };
   };
 
-  const handleToggleProfileVisibility = async (nextVisible: boolean) => {
-    await api.updateProfile({ isProfileActive: nextVisible });
-    setCurrentUser((prev) => ({ ...prev, isProfileActive: nextVisible }));
+  const handleToggleProfileVisibility = async (nextVisible: boolean, resumeProfile = false) => {
+    const mapHidden = resumeProfile || !nextVisible;
+    const { user } = await api.updateProfile(resumeProfile ? { resumeOffMap: true } : { mapHidden });
+    if (user?.mapHidden !== mapHidden || (resumeProfile && user.isProfileActive !== true)) {
+      throw new Error('Видимость не сохранилась');
+    }
+    setCurrentUser(prev => ({ ...prev, mapHidden, isProfileActive: user.isProfileActive !== false }));
+    if (resumeProfile) void plus.refresh().catch(() => undefined);
   };
 
   const forYouUnseenCount = forYouItems.filter((x) => !x.seen && !x.event.isJoined).length;
@@ -2421,7 +2444,7 @@ export const App: React.FC = () => {
     avatarUrl: currentUser.avatarUrl,
     name: currentUser.name,
     hasActiveStatus: Boolean(currentLiveStatus(currentUser.liveStatus)),
-    isVisible: currentUser.isProfileActive !== false
+    isVisible: currentUser.isProfileActive !== false && !currentUser.mapHidden && !plus.hidden
   };
   const availableNearbyCount = useMemo(() => {
     const localCount = peopleUsers.filter((u) => u.telegramId !== currentUser.telegramId && isAvailableNow(u)).length;
@@ -2655,6 +2678,7 @@ export const App: React.FC = () => {
     (!contactUnread || !!preview) && currentUser.ageConfirmed && currentUser.profileCompleted;
 
   return (
+    <PlusContext.Provider value={plus}>
     <OpenUserContext.Provider value={openUserById}>
     <OpenChatContext.Provider value={setDirectChatWith}>
     <FiveSearchContext.Provider value={fiveBeacon.ctx}>
@@ -2797,6 +2821,7 @@ export const App: React.FC = () => {
                   focusSection={focusProfileSection}
                   initialData={currentUser}
                   onSave={handleSaveProfile}
+                  onToggleVisibility={handleToggleProfileVisibility}
                   onPlacesChanged={fetchPlaces}
                   onEventsChanged={fetchEvents}
                   focusNearby={focusNearby}
@@ -3055,7 +3080,7 @@ export const App: React.FC = () => {
                 wantNowSlot={
                   <WantNowButton
                     availableUntil={currentUser.availableUntil}
-                    isVisible={currentUser.isProfileActive !== false}
+                    isVisible={currentUser.isProfileActive !== false && !plus.hidden}
                     onSet={handleSetAvailable}
                     onOpenProfile={() => handleNavigate('profile_edit')}
                     look="people"
@@ -3739,8 +3764,11 @@ export const App: React.FC = () => {
             <LiveStatusEditor
               status={currentUser.liveStatus}
               visible={currentUser.isProfileActive !== false}
+              mapHidden={currentUser.mapHidden}
               onClose={() => setIsGlobalStatusEditorOpen(false)}
               onSave={handleSaveLiveStatusGlobal}
+              events={events}
+              onOpenMeetup={setSharedEvent}
             />
           )}
 
@@ -4180,6 +4208,18 @@ export const App: React.FC = () => {
     </FiveSearchContext.Provider>
     </OpenChatContext.Provider>
     </OpenUserContext.Provider>
+    {plus.page && <React.Suspense fallback={<div className="fixed inset-0 z-[9999] p-5 bg-zine-paper">
+      <div className="h-40 bg-zine-card rounded-zine animate-pulse" />
+      <button className="min-h-12" onClick={plus.close}>Назад</button></div>}>
+      <PlusHub
+        user={{ ...currentUser, id: String(currentUser.telegramId), firstName: currentUser.name,
+          age: Number(currentUser.age), anyaPlaster: myAnyaPlaster && !myAnyaPlaster.hiddenByOwner ? myAnyaPlaster : undefined }}
+        onProfile={profile => { plus.close(); setSelectedUser(profile); fromPlus.current = profile.telegramId; }}
+        onWant={(kind, sport) => { plus.close(); openWishSheet({ kind, sport }); }}
+        onMeetups={() => { plus.close(); setIsNewspaperMode(false); handleNavigate('events'); }}
+      />
+    </React.Suspense>}
+    </PlusContext.Provider>
   );
 };
 
