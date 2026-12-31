@@ -26,7 +26,7 @@ const subFieldOf = (tpl?: EventTemplate | null) => {
 
 type Wishes = Awaited<ReturnType<typeof api.getWishes>>;
 type Page = 'all' | 'mine' | 'details' | 'places' | 'others' | 'saved';
-const primary = 'w-full min-h-[50px] px-3 rounded-zine-sm text-body font-bold bg-zine-terracotta text-white active:scale-[0.98] transition-transform disabled:bg-zine-card disabled:text-zine-inkMuted';
+const primary = 'w-full min-h-[50px] px-3 rounded-zine-sm text-body font-bold bg-zine-ink text-zine-paper active:scale-[0.98] transition-transform disabled:bg-zine-card disabled:text-zine-inkMuted';
 const row = 'w-full min-h-[48px] flex items-center justify-between gap-2 px-3 py-2 rounded-zine-sm text-left text-sm2 font-semibold transition-transform active:scale-[0.98]';
 const backStyle = 'min-h-[44px] flex items-center gap-1 text-sm2 font-bold text-zine-terracotta active:scale-[0.98] transition-transform';
 const tones = ['bg-zine-mustard/15','bg-zine-sage/15','bg-zine-terracotta/10','bg-zine-plum/10','bg-zine-sky/10','bg-zine-blush/15'];
@@ -51,12 +51,14 @@ export const WishSheet: React.FC<{
   presetKind?: string | null;
   presetSport?: string | null;
   onCreated?: (wish: WishItem) => void;
+  onReturn?: () => void;
+  returnLabel?: string;
   presetWindow?: WishWindow | null;
   quick?: boolean;
   focusMine?: boolean;
   focusWishId?: string;
 }> = ({ places = [], presetPlace, onClose, onChanged, onOpenPeople, onOpenKind, onOpenMeetup, onOpenEventById, onAnyaPlanChanged,
-  presetKind = null, presetSport = null, onCreated, presetWindow = null, quick: quickStart = false, focusMine, focusWishId }) => {
+  presetKind = null, presetSport = null, onCreated, onReturn, returnLabel, presetWindow = null, quick: quickStart = false, focusMine, focusWishId }) => {
   const [page, setPage] = useState<Page>(focusMine || focusWishId ? 'mine' : presetKind ? 'details' : 'all');
   const [templates, setTemplates] = useState(cachedTemplates());
   const [data, setData] = useState<Wishes | null>(null);
@@ -247,10 +249,11 @@ export const WishSheet: React.FC<{
     }
     return data?.windowCounts?.find(s => s.kind === kind && s.sport === sport && s.timeWindow === window)?.count ?? 0;
   };
-  const back = page === 'places' ? () => go('details') :
+  const returnToOffer = page === 'details' && kind === presetKind && onReturn;
+  const back = returnToOffer ? () => { tap(); onReturn(); } : page === 'places' ? () => go('details') :
     page === 'others' || page === 'details' || (page === 'mine' && !full) ? () => go('all') : undefined;
   const title = page === 'saved' ? 'Желание сохранено' : page === 'places' ? 'Где встретимся?' :
-    page === 'others' ? 'Уже хотят' : page === 'details' && isCustom ? '✍️ Своё' : page === 'details' && tpl ? `${tpl.emoji} ${label(tpl)}` : T.sheetTitle;
+    page === 'others' ? 'Уже хотят' : page === 'details' && isCustom ? (presetSport === 'квиз' && custom.trim() === 'квиз' ? '💡 Квиз' : '✍️ Своё') : page === 'details' && tpl ? `${tpl.emoji} ${label(tpl)}` : T.sheetTitle;
   const submit = isCustom || field ? T.submit : `Хочу ${tpl?.wishPhrase || ''}`;
   const total = (key: string) => !presetPlace && allowsCounts(key) ? data?.kindCounts?.[key] ?? 0 : 0;
   const kindsWithPeople = kinds.filter(t => total(t.key) > 0);
@@ -334,7 +337,7 @@ export const WishSheet: React.FC<{
         )}
         {back && page !== 'mine' && (
           <button disabled={busy} className={backStyle} onClick={back}>
-            <ChevronLeft size={17} />{page === 'places' ? 'К выбору времени' : 'Все желания'}
+            <ChevronLeft size={17} />{page === 'places' ? 'К выбору времени' : returnToOffer ? returnLabel : 'Все желания'}
           </button>
         )}
         {page === 'all' && <>

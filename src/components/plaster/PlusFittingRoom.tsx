@@ -30,7 +30,8 @@ type Props = {
   demo?: boolean;
 };
 
-function Swatch({ kind }: { kind: Material }) {
+function Swatch({ kind, art }: { kind: Material; art?: Props['art'] }) {
+  if (kind === 'kraft' && art?.seal) return <img alt="" className="fit-seal-sample" src={art.seal} draggable={false}/>;
   return <span aria-hidden className={'fit-swatch fit-' + kind}>
     {kind === 'linen' ? <Leaf size={22} /> : kind === 'tram' ? <Ticket size={22} /> :
       kind === 'kraft' ? <Flame size={22} /> : <span className="fit-weave" />}
@@ -109,12 +110,12 @@ export function PlusFittingRoom({ name, photo, phrase, tabs, caption, initial, a
     if (material !== 'cotton') onTrack?.(material === 'kraft' ? 'fit_seal' : material === 'tram' ? 'fit_tram' : 'fit_linen');
     telegramService.haptic('selection');
   };
-  return <section className="fit-room" aria-label="Примерочная">
+  return <section className="fit-room" aria-label="Примерочная" data-club={club && !requested && !compare}>
     <div className="fit-styles" aria-label="Материал">
       {(Object.keys(materials) as Material[]).map(k =>
         <button type="button" disabled={busy} key={k} aria-pressed={!compare && draft.material === k}
           onClick={() => select(k)}>
-          <Swatch kind={k}/><span>{materials[k]}</span>
+          <Swatch kind={k} art={art}/><span>{materials[k]}</span>
           {initial.material === k && <span className="fit-checked" aria-label="Сохранено"><Check size={12}/></span>}
         </button>)}
     </div>
@@ -136,7 +137,7 @@ export function PlusFittingRoom({ name, photo, phrase, tabs, caption, initial, a
               data-tab={i}
               aria-label={['Мой вайб', 'Я без маски', 'Ключ ко мне'][i]} aria-expanded={tab === i}
               onClick={() => setTab(tab === i ? null : i)}><Icon aria-hidden size={18} style={{marginTop: 4}}/></button>)}</div>}
-            <PlusPlaster kind={kind} art={art} phrase={phrase || name}/>
+            <PlusPlaster key={kind} kind={kind} art={art} phrase={phrase || name}/>
           </div>}
           {tab !== null && <button type="button" className="fit-postit" onClick={() => setTab(null)}>
             <X size={16}/>{tabs[tab]}</button>}
@@ -145,7 +146,7 @@ export function PlusFittingRoom({ name, photo, phrase, tabs, caption, initial, a
       <div className="fit-caption">
         <div><strong>{name}</strong><small>{view === 'inbox' ? 'Передаёт привет' : caption}</small></div>
         <button type="button" className="fit-compare" aria-pressed={compare} disabled={busy} onClick={toggle}>
-          <ArrowLeftRight size={16}/>{compare ? 'Примерка' : 'Сейчас'}
+          <ArrowLeftRight size={16}/>{compare ? 'К примерке' : 'Сравнить'}
         </button>
       </div>
       {view === 'profile' && tabs.some(Boolean) && <div className="fit-details">{tabs.find(Boolean)}</div>}
@@ -157,14 +158,14 @@ export function PlusFittingRoom({ name, photo, phrase, tabs, caption, initial, a
     <div className="fit-info">
       <div><strong>{kind === 'kraft' ? 'Сургуч Хранителя' : kind === 'tram' ? 'Билет трамвая №6' :
         kind === 'linen' ? 'Шалфейный лён' : 'Хлопок'}</strong>
-        <small>{kind === 'kraft' ? (canWearSeal ? 'Клуб «У Печки»' : '«У Печки» · только примерка') :
+        <small>{kind === 'kraft' ? (canWearSeal ? 'Клуб «У Печки»' : 'Только примерка') :
           kind === 'cotton' ? 'Обычная анкета' : 'ГУЛЯЙ+'}</small></div>
       {kind !== 'cotton' && !compare && <button type="button" className="fit-badge" disabled={busy}
         aria-pressed={draft.badge} onClick={() => { reset(); setDraft({...draft,badge:!draft.badge}); onTrack?.('fit_badge'); telegramService.haptic('selection'); }}>
         {draft.badge ? <Eye size={16}/> : <EyeOff size={16}/>}{draft.badge ? 'Скрыть знак' : 'Показать знак'}</button>}
     </div>
     {!demo && club && !compare && !requested && <div className="fit-club">
-      <strong>Миша готовит закрытый чат «У Печки ГУЛЯЙ!»</strong>
+      <strong>Закрытый чат «У Печки ГУЛЯЙ!»</strong>
       <label className="fit-consent">
         <input type="checkbox" checked={consent} disabled={busy} onChange={event => setConsent(event.target.checked)} />
         <span>Миша может прислать одно приглашение в тест клуба. Без оплаты и подписки.</span>
@@ -172,7 +173,7 @@ export function PlusFittingRoom({ name, photo, phrase, tabs, caption, initial, a
     </div>}
     {!native && <button type="button" className="fit-primary" disabled={disabled && !compare} onClick={submit}>{label}</button>}
     <div className="fit-message" role="status">{compare ? 'Так тебя видят сейчас' : error || message ? message :
-      demo ? 'Примерка только здесь. Анкета в ГУЛЯЙ! не изменится.' : club ? 'Сургуч пока можно только примерить.' :
+      demo ? 'Примерка только здесь. Анкета в ГУЛЯЙ! не изменится.' : club ? '' :
         'Оформление увидят только участники теста.'}</div>
   </section>;
 }

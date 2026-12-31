@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
+import { PlusHome, StoryLink } from './PlusHome';
 import { ArrowLeft, ChevronRight, X } from 'lucide-react';
 import { useBackButton } from '../hooks/useTelegram';
 import { api } from '../services/api';
@@ -13,8 +15,10 @@ import './PlusHub.css';
 
 type Props = {
   user: UserProfile;
+  viewingProfile?: boolean;
   onWant: (kind?: string, sport?: string) => void;
   onMeetups: () => void;
+  onQuestionnaire: () => void;
   onProfile: (profile: UserProfile) => void;
 };
 type Member = { id: number; name: string; username?: string; level: 'plus' | 'club' | null; until?: string; requested: boolean };
@@ -89,19 +93,28 @@ function Members() {
   </>;
 }
 
-export default function PlusHub({ user, onWant, onMeetups, onProfile }: Props) {
+export default function PlusHub({ user, viewingProfile, onWant, onMeetups, onQuestionnaire, onProfile }: Props) {
   const plus = usePlus();
   const { page, open, close } = plus;
   const [error, fail] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirm, ask] = useState(false);
+  const reduce = useReducedMotion();
+  const wasHome = useRef(false);
+  const oldScroll = useRef(0);
   const [seal, showSeal] = useState(false);
   const [last, retry] = useState<number>();
   const root = useRef<HTMLDivElement>(null);
-  const back = () => { tap(); if (page === 'home') close(); else { showSeal(false); open(); } };
-  useBackButton(page === 'fit' || page === 'stories' ? null : back);
+  const back = () => {
+    tap();
+    if (page === 'home') close();
+    else if (page === 'fit' && seal) { showSeal(false); open('club'); }
+    else open();
+  };
+  useBackButton(viewingProfile || page === 'fit' || page === 'stories' ? null : back);
   useEffect(() => {
-    root.current?.scrollTo(0,0); fail(''); ask(false); retry(undefined);
+    if (page === 'home') wasHome.current = true;
+    root.current?.scrollTo(0,page === 'home' ? oldScroll.current : 0); fail(''); ask(false); retry(undefined);
     if (page === 'club') trackPlus('club_chat');
   },[page]);
   async function run(fn: () => Promise<void>) {
@@ -117,85 +130,86 @@ export default function PlusHub({ user, onWant, onMeetups, onProfile }: Props) {
     if (root.current && root.current.dataset.page === page) onProfile(fresh);
   });
   if (!page) return null;
-  if (page === 'stories') return <PlusStories user={user} onClose={close}
+  if (page === 'stories') return <PlusStories user={user} onClose={() => wasHome.current ? open() : close()}
     onNavigate={target => open(target)} />;
   const price = plus.interest ? 'Отозвать согласие' : 'Сообщить мне один раз';
   const after = !plus.enabled;
-  return <div className="gp-screen" role="dialog" aria-modal="true" aria-label={pages[page]}>
+  return <div className="gp-screen" style={viewingProfile ? { display:'none' } : undefined} role="dialog" aria-modal="true" aria-label={pages[page]}>
     <header>
       <button type="button" aria-label={page === 'home' ? 'Закрыть' : 'Назад'} onClick={back}>{page === 'home' ? <X /> : <ArrowLeft />}</button>
       <h1>{after ? 'Настройки после теста' : pages[page]}</h1>
+      {page === 'home' && plus.enabled && <StoryLink />}
       {page !== 'home' && <button type="button" aria-label="Закрыть" onClick={close}><X size={20} /></button>}
     </header>
-    <div className="gp-scroll" ref={root} data-page={page}>
-      {page === 'home' && !after && <>
-        <section className="gp-ticket">
-          <div className="gp-stamp">{plus.level === 'club' ? '🔥 У Печки' : 'Закрытый тест'}</div>
-          <h2>{user.firstName}, что попробуем?</h2>
-          <p>{plus.expiresAt ? 'Бесплатно до ' + when(plus.expiresAt) + ' по Минску.' : 'У тебя открыт весь тест без срока.'} Без карты и списаний.</p>
-          <button className="gp-btn" onClick={() => { tap(); open('stories'); }}>Смотреть 5 сторис</button>
-        </section>
-        <section className="gp-box gp-menu">
-          <ListItem emoji="💌" title="Кого нашла Аня" text="Кого легко пропустить и с чего начать разговор" onClick={() => open('anya')} />
-          <ListItem emoji="🔎" title="Поиск по анкетам" text="Выбери занятие и уточни, с кем хочется встретиться" onClick={() => open('search')} />
-          <ListItem emoji="🎲" title="Собрать компанию" text="Выбери время для настолок или найди встречу" onClick={() => open('company')} />
-          <ListItem emoji="🎟️" title="Примерочная" text="Посмотри, как будет выглядеть твоя анкета" onClick={() => open('fit')} />
-          <ListItem emoji={plus.hidden ? '🫥' : '☀️'} title="Инкогнито и подъём" text={plus.hidden ? 'Инкогнито включено' : plus.boostUntil ? 'Подъём до ' + when(plus.boostUntil) : 'Выбери, когда тебя увидят'} onClick={() => open('visibility')} />
-          <ListItem emoji="🔥" title="У Печки ГУЛЯЙ!" text="Сургуч Хранителя и закрытый чат с Мишей" onClick={() => open('club')} />
-        </section>
-        {plus.owner && <button className="gp-btn inverse" onClick={() => { tap(); open('manage'); }}>Участники теста</button>}
-      </>}
+    <motion.div key={page} className="gp-scroll" ref={root} data-page={page}
+      onScroll={e => { if (page === 'home') oldScroll.current = e.currentTarget.scrollTop; }}
+      initial={reduce ? false : { opacity: 0.6, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ y: { type:'spring', stiffness:350, damping:30 }, opacity:{ duration:0.15 } }}>
+      {page === 'home' && !after && <PlusHome name={user.firstName} until={plus.expiresAt ? when(plus.expiresAt) : ''} />}
       {page === 'home' && after && <section className="gp-box">
         <h2>Тест завершён</h2><p>Все знакомства и переписки остались. Списаний нет.</p>
         {plus.requested && <button className="gp-btn inverse" disabled={busy} onClick={() => run(() => plus.notify('club',false))}>Отозвать заявку в клуб</button>}
       </section>}
       {page === 'home' && (!after || plus.interest) && <section className="gp-box">
-        <h2>Оставить ГУЛЯЙ+?</h2>
-        <p>Планирую цену 9,90 р. в месяц. {plus.interest ? 'При запуске придёт одно сообщение.' : 'Сообщить один раз, когда можно будет подключить? Это не подписка.'}</p>
+        <h2>ГУЛЯЙ+ после теста</h2>
+        <p>Ничего не спишется. Планирую цену 9,90 р. в месяц. {plus.interest ? 'При запуске придёт одно сообщение.' : 'Сообщить один раз, когда можно будет подключить? Это не подписка.'}</p>
         <button className="gp-btn inverse" disabled={busy} onClick={() => run(() => plus.notify('plus',!plus.interest))}>{price}</button>
       </section>}
       {page === 'company' && <>
-        <section className="gp-box">
-          <h2>🎲 Когда тебе удобно сыграть?</h2>
+        <section className="gp-box gp-invite">
+          <div className="gp-postcard"><img src="/plus/story-03-time.webp" alt="" /><span>Настолки</span></div>
+          <h2>Когда тебе удобно сыграть?</h2>
           <p>Выбери время в «Хочу сходить». Если рядом будет подходящая игра со свободным местом, покажу её в «Сходках».</p>
-          <p>Желание и запись бесплатны. У самой встречи может быть взнос.</p>
+          <p className="gp-hint">Запись бесплатная. На встрече может быть взнос.</p>
           {plus.hidden ? <p>В инкогнито личные предложения настолок выключены. В общей ленте можно найти встречу, но участники увидят тебя после записи.</p>
             : <button className="gp-btn" onClick={() => { tap(); onWant('boardgames'); }}>Хочу на настолки</button>}
           <button className="gp-btn inverse" onClick={() => { tap(); onMeetups(); }}>Посмотреть сходки</button>
         </section>
         <section className="gp-box">
           <h2>Хочешь собрать свой стол?</h2>
-          <p>Если в твоей анкете отмечены настолки, готовность организовать сходку и объяснить правила, проверю, кому ещё хочется сыграть. Когда рядом есть такое желание, в «Сходках» может появиться предложение собрать стол.</p>
-          <p>Время и место выбираешь ты. Без твоего подтверждения встреча не опубликуется.</p>
+          <p>Отметь в анкете три пункта. Если поблизости кто-то хочет играть, я смогу предложить тебе черновик встречи.</p>
+          <ul className="gp-points"><li>Настольные игры</li><li>Организовать сходку</li><li>Объяснить правила настольной игры</li></ul>
+          <p className="gp-hint">Публикуешь только ты, когда всё устроит.</p>
+          <button type="button" className="gp-btn inverse" onClick={() => { tap(); onQuestionnaire(); }}>Проверить мою анкету</button>
         </section>
       </>}
       {page === 'fit' && <Fitting user={user} onBack={back} previewSeal={seal} />}
       {(page === 'anya' || page === 'search') && <AnyaSearch key={page} initialFilters={page === 'search'}
         onProfile={u => void profile(u.telegramId)} onWant={onWant} />}
       {(page === 'visibility' || (after && plus.hidden)) && <section className="gp-box">
-        <h2>{plus.hidden ? 'Инкогнито включено' : 'Сначала решу, кому махнуть'}</h2>
-        <p>В инкогнито тебя нет в поиске, ленте и на карте. Анкету могут открыть те, кому ты отправляешь привет. Это касается и прошлых приветов.</p>
-        <p>На сходках и в чатах тебя по-прежнему видно. Ранее открытые карточки и фото могут сохраниться. После теста инкогнито останется, пока ты не выключишь его здесь.</p>
+        <div className="gp-mode"><span className="gp-thumb"><img src="/plus/story-04-incognito.webp" alt="" /></span>
+          <h2>Инкогнито<small role="status">{plus.hidden ? 'Включено' : 'Выключено'}</small></h2></div>
+        <ul className="gp-points">
+          <li>В этом режиме тебя нет на карте, в ленте и поиске.</li>
+          <li>Анкету могут открыть те, кому ты отправляешь привет. Прошлые приветы тоже считаются.</li>
+          <li>В чатах и на сходках тебя видно. Старые копии анкет и фото могут сохраниться.</li>
+        </ul>
+        <p className="gp-hint">Инкогнито останется и после теста, пока ты здесь его не выключишь.</p>
         {plus.boostUntil && <p>Включение инкогнито остановит подъём.</p>}
         <button className="gp-btn" disabled={busy} onClick={() => run(() => plus.setHidden(!plus.hidden))}>{plus.hidden ? 'Выключить инкогнито' : 'Включить инкогнито'}</button>
       </section>}
       {page === 'visibility' && <section className="gp-box">
-        <h2>Поднять анкету</h2>
-        <p>Раз в неделю до двух часов выше в ленте у участников теста, которым подходишь. Если никто не увидит карточку, попытка вернётся.</p>
+        <div className="gp-mode"><span className="gp-thumb"><img src="/plus/story-05-boost.webp" alt="" /></span>
+          <h2>Поднять анкету<small>Раз в неделю</small></h2></div>
+        <p>До двух часов твоя анкета будет выше в ленте у тех участников теста, которым подходишь. Если просмотров не будет, попытка вернётся.</p>
         {plus.boostTried && <p><b>Просмотров при подъёме · {plus.boostViews}</b></p>}
         {plus.boostUntil && <p>Подъём действует до {when(plus.boostUntil)}.</p>}
         {plus.boostNext && <p>Следующая попытка с {when(plus.boostNext)} при действующем доступе.</p>}
-        {plus.hidden || plus.paused ? <p>Сначала включи показ анкеты в «Людях» и выключи инкогнито.</p>
+        {plus.hidden || plus.paused ? <p className="gp-hint">{plus.paused ? 'Анкета скрыта. Проверить видимость можно в «Я».' : 'Чтобы поднять анкету, выключи инкогнито.'}</p>
           : !plus.boostNext && <button className="gp-btn" disabled={busy} onClick={() => confirm ? run(plus.boost) : ask(true)}>
             {confirm ? 'Да, начать подъём сейчас' : 'Поднять анкету'}</button>}
         {confirm && <button className="gp-btn inverse" onClick={() => ask(false)}>В другой раз</button>}
       </section>}
       {page === 'club' && <section className="gp-box gp-club">
-        <img src="/plus/seal.webp" width="72" height="72" alt="" />
-        <h2>Здесь можно собраться своим кругом</h2>
-        <p>Я готовлю для нас закрытый чат «У Печки ГУЛЯЙ!». Познакомимся, договоримся о встречах и вместе решим, что попробовать в приложении первым.</p>
-        <p className="gp-sign">🤗 Миша Спасатель</p>
-        <p>В клуб входят все возможности ГУЛЯЙ+ и сургуч Хранителя. Чат пока готовится, приглашения нет.</p>
+        <div className="gp-note">
+          <img src="/plus/seal.webp" width="72" height="72" alt="" />
+          <span className="gp-letter-note">Письмо от Миши</span>
+          <h2>Хочу собрать нас за одним столом</h2>
+          <p>Я готовлю для нас закрытый чат «У Печки ГУЛЯЙ!». Познакомимся, договоримся о встречах и вместе решим, что попробовать в приложении первым.</p>
+          <p className="gp-sign">🤗 Миша Спасатель</p>
+        </div>
+        <p>Уже сейчас в клубе есть весь ГУЛЯЙ+ и сургуч Хранителя для твоей анкеты.</p>
         <button className="gp-btn" onClick={() => { tap(); showSeal(true); open('fit'); }}>Примерить сургуч</button>
         {plus.level !== 'club' && <>
           <p>{plus.requested ? 'Заявка у Миши. Она даёт согласие на одно приглашение.' : 'Можно попросить одно приглашение в тест клуба. Доступ открывает Миша вручную.'}</p>
@@ -206,6 +220,6 @@ export default function PlusHub({ user, onWant, onMeetups, onProfile }: Props) {
       {busy && <div className="gp-skeleton" role="status" aria-label="Загружаю" />}
       {error && <section role="alert" className="gp-box gp-error">{error}
         <button className="gp-btn inverse" disabled={busy} onClick={() => last ? profile(last) : fail('')}>{last ? 'Попробовать ещё раз' : 'Понятно'}</button></section>}
-    </div>
+    </motion.div>
   </div>;
 }

@@ -1,0 +1,65 @@
+.as-search,.as-sheet {
+  --as-accent:color-mix(in srgb,rgb(var(--c-terracotta)) 68%,rgb(var(--c-ink)));
+  --as-line:rgb(var(--c-border));
+  --as-bg:rgb(var(--c-card-elevated));
+  --as-wash:rgb(var(--c-terracotta)/.1);
+  color:rgb(var(--c-ink));
+}
+.as-letter,.as-settings {
+  padding:18px 16px 10px;
+  background:linear-gradient(152deg,rgb(var(--c-mustard)/.08),transparent 42%),var(--as-bg);
+  border:1px solid var(--as-line);
+  border-radius:20px;
+  box-shadow:0 6px 12px rgb(var(--c-ink)/.045);
+}
+.as-search .as-primary { background:var(--ink); color:var(--paper); min-height:50px; border-radius:14px; font-size:16px }
+.as-search .as-link { color:var(--as-accent); padding-inline:0; font-size:14px }
+.as-summary,.as-from,.as-ask,.as-person,.as-row,.as-actions,.as-choice,.as-field,.as-flex {
+  display:flex; align-items:center; gap:12px; text-align:left; width:100%;
+}
+.as-summary { min-height:44px; margin-block:-7px 0; font-size:14px }
+.as-summary span,.as-field span { flex:1; min-width:0 }
+.as-summary b,.as-summary svg,.as-field svg { color:var(--as-accent); flex:none }
+.as-person { gap:18px; padding:4px 0 0 3px }
+.as-photo { width:42%; flex:none; transform:rotate(-3deg); background:var(--as-bg); position:relative; padding:5px; border:1px solid var(--as-line); box-shadow:0 4px 9px rgb(var(--c-ink)/.13); border-radius:9px }
+.as-photo img { width:100%; aspect-ratio: .9; object-fit:cover; background:var(--paper); border-radius:5px }
+.as-photo::after {
+  content:""; position:absolute; left:23%; top:-7px; width:54%; height:18px; transform:rotate(7deg);
+  background:repeating-linear-gradient(45deg, rgb(var(--c-mustard)/.6) 0 4px,rgb(var(--c-mustard)/.4) 4px 7px);
+}
+.as-name { min-width:0; display:grid; gap:10px; overflow-wrap:anywhere; font-size:15px; font-weight:600 }
+.as-name small,.as-field small,.as-note { color:rgb(var(--c-ink-muted)); font-size:14px; line-height:1.4; font-weight:500 }
+.as-name b { font:700 clamp(21px,6.1vw,27px)/1.13 Lora,serif }
+.as-avatar { width:50px; border-radius:50%; flex:none }
+.as-from { color:var(--as-accent); font:700 25px/1 Caveat,cursive; margin:18px 0 9px; gap:8px }
+.as-from .as-avatar { width:33px }
+.as-from::after { content:""; flex:1; border-top:1px dashed rgb(var(--c-mustard)/.7); margin-left:6px }
+.as-letter h3 { font:700 20px/1.2 Lora,serif }
+.as-letter .as-facts { margin:9px 0; font-size:16px; line-height:1.41 }
+.as-actions { gap:8px; margin-top:16px }
+.as-actions button:not(.as-primary),.as-row button {
+  display:grid; place-items:center; width:48px; height:48px; flex:none;
+  background:rgb(var(--c-card)); border-radius:50%; border:1px solid var(--as-line);
+}
+.as-settings { padding-block:4px 16px }
+.as-field { min-height:79px; padding-block:12px; font-weight:700; font-size:16px; border-bottom:1px solid var(--as-line) }
+.as-field small { display:block; margin-bottom:3px }
+.as-flex { min-height:52px; font-size:14px; gap:9px; line-height:1.32 }
+.as-flex span { width:20px; height:20px; border:1px solid var(--as-accent); border-radius:5px; color:var(--as-accent); display:grid; place-items:center; flex:none }
+.as-choice { margin:16px 0 12px; background:rgb(var(--c-card)); padding:4px; gap:2px; border-radius:14px }
+.as-choice button { flex:1; min-height:46px; font-weight:700; font-size:14px; border-radius:11px }
+.as-choice button[aria-pressed=true] { color:var(--as-accent); background:var(--as-bg); box-shadow:0 1px 5px rgb(var(--c-ink)/.12) }
+.as-settings .as-primary { margin-top:14px }
+.as-veil { position:fixed; inset:0; z-index:10100; background:rgb(var(--c-ink)/.36) }
+html.dark .as-veil { background:rgb(var(--c-paper)/.74) }
+.as-sheet { z-index:10101; position:fixed; inset:auto 0 0; max-width:540px; margin:auto; max-height:80dvh; display:flex; flex-direction:column; background:var(--as-bg); border-radius:24px 24px 0 0; padding:12px 18px max(16px,env(safe-area-inset-bottom),var(--tg-safe-area-inset-bottom,0px)); outline:none }
+.as-row { justify-content:space-between; margin-block:8px; flex:none }
+.as-options { overflow:auto; overscroll-behavior:contain }
+.as-options button { width:100%; min-height:50px; display:flex; justify-content:space-between; align-items:center; padding:10px 12px; border-radius:12px; text-align:left; font-size:16px }
+.as-options button[aria-pressed=true] { font-weight:700; color:var(--as-accent); background:var(--as-wash) }
+@media(prefers-reduced-motion:no-preference) {
+  .as-page { animation:as-flip .23s ease-out both }
+  .as-options button { transition:transform .15s }
+  .as-options button:active { transform:scale(.98) }
+  @keyframes as-flip { from { opacity:.15; transform:translateY(6px) rotate(-.6deg) } }
+}

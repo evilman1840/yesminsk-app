@@ -93,6 +93,7 @@ export function LiveStatusEditor({ status, visible = true, mapHidden = false, on
   const active = useLiveStatus(status);
   const { enabled, hidden } = usePlus();
   const pilot = enabled && !hidden && visible && events && onOpenMeetup;
+  const [allIdeas, setAllIdeas] = useState(false);
   const [submittedWant, setSubmittedWant] = useState('');
   const eveningHours = hoursUntilEvening();
   const quickDurations = [
@@ -118,6 +119,9 @@ export function LiveStatusEditor({ status, visible = true, mapHidden = false, on
   const offerId = useId();
   const reducedMotion = useReducedMotion();
 
+  const shortIdeas = ['на кофе', 'погулять', 'в кино', 'в настолки', 'на квиз'];
+  const ideas = !enabled ? wantChips : allIdeas ? splitChips :
+    splitChips.filter(c => shortIdeas.includes(c.value) || c.value === want.trim().toLowerCase());
   const duration = Number(hours);
   const validDuration = Number.isInteger(duration) && duration >= 1 && duration <= 48;
 
@@ -129,9 +133,10 @@ export function LiveStatusEditor({ status, visible = true, mapHidden = false, on
     setSaving(true);
     setFailure(null);
     try {
-      const { pendingReview } = await onSave(want, offer, targetDuration, alsoWantNow);
+      const { pendingReview } = await onSave(want, offer, targetDuration, visible && !hidden && alsoWantNow);
+      const offerWish = targetDuration && !pendingReview && pilot && wishIntents(want).length;
       if (pendingReview) toast('Статус скрыт до проверки', { style: toastStyle });
-      else if (targetDuration) {
+      else if (targetDuration && !offerWish) {
         toast.success(
           hidden || !visible ? 'Планы сохранены. Видимость не изменилась.'
             : mapHidden ? 'Планы обновлены в анкете. Метка скрыта.'
@@ -139,9 +144,9 @@ export function LiveStatusEditor({ status, visible = true, mapHidden = false, on
           { style: toastStyle }
         );
       }
-      else toast.success('Статус снят', { style: toastStyle });
+      else if (!targetDuration) toast.success('Статус снят', { style: toastStyle });
       telegramService.haptic('success');
-      if (targetDuration && !pendingReview && pilot && wishIntents(want).length) setSubmittedWant(want);
+      if (offerWish) setSubmittedWant(want);
       else closeButton.current?.click();
     } catch (err) {
       setFailure({ message: err instanceof Error ? err.message : 'Не удалось сохранить статус', clearing: targetDuration === 0 });
@@ -180,9 +185,9 @@ export function LiveStatusEditor({ status, visible = true, mapHidden = false, on
             </Drawer.Close>
           </div>
           <Drawer.Description className="mt-1 text-cap text-zine-inkMuted">{hidden || !visible
-            ? 'Анкета скрыта с карты и из «Людей». Статус этого не изменит.'
+            ? 'Тебя не видно на карте и в «Людях». Планы появятся, если вернёшь анкету до окончания статуса.'
             : mapHidden ? 'Планы появятся в анкете. Метка на карте останется скрытой.'
-            : 'Появится облачком у твоей метки на карте и в анкете.'}
+            : 'Планы будут видны в анкете и рядом с меткой на карте.'}
           </Drawer.Description>
         </div>
 
@@ -201,7 +206,7 @@ export function LiveStatusEditor({ status, visible = true, mapHidden = false, on
 
               {/* Живые чипы всегда открыты: 1 тап и готово */}
               <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label="Быстрые идеи">
-                {(enabled ? splitChips : wantChips).map((chip) => {
+                {ideas.map((chip) => {
                   const selected = want.trim().toLowerCase() === chip.value.toLowerCase();
                   return (
                     <button
@@ -214,7 +219,7 @@ export function LiveStatusEditor({ status, visible = true, mapHidden = false, on
                       }}
                       className={`min-h-11 px-3 py-1.5 rounded-full border text-cap font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${press} ${
                         selected
-                          ? 'border-zine-terracotta bg-zine-terracotta/12 text-zine-terracotta font-bold'
+                          ? 'border-zine-terracotta bg-zine-terracotta/15 text-zine-ink font-bold'
                           : 'border-zine-border bg-zine-card text-zine-ink'
                       }`}
                     >
@@ -223,6 +228,11 @@ export function LiveStatusEditor({ status, visible = true, mapHidden = false, on
                     </button>
                   );
                 })}
+                {enabled && <button type="button" aria-expanded={allIdeas} onClick={() => {
+                  telegramService.haptic('selection'); setAllIdeas(v => !v);
+                }} className={`min-h-11 rounded-full border border-dashed border-zine-inkMuted/50 px-3 text-cap font-bold text-zine-ink ${press}`}>
+                  {allIdeas ? 'Свернуть' : 'Ещё идеи'}
+                </button>}
               </div>
             </div>
 
@@ -274,7 +284,7 @@ export function LiveStatusEditor({ status, visible = true, mapHidden = false, on
                                 telegramService.haptic('light');
                                 setOffer(selected ? '' : phrase);
                               }}
-                              className={`min-h-[38px] rounded-full border px-3 text-cap font-semibold cursor-pointer ${press} ${
+                              className={`min-h-11 rounded-full border px-3 text-cap font-semibold cursor-pointer ${press} ${
                                 selected
                                   ? 'border-zine-sage bg-zine-sage/15 text-zine-ink'
                                   : 'border-zine-border bg-zine-card text-zine-inkMuted'
@@ -337,7 +347,7 @@ export function LiveStatusEditor({ status, visible = true, mapHidden = false, on
               </div>
             </fieldset>
 
-            <button
+            {visible && !hidden && <button
               type="button"
               role="switch"
               aria-checked={alsoWantNow}
@@ -348,13 +358,13 @@ export function LiveStatusEditor({ status, visible = true, mapHidden = false, on
               className={`flex min-h-[52px] w-full items-center justify-between gap-3 rounded-zine-sm border border-zine-border bg-zine-card px-3.5 py-2.5 text-left cursor-pointer ${press}`}
             >
               <span className="min-w-0">
-                <span className="block text-sm2 font-bold text-zine-ink">⚡ Поднять анкету в «Людях»</span>
-                <span className="mt-0.5 block text-cap text-zine-inkMuted">Заодно включит статус «Могу сейчас»</span>
+                <span className="block text-sm2 font-bold text-zine-ink">⚡ Могу сейчас</span>
+                <span className="mt-0.5 block text-cap text-zine-inkMuted">На это время анкета поднимется в «Людях»</span>
               </span>
-              <span aria-hidden className={`h-7 w-12 shrink-0 rounded-full p-0.5 transition-colors ${alsoWantNow ? 'bg-[#2FA36B]' : 'bg-zine-border'}`}>
-                <span className={`block h-6 w-6 rounded-full bg-white shadow transition-transform ${alsoWantNow ? 'translate-x-5' : 'translate-x-0'}`} />
+              <span aria-hidden className={`h-7 w-12 shrink-0 rounded-full p-0.5 transition-colors ${alsoWantNow ? 'bg-zine-sage' : 'bg-zine-inkMuted'}`}>
+                <span className={`block h-6 w-6 rounded-full bg-zine-cardElevated shadow motion-safe:transition-transform ${alsoWantNow ? 'translate-x-5' : 'translate-x-0'}`} />
               </span>
-            </button>
+            </button>}
 
             {active && (
               <button
@@ -374,7 +384,7 @@ export function LiveStatusEditor({ status, visible = true, mapHidden = false, on
               type="submit"
               aria-busy={saving}
               disabled={saving || !validDuration || (!want.trim() && !offer.trim())}
-              className={`min-h-12 w-full rounded-zine-sm bg-zine-terracotta px-3 font-bold text-white disabled:opacity-50 cursor-pointer ${press}`}
+              className={`min-h-12 w-full rounded-zine-sm bg-zine-ink px-3 font-bold text-zine-paper disabled:bg-zine-card disabled:text-zine-inkMuted cursor-pointer ${press}`}
             >
               {saving ? 'Сохраняем…' : failure && !failure.clearing ? 'Попробовать ещё раз' : active ? 'Обновить планы' : hidden || !visible || mapHidden ? 'Сохранить планы' : 'Показать на карте'}
             </button>

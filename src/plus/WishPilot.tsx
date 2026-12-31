@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { CalendarDays, ChevronRight, MapPin } from 'lucide-react';
+import { motion, useReducedMotion } from 'framer-motion';
 import { api } from '../services/api';
 import { telegramService } from '../services/telegram';
 import { BottomSheet } from '../components/ui/BottomSheet';
@@ -11,7 +12,7 @@ import { BoardgamePlan, recordVisitStages, rememberBoardgame } from './wishVisit
 import { WishIntent, wishIntents } from './wishIntent';
 
 const row = 'flex min-h-12 w-full items-center justify-between gap-2 rounded-zine-sm bg-zine-card px-4 py-2 text-left text-sm2 font-bold text-zine-ink transition-transform active:scale-[0.98] disabled:opacity-60';
-const primary = row + ' !justify-center !bg-zine-terracotta !text-zine-paper';
+const primary = row + ' !justify-center !bg-zine-ink !text-zine-paper';
 const when = (at: string) => new Date(at).toLocaleString('ru-RU', {
   timeZone: 'Europe/Minsk', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
 });
@@ -33,6 +34,7 @@ export function WishPilotCard(props: Props) {
 
 function Pilot({ events, places, onOpenMeetup, onDraft, want, onClose, onChanged, revision }: Props) {
   const status = want !== undefined;
+  const reduce = useReducedMotion();
   const intents = wishIntents(want || '');
   const games = intents.some(i => i.kind === 'boardgames');
   const [picked, setPicked] = useState<WishIntent>();
@@ -68,7 +70,12 @@ function Pilot({ events, places, onOpenMeetup, onDraft, want, onClose, onChanged
   const stage = checkIn ? undefined : event ? 'wish_card_seen' : offerDraft ? 'wish_host_seen' : undefined;
   const key = event?.id || offerDraft?.at;
   const waiting = !data && !failed && (!status || games);
-  const close = () => { setOpen(false); onClose?.(); };
+  const current = useRef(true);
+  useEffect(() => {
+    current.current = true;
+    return () => { current.current = false; };
+  }, []);
+  const close = () => { current.current = false; setOpen(false); onClose?.(); };
 
   useEffect(() => {
     if (status && !seen.current.has('offer')) {
@@ -93,7 +100,7 @@ function Pilot({ events, places, onOpenMeetup, onDraft, want, onClose, onChanged
     trackPlus('wish_intent_selected');
     setPicked(item);
   };
-  if (picked) return <WishSheet presetKind={picked.kind} presetSport={picked.sport} places={places}
+  if (picked) return <WishSheet onReturn={() => setPicked(undefined)} returnLabel={event ? 'К приглашению' : 'К планам'} presetKind={picked.kind} presetSport={picked.sport} places={places}
     onCreated={() => trackPlus('wish_created')}
     onOpenMeetup={e => { close(); onOpenMeetup(e); }}
     onChanged={onChanged} onClose={() => { setPicked(undefined); close(); }} />;
@@ -103,6 +110,7 @@ function Pilot({ events, places, onOpenMeetup, onDraft, want, onClose, onChanged
     setBusy(true);
     try {
       const r = await api.boardgamePilot({ action: 'open', eventId: e.id, statusOnly: status });
+      if (!current.current) return;
       rememberBoardgame(e.id);
       if (r.first) trackPlus('wish_card_opened');
       telegramService.haptic('selection');
@@ -120,6 +128,7 @@ function Pilot({ events, places, onOpenMeetup, onDraft, want, onClose, onChanged
     try {
       const result = await api.boardgamePilot({ action: 'answer', eventId: checkIn.id, attended });
       recordVisitStages(result);
+      if (!current.current) return;
       telegramService.haptic('success');
       setData(prev => ({ ...prev, checkIn: undefined }));
       close();
@@ -130,54 +139,61 @@ function Pilot({ events, places, onOpenMeetup, onDraft, want, onClose, onChanged
   const error = <button className={row} onClick={() => { setFailed(false); setRetry(n => n + 1); }}>
     Не удалось проверить Сходки. Повторить
   </button>;
-  const skeleton = <div role="status" aria-label="Ищу подходящую встречу" className="h-12 w-full animate-pulse rounded-zine-sm bg-zine-card" />;
+  const skeleton = <div role="status" aria-label="Ищу подходящую встречу" className={(open ? 'h-40' : 'h-12') + ' w-full motion-safe:animate-pulse rounded-zine-sm bg-zine-card'} />;
 
   if (!open) {
     if (waiting) return skeleton;
     if (failed) return error;
     if (!checkIn && !event && !offerDraft) return null;
-    return <button ref={card} className={row + ' !bg-zine-mustard/25'} onClick={() => { telegramService.haptic('selection'); setOpen(true); }}>
+    return <button ref={card} className={row + ' !bg-zine-mustard/25'} onClick={() => { telegramService.haptic('selection'); current.current = true; setOpen(true); }}>
       <span className="min-w-0 truncate">🎲 {checkIn ? 'Получилось прийти на настолки?' : event ? 'Можно на настолки · ' + when(event.dateTime) : 'Соберёшь стол на четверых?'}</span>
       <ChevronRight className="shrink-0" size={18} />
     </button>;
   }
 
-  return <BottomSheet title={status ? 'Статус сохранён' : checkIn ? 'Как всё прошло?' : event ? 'Есть место за столом' : 'Настолки на четверых'} onClose={close}>
-    <div className="space-y-3 pb-3 text-sm2 text-zine-ink">
+  return <BottomSheet title={checkIn ? 'Как всё прошло?' : event ? 'Есть место за столом' : status ? 'Планы сохранены' : 'Настолки на четверых'} onClose={close}>
+    <motion.div key={waiting ? 'loading' : 'ready'} initial={reduce ? false : { opacity: 0.4, y: 8 }} animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: reduce ? 0 : 0.18 }} className="space-y-3 pb-3 text-sm2 text-zine-ink [overflow-wrap:anywhere]">
       {waiting && skeleton}
       {failed && error}
       {checkIn ? <>
         <p className="font-serif text-lead font-bold">{checkIn.title}</p>
-        <p>{when(checkIn.at)}. Получилось прийти на эту встречу?</p>
+        <p className="text-zine-inkMuted">{when(checkIn.at)}</p><p>Получилось прийти на эту встречу?</p>
         <button className={primary} disabled={busy} onClick={() => void answer(true)}>Да, получилось</button>
         <button className={row} disabled={busy} onClick={() => void answer(false)}>Нет, не получилось</button>
       </> : event ? <>
-        <div className="space-y-2 rounded-zine bg-zine-card p-4">
-          <h3 className="font-serif text-lead font-bold">🎲 {event.title}</h3>
-          <p>{when(event.dateTime)} · {event.locationName}</p>
-          <p>Ведёт {event.creator.name}. {event.donation ? 'Взнос по желанию.' : event.isPaid ? (event.price ? 'Взнос ' + event.price + ' руб.' : 'Есть расходы, посмотри условия.') : 'Без взноса.'}</p>
-          {event.welcome && <p>{event.welcome}</p>}
+        {status && <p className="text-cap text-zine-inkMuted">Планы сохранены. Вот Сходка на это время.</p>}
+        <div className="space-y-3 rounded-zine border border-zine-mustard/40 bg-zine-mustard/10 p-4">
+          <h3 className="font-serif text-lead font-bold">🎲 {event.title.replace(/^🎲\s*/, '')}</h3>
+          <div className="space-y-1.5">
+            <p className="flex items-center gap-2 font-bold"><CalendarDays size={17} aria-hidden />{when(event.dateTime)}</p>
+            <p className="flex items-start gap-2"><MapPin size={17} className="mt-0.5 shrink-0" aria-hidden />{event.locationName}</p>
+          </div>
+          <p className="border-t border-zine-mustard/40 pt-2">Ведёт {event.creator.name} · {event.donation ? 'Взнос по желанию' : event.isPaid ? (event.price ? 'Взнос ' + event.price + ' руб.' : 'Есть расходы') : 'Без взноса'}</p>
+          {event.welcome && <p className="text-zine-inkMuted">«{event.welcome}»</p>}
         </div>
-        <button ref={card} className={primary} disabled={busy} onClick={() => void enter(event)}>Посмотреть условия и записаться</button>
-        <p className="text-cap text-zine-inkMuted">Запись только после подтверждения в карточке Сходки.</p>
-        <button className={row} onClick={() => choose({ label: 'Настолки', kind: 'boardgames' })}>В другое время <ChevronRight size={18} /></button>
-        <button className={row} onClick={() => choose({ label: 'Квиз', kind: 'custom', sport: 'квиз' })}>Ищу только квиз <ChevronRight size={18} /></button>
+        <button ref={card} className={primary} disabled={busy} onClick={() => void enter(event)}>{busy ? 'Проверяю места…' : 'Открыть Сходку'}</button>
+        <p className="text-center text-cap text-zine-inkMuted">Решишь, идти ли, в карточке Сходки.</p>
+        <div className="flex gap-2">
+          <button disabled={busy} className={row + ' flex-1 !justify-center !px-2'} onClick={() => choose({ label: 'Настолки', kind: 'boardgames' })}>В другое время</button>
+          <button disabled={busy} className={row + ' flex-1 !justify-center !px-2'} onClick={() => choose({ label: 'Квиз', kind: 'custom', sport: 'квиз' })}>Ищу квиз</button>
+        </div>
       </> : offerDraft ? <>
-        <p>Рядом хотят на настолки. В анкете у тебя отмечено, что можешь собрать встречу и объяснить правила.</p>
+        <p>Рядом ищут компанию для игры. Хочешь собрать свой стол?</p>
         <div className="rounded-zine bg-zine-card p-4">
           <p className="font-serif text-lead font-bold">{when(offerDraft.at)}{place ? ' · ' + place.name : ''}</p>
-          <p className="mt-1 text-cap text-zine-inkMuted">Время из желаний. Записей пока нет.</p>
+          <p className="mt-1 text-cap text-zine-inkMuted">Это время подходит по желаниям. Записей пока нет.</p>
         </div>
         <label className="block font-bold">Во что сыграете?
           <input value={game} className="field mt-2" maxLength={42} placeholder="Например, Каркассон" onChange={e => setGame(e.target.value)} />
         </label>
         <fieldset>
-          <legend className="font-bold">Сколько человек нужно вместе с тобой?</legend>
+          <legend className="font-bold">Если вас будет трое?</legend>
           <div className="mt-2 flex gap-2">
             {([3,4] as const).map(n => <button key={n} aria-pressed={minPlayers === n}
               className={row + ' flex-1 !justify-center text-center' + (minPlayers === n ? ' !bg-zine-ink !text-zine-paper' : '')}
               onClick={() => { telegramService.haptic('selection'); setMinPlayers(n); }}>
-              {n === 3 ? 'Можно втроём' : 'Только вчетвером'}
+              {n === 3 ? 'Можно втроём' : 'Нужны четверо'}
             </button>)}
           </div>
         </fieldset>
@@ -194,11 +210,11 @@ function Pilot({ events, places, onOpenMeetup, onDraft, want, onClose, onChanged
         }}>Открыть черновик Сходки</button>
         <p className="text-cap text-zine-inkMuted">Дальше проверь место, время и расходы. После публикации Сходку увидят в обычной ленте.</p>
       </> : status && !waiting ? <>
-        <p>{games && !waiting && !failed ? 'Свободного стола на это время пока не видно. ' : ''}Хочешь ещё поискать компанию в «Хочу сходить»?</p>
-        <p className="text-zine-inkMuted">Выбери день и подтверди желание. Его увидят другие люди, а бот сможет написать о совпадении. Сам статус этого не делает.</p>
-        {intents.map(item => <button key={item.label} className={row} onClick={() => choose(item)}>{item.label}<ChevronRight size={18} /></button>)}
+        <p>{games && !waiting && !failed ? 'На это время пока нет свободного стола. ' : ''}Поискать компанию через «Хочу сходить»?</p>
+        <p className="text-zine-inkMuted">Выбери день. Когда подтвердишь желание, его увидят другие люди, а бот сможет написать о совпадении.</p>
+        {intents.map(item => <button key={item.label} className={intents.length === 1 ? primary : row} onClick={() => choose(item)}>{intents.length === 1 ? 'Выбрать день' : item.label}<ChevronRight size={18} /></button>)}
       </> : !waiting && !failed && <p>Сейчас эта встреча недоступна. Загляни в общую ленту.</p>}
       <button className={row + ' !justify-center !bg-transparent'} onClick={close}>{status ? 'Оставить только статус' : 'Закрыть'}</button>
-    </div>
+    </motion.div>
   </BottomSheet>;
 }

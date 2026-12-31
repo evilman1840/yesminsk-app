@@ -441,11 +441,6 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
           <SerialTvSlot />
         </div>
 
-        {plusFeed.enabled && tab === 'all' && <div className="mt-1 flex items-center gap-1">
-          <button type="button" className="min-h-[44px] px-3 rounded-full font-serif font-bold text-sm2 bg-zine-mustard/15 text-zine-ink active:scale-[0.98] transition-transform" onClick={() => { telegramService.haptic('light'); plusFeed.open(); }}>ГУЛЯЙ+</button>
-          <button type="button" className="min-h-[44px] flex-1 text-sm2 font-bold text-zine-ink active:scale-[0.98] transition-transform" onClick={() => { telegramService.haptic('light'); plusFeed.open('anya'); }}>Подборка Ани</button>
-          <button type="button" className="min-h-[44px] px-2 text-sm2 font-bold text-zine-ink active:scale-[0.98] transition-transform" onClick={() => { telegramService.haptic('light'); plusFeed.open('search'); }}>Поиск</button>
-        </div>}
         {/* Вторая строка только в «Рядом»: кнопка «Свободен сейчас», активная цель и фильтры */}
         {(tab === 'all' || activeGoal) && (
           <div className="mt-2 flex items-center justify-between gap-2">
@@ -494,6 +489,11 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
               )}
             </div>
 
+            {plusFeed.enabled && tab === 'all' && <button type="button" aria-label="ГУЛЯЙ+" title="ГУЛЯЙ+"
+              className="relative grid size-[44px] shrink-0 place-items-center rounded-full bg-zine-mustard/15 border border-zine-mustard/40 shadow-zine-sm text-zine-ink transition-transform active:scale-[0.98]"
+              onClick={() => { telegramService.haptic('light'); plusFeed.open(); }}>
+              <span className="font-serif font-bold text-xl leading-none -rotate-6">Г<span className="text-zine-terracotta">+</span></span>
+            </button>}
             {tab === 'all' && (
               <button
                 type="button"

@@ -29,29 +29,35 @@ export function MapVisibility({ user, onChange }: { user: Settings; onChange: Se
     }
   };
 
-  return <section className="p-4 rounded-zine-sm bg-zine-card border border-zine-border text-left">
-    <button type="button" className="flex items-center w-full min-h-[48px] text-left gap-3 transition-transform enabled:active:scale-[0.98]"
-      role="switch" aria-checked={visible} aria-label="Видимость на карте" disabled={saving || paused || hidden}
-      onClick={update}>
-      {visible ? <Eye size={24} className="text-zine-sage shrink-0" /> : <EyeOff size={24} className="text-zine-plum shrink-0"/>}
-      <span className="flex-1 min-w-0">
-        <span className="block font-bold text-sm2 text-zine-ink">Видимость на карте</span>
-        <span className="block mt-1 text-cap text-zine-inkMuted">
-          {hidden ? 'Включено инкогнито. Тебя нет на карте и в «Людях».'
-            : paused ? 'Анкета по-прежнему скрыта и на карте, и в «Людях».'
-            : visible ? 'Метка видна. Можно бесплатно скрыть её и остаться в «Людях».'
-            : 'Метка скрыта. В «Людях» твою анкету по-прежнему видно.'}
+  const locked = paused || hidden;
+  const message = hidden ? 'Инкогнито скрывает и метку, и анкету в «Людях». Чтобы изменить это, выключи инкогнито в ГУЛЯЙ+.'
+    : paused ? 'Ты по-прежнему в режиме невидимки. Можно вернуть анкету в «Люди», оставив метку скрытой.'
+    : visible ? 'Метка видна. Если её скрыть, анкета останется в «Людях».'
+    : 'На карте тебя не видно. Анкета осталась в «Людях».';
+  const content = <>
+    <span className={'grid h-10 w-10 shrink-0 place-items-center rounded-full ' +
+      (visible ? 'bg-zine-sage/15 text-zine-sage' : 'bg-zine-plum/10 text-zine-plum')}>
+      {visible ? <Eye size={21} aria-hidden /> : <EyeOff size={21} aria-hidden />}
+    </span>
+    <span className="min-w-0 flex-1">
+      <span className="block font-serif text-lead font-bold">{locked ? 'Анкета скрыта' : 'Метка на карте'}</span>
+      <span className="mt-1 block text-cap text-zine-inkMuted">{message}</span>
+    </span>
+  </>;
+  const layout = 'flex items-start w-full gap-3 text-left';
+  return <section className="p-4 rounded-zine bg-zine-card border border-zine-border text-left text-zine-ink" aria-busy={saving}>
+    {locked ? <div className={layout}>{content}</div> :
+      <button type="button" className={layout + ' min-h-12 transition-transform enabled:active:scale-[0.98]'}
+        role="switch" aria-checked={visible} aria-label="Видимость метки на карте" disabled={saving} onClick={update}>
+        {content}
+        <span aria-hidden className={'mt-1 h-7 w-12 shrink-0 rounded-full p-0.5 transition-colors ' + (visible ? 'bg-zine-sage' : 'bg-zine-inkMuted')}>
+          <span className={'block h-6 w-6 rounded-full bg-zine-cardElevated shadow motion-safe:transition-transform ' + (visible ? 'translate-x-5' : '')} />
         </span>
-      </span>
-      <span aria-hidden className={'shrink-0 rounded-full text-cap font-bold px-3 py-1 ' + (visible ? 'bg-zine-sage text-white' : 'bg-zine-paper text-zine-inkMuted')}>
-        {saving ? '…' : visible ? 'Вкл' : 'Выкл'}
-      </span>
-    </button>
-    {hidden && <p className="text-cap text-zine-inkMuted mt-2">Чтобы изменить видимость, выключи инкогнито в ГУЛЯЙ+.</p>}
+      </button>}
     {paused && !hidden && <button type="button" disabled={saving} onClick={update}
-      className="w-full mt-3 min-h-[46px] rounded-zine-sm text-sm2 font-bold p-2 text-zine-terracotta bg-zine-paper transition-transform active:scale-[0.98]">
-      Показать в «Людях» без метки
+      className="w-full mt-3 min-h-12 rounded-zine-sm text-sm2 font-bold p-2 text-zine-paper bg-zine-ink transition-transform active:scale-[0.98]">
+      {saving ? 'Сохраняю…' : 'Показать только в «Людях»'}
     </button>}
-    {error && <p role="alert" className="text-sm2 text-zine-danger mt-2">Не получилось сохранить. Попробуй нажать ещё раз.</p>}
+    {error && <p role="alert" className="text-sm2 text-zine-danger mt-2">Не получилось сохранить. Попробуй ещё раз.</p>}
   </section>;
 }

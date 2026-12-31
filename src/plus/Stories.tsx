@@ -16,20 +16,20 @@ type Props = {
 };
 
 const slides = [
-  { title: 'Как тебе такой билет?',
-    text: 'Примерь на своё фото билет шестого трамвая, лён или сургуч. Сравни с обычной анкетой и реши, оставлять ли знак ГУЛЯЙ+.',
+  { section: 'Примерочная', title: 'Лён, билет или сургуч?',
+    text: 'Я уже примерила на твоё фото билет шестого трамвая. Посмотри, что тебе идёт. Пока выбираешь, изменения видны только тебе.',
     action: 'В примерочную', target: 'fit', event: 'story_style', art: '01-style' },
-  { title: 'Что легко упустить в ленте?',
-    text: 'Иногда то самое «тоже хочу!» прячется в паре слов в анкете. Помогу найти людей под твои планы и покажу, с чего начать разговор.',
+  { section: 'Подборка Ани', title: 'С кем сыграть партию?',
+    text: 'В ленте легко пропустить пару слов про любимую игру. Я поищу, кто разделяет твои интересы, и подскажу, с чего начать разговор.',
     action: 'К подборке Ани', target: 'anya', event: 'story_anya', art: '02-anya' },
-  { title: 'Соберём компанию?',
-    text: 'Хочется поиграть в настолки, а звать пока некого? Выбери занятие и время. Проверим, кто ещё хочет пойти, и подготовим приглашение.',
+  { section: 'Сходки', title: 'За столом есть место?',
+    text: 'Отметь, когда тебе удобно сыграть в настолки. Если рядом будет игра со свободным местом, покажу её в «Сходках».',
     action: 'Собрать компанию', target: 'company', event: 'story_company', art: '03-time' },
-  { title: 'Сначала осмотреться',
-    text: 'Включи «Инкогнито», чтобы убрать анкету из поиска, ленты и с карты. Те, кому ты машешь, смогут её открыть и ответить.',
+  { section: 'Инкогнито', title: 'Сначала осмотреться',
+    text: 'Убери анкету из поиска, ленты и с карты. Все, кто получал от тебя привет, смогут её открыть. В чатах и на сходках тебя видно.',
     action: 'Как работает инкогнито', target: 'visibility', event: 'story_4', art: '04-incognito' },
-  { title: 'Освободился вечер?',
-    text: 'Раз в неделю подними анкету на два часа в ленте участников теста. Выбери момент, когда есть время пообщаться.',
+  { section: 'Подъём анкеты', title: 'Освободился вечер?',
+    text: 'Выбери момент, когда есть время пообщаться. Раз в неделю можно поднять анкету на два часа в ленте участников теста.',
     action: 'К настройкам видимости', target: 'visibility', event: 'story_boost', art: '05-boost' },
 ] as const;
 
@@ -40,10 +40,14 @@ export function PlusStories(props: Props) {
 
 function Stories({ user, onClose, onNavigate }: Props) {
   const [index, setIndex] = useState(0);
-  const [artFailed, setArtFailed] = useState(false);
+  const [failed, setFailed] = useState<number[]>([]);
+  const artFailed = failed.includes(index);
   const [photoFailed, setPhotoFailed] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const last = useRef<number | null>(null);
+  const start = useRef<{x: number; y: number} | null>(null);
+  const swiped = useRef(false);
+  const [backward, setBackward] = useState(false);
   const slide = slides[index];
   const photo = isOwnPhoto(user.avatarUrl) && !photoFailed;
   const phrase = visiblePlaster(user)?.plasterPhrase || user.firstName;
@@ -51,7 +55,7 @@ function Stories({ user, onClose, onNavigate }: Props) {
     const next = index + step;
     if (next < 0 || next >= slides.length) return;
     telegramService.haptic('selection');
-    setArtFailed(false);
+    setBackward(step < 0);
     setIndex(next);
   };
   const act = () => {
@@ -83,15 +87,36 @@ function Stories({ user, onClose, onNavigate }: Props) {
       if (e.key === 'ArrowRight') go(1);
     }}
     onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-    <div className="plus-story">
-      {!artFailed && <div className="plus-story-art" aria-hidden="true">
-        <img key={index} alt="" draggable={false} src={'/plus/story-' + slide.art + '.webp'} onError={() => setArtFailed(true)} />
-        {index === 0 && <div className="plus-story-photo">
+    <div className="plus-story" data-direction={backward ? 'back' : 'next'}
+      onTouchStart={e => {
+        swiped.current = false;
+        const t = e.touches[0];
+        start.current = e.touches.length === 1 ? {x:t.clientX, y:t.clientY} : null;
+      }}
+      onTouchCancel={() => { start.current = null; }}
+      onTouchEnd={e => {
+        const origin = start.current;
+        start.current = null;
+        if (!origin || !e.changedTouches.length) return;
+        const dx = e.changedTouches[0].clientX - origin.x;
+        const dy = e.changedTouches[0].clientY - origin.y;
+        if (Math.abs(dx) < 38 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+        swiped.current = true;
+        go(dx < 0 ? 1 : -1);
+      }}
+      onClickCapture={e => {
+        if (swiped.current && e.detail) e.stopPropagation();
+        swiped.current = false;
+      }}
+      onPointerDown={() => { swiped.current = false; }}>
+      {!artFailed && slides.map((s, i) => Math.abs(i - index) <= 1 && <div key={s.art} className="plus-story-art" aria-hidden="true" data-active={index === i}>
+        <img alt="" draggable={false} src={'/plus/story-' + s.art + '.webp'} onError={() => setFailed(list => [...list, i])} />
+        {i === 0 && <div className="plus-story-photo">
           {photo ? <img alt="" src={user.avatarUrl} draggable={false} onError={() => setPhotoFailed(true)} /> :
             <span>Здесь будет твоё фото</span>}
           <div><img src={PLUS_ART.tram} alt=""/><b>{phrase}</b></div>
         </div>}
-      </div>}
+      </div>)}
       <div className="plus-story-top">
         <div className="plus-story-bars" aria-hidden="true">
           {slides.map((s, i) => <i key={s.art} className={index >= i ? 'read' : ''}/>)}
@@ -103,13 +128,16 @@ function Stories({ user, onClose, onNavigate }: Props) {
       </div>
       <div className="plus-story-tap">
         <button type="button" aria-label="Предыдущая сторис" disabled={!index} onClick={() => go(-1)}><ChevronLeft/></button>
-        {artFailed && <button type="button" className="plus-story-retry" onClick={() => setArtFailed(false)}>Загрузить картинку ещё раз</button>}
+        {artFailed && <button type="button" className="plus-story-retry" onClick={() => setFailed(list => list.filter(i => i !== index))}>Загрузить картинку ещё раз</button>}
         <button type="button" aria-label="Следующая сторис" disabled={index === slides.length - 1} onClick={() => go(1)}><ChevronRight/></button>
       </div>
-      <div className="plus-story-bottom" key={index}>
+      <div className="plus-story-bottom">
         <div aria-live="polite" aria-atomic="true">
-          <div className="plus-story-count">Аня · {index + 1} из {slides.length}</div>
-          <h2>{slide.title}</h2><p>{slide.text}</p>
+          <div className="plus-story-count"><img src="/anya-plaster/anya-avatar.webp" alt="Аня" />
+            {slide.section}<span>{index + 1} из {slides.length}</span>
+          </div>
+          <div className="plus-story-copy" key={index}><h2>{slide.title}</h2><p>{index === 0 && (!photo || artFailed) ?
+            'Посмотри, как оформить анкету. С фотографией можно примерить каждый вариант и выбрать свой.' : slide.text}</p></div>
         </div>
         {!native && <button type="button" onClick={act}>{slide.action}<ArrowRight size={18}/></button>}
       </div>

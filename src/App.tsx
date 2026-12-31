@@ -4214,8 +4214,10 @@ export const App: React.FC = () => {
       <PlusHub
         user={{ ...currentUser, id: String(currentUser.telegramId), firstName: currentUser.name,
           age: Number(currentUser.age), anyaPlaster: myAnyaPlaster && !myAnyaPlaster.hiddenByOwner ? myAnyaPlaster : undefined }}
-        onProfile={profile => { plus.close(); setSelectedUser(profile); fromPlus.current = profile.telegramId; }}
+        viewingProfile={!!selectedUser || !!matchPopupUser || !!directChatWith || !!waveGate}
+        onProfile={profile => { setSelectedUser(profile); fromPlus.current = profile.telegramId; }}
         onWant={(kind, sport) => { plus.close(); openWishSheet({ kind, sport }); }}
+        onQuestionnaire={() => { plus.close(); setFocusQuestionnaire(true); setCurrentScreen('profile_edit'); }}
         onMeetups={() => { plus.close(); setIsNewspaperMode(false); handleNavigate('events'); }}
       />
     </React.Suspense>}
