@@ -1,3 +1,5 @@
+import { api } from '../services/api';
+import { letterProgress, type LetterProgress } from './progress';
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { telegramService } from '../services/telegram';
@@ -11,6 +13,7 @@ export type StoryPreview = {
   second: string;
   wish: string;
   avatar: string;
+  progress?: LetterProgress;
 };
 export default function NewYearStory({
   preview,
@@ -32,7 +35,11 @@ export default function NewYearStory({
       share = root.querySelector<HTMLAnchorElement>('#share')!,
       again = $('#again'),
       reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const close = onClose;
+    const stats = letterProgress(preview.progress, (progress) => api.saveLetterProgress(progress));
+    const close = () => {
+      stats?.flush();
+      onClose();
+    };
     root
       .querySelectorAll<HTMLImageElement>('.avatar')
       .forEach((img) => (img.src = preview.avatar));
@@ -47,6 +54,7 @@ export default function NewYearStory({
     }
     let at = 0;
     function draft(step: number) {
+      if (step) stats?.mark(5, 'changed');
       if (step) telegramService.haptic('selection');
       at = (at + step + messages.length) % messages.length;
       const post = $('#post');
@@ -88,6 +96,7 @@ export default function NewYearStory({
       main.classList.remove('opening');
       n = Math.max(0, k % 5);
       main.dataset.n = String(n);
+      stats?.mark(n + 1);
       root
         .querySelectorAll('section')
         .forEach((el, j) => (el.hidden = j !== n));
@@ -133,6 +142,7 @@ export default function NewYearStory({
       if (el.closest('a')) {
         e.preventDefault();
         telegramService.haptic('light');
+        stats?.mark(5, 'threads');
         telegramService.openLink(share.href);
         return;
       }
@@ -209,6 +219,7 @@ export default function NewYearStory({
     observer.observe(main);
     if (!reduced) frame = requestAnimationFrame(draw);
 
+    stats?.mark(1);
     const pop = telegramService.pushBackHandler(() =>
       n ? show(n - 1) : close(),
     );
@@ -216,6 +227,7 @@ export default function NewYearStory({
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
+      stats?.dispose();
       pop();
       clearTimeout(timer);
       cancelAnimationFrame(frame);

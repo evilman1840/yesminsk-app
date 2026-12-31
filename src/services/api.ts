@@ -232,6 +232,12 @@ class ApiService {
     });
   }
 
+  saveLetterProgress(progress: import('../newYear/progress').LetterProgress): Promise<void> {
+    return this.request('/new-year/progress', {
+      method: 'POST', body: JSON.stringify(progress), keepalive: true
+    }, true);
+  }
+
   getHolidayLetter(signal: AbortSignal) {
     return this.request<{newYearLetter?: import('../newYear/NewYearStory').StoryPreview | null}>(
       '/users/me?letter=ny2027', {signal}, true
