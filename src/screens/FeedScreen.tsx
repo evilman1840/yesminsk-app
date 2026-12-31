@@ -453,7 +453,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
                   : wantNowSlot
               )}
               {tab === 'all' && isMeetupInView ? (
-                <h2 className="min-w-0 flex-1 text-center font-serif text-[clamp(15px,4.6vw,20px)] font-bold leading-[1.05] text-zine-ink">
+                <h2 className="min-w-0 flex-1 truncate text-center font-serif text-[clamp(15px,4.6vw,20px)] font-bold leading-[1.05] text-zine-ink">
                   Найди <span className="text-zine-terracotta">ДРУЗЕЙ</span><br />на сходке
                 </h2>
               ) : activeGoal ? (
@@ -517,7 +517,9 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
             )}
           </div>
         )}
-        {tab === 'all' && (activeGoal || filters.availableOnly) && !isMeetupInView && (
+        {/* Смена заголовка на сходке не должна менять высоту ленты: все карточки
+            занимают по экрану, и сдвиг вернёт наблюдатель за порог видимости. */}
+        {tab === 'all' && (activeGoal || filters.availableOnly) && (
           <button type="button" onClick={openCities} className="w-full min-h-[44px] truncate text-sm2 font-bold text-zine-ink active:scale-[0.98] transition-transform">
             📍 {scopeTitle} ⌄
           </button>
