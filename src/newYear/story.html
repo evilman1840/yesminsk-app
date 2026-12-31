@@ -1,0 +1,91 @@
+<main data-n="0">
+  <header>
+    <nav><i class="on"></i><i></i><i></i><i></i><i></i></nav>
+    <img class="avatar" alt="Миша" />Миша Спасатель<button
+      id="close"
+      aria-label="Закрыть"
+    >
+      ×</button
+    ><button id="again" aria-label="Смотреть сначала" hidden>↻</button>
+  </header>
+  <section id="cover">
+    <small>31 снежня　·　ГУЛЯЙ!</small>
+    <h1>Тебе<br />письмо</h1>
+    <em>внутри две записки</em>
+    <div class="mail">
+      <span>Для тебя ♡</span><b></b><u></u><strong>♥</strong>
+    </div>
+  </section>
+  <section id="letter" hidden>
+    <article>
+      <small>Записка 1 из 2</small>
+      <p></p>
+      <svg viewBox="0 0 100 20">
+        <defs>
+          <path
+            id="x"
+            fill-rule="evenodd"
+            d="M0 10h3V7h3V4h3V1h2v3h3v3h3v3h3v2h-3v3h-3v3h-3v2H9v-2H6v-3H3v-3H0zM6 11l4 4 4-4-4-4z"
+          />
+        </defs>
+        <use href="#x" />
+        <use href="#x" x="20" />
+        <use href="#x" x="40" />
+        <use href="#x" x="60" />
+        <use href="#x" x="80" /></svg
+      ><svg class="flower" viewBox="0 0 100 130">
+        <path
+          d="M56 126Q45 80 55 42M51 106Q15 106 9 66Q33 74 51 106M50 90Q60 61 96 62Q85 81 50 90"
+          fill="#5b7b68"
+          stroke="#5b7b68"
+          stroke-width="4"
+        />
+        <g id="petals"></g>
+        <circle cx="54" cy="43" r="10" fill="#302952" />
+      </svg>
+    </article>
+  </section>
+  <section id="second" hidden>
+    <article>
+      <small>Записка 2 из 2</small>
+      <p></p>
+      <div class="stitch">✧　❅　✧</div>
+    </article>
+  </section>
+  <section hidden id="personal">
+    <img class="avatar" alt="Миша" /><small>От меня лично</small>
+    <h1>З Новым годам!</h1>
+    <div></div>
+    <em>🤗 Миша Спасатель</em>
+  </section>
+  <section id="last" hidden>
+    <em>З Новым 2027 годам!</em>
+    <div id="paper">
+      <div class="meta">Твой пост в Threads <span id="num"></span></div>
+      <div aria-live="polite" id="post"></div>
+      <div id="tag">Эстафета добра от @gulyai.app</div>
+      <div class="actions">
+        <button id="undo" aria-label="Предыдущее пожелание">←</button
+        ><button id="change">⟳　Другое пожелание</button>
+      </div>
+    </div>
+    <div id="plaza">
+      <img
+        alt="Ворота Минска, нарядная ёлка и люди, танцующие на заснеженной площади"
+      />
+    </div>
+  </section>
+  <svg class="texture">
+    <filter id="grain">
+      <feTurbulence baseFrequency=".78" numOctaves="3" stitchTiles="stitch" />
+    </filter>
+    <rect width="100%" height="100%" filter="url(#grain)" /></svg
+  ><canvas></canvas>
+  <footer>
+    <button id="prev" aria-label="Назад" hidden>←</button
+    ><button id="next">Открыть письмо　↗</button
+    ><a id="share" target="_blank" rel="noopener noreferrer" hidden
+      >Поздравить людей в Threads ↗</a
+    >
+  </footer>
+</main>

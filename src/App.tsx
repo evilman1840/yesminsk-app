@@ -33,6 +33,7 @@ import { FiveTopToasts, GlobalFiveSearchStrip, useFiveBeaconController } from '.
 import { GoTogetherContext } from './context/connect';
 import { DuelSheet, markCoinSeen } from './components/common/ConnectSheets';
 import { useContact, openContact, type Person as ContactPerson } from './contact/useContact';
+const NewYearStory = React.lazy(() => import('./newYear/NewYearStory'));
 const ContactSheet=React.lazy(()=>import('./contact/ContactSheet'));
 import type { DirectChatToastData } from './components/common/DirectChatSheet';
 import { askBotAccess, setBotAccessKnown, botAccessOk, onBotAccessChange } from './services/botAccess';
@@ -275,6 +276,8 @@ export const App: React.FC = () => {
     setPeopleUsers(updater);
   }, []);
   const [events, setEvents] = useState<AppEvent[]>([]);
+  const [storyPreview, setStoryPreview] = useState<import('./newYear/NewYearStory').StoryPreview | null>(null);
+  const closeStory = useCallback(() => setStoryPreview(null), []);
   const [isAdmin, setIsAdmin] = useState(false);
   const isAdminRef = useRef(false); // для разбора ссылки при запуске: состояние ещё не обновилось
   // Игры: пока проверяет автор — вкладка и человечки на карте только у админов. Открыть всем — GAMES_OPEN=1 на сервере
@@ -1309,6 +1312,7 @@ export const App: React.FC = () => {
           }
         }
         if (!me) throw new Error('me unavailable');
+        if (me.isAdmin && me.newYearPreview) setStoryPreview(me.newYearPreview);
         setHasContact(me.contactEnabled===true);
         setIsAdmin(Boolean(me.isAdmin));
         isAdminRef.current = Boolean(me.isAdmin);
@@ -2649,6 +2653,9 @@ export const App: React.FC = () => {
     <FiveSearchContext.Provider value={fiveBeacon.ctx}>
     <GoTogetherContext.Provider value={goTogetherById}>
     <AdminContext.Provider value={isAdmin}>
+    {storyPreview && <React.Suspense fallback={<div className="fixed inset-0 z-[9999] bg-zine-paper animate-pulse" />}>
+      <NewYearStory preview={storyPreview} onClose={closeStory} />
+    </React.Suspense>}
     <YMaps
       query={{
         apikey: import.meta.env.VITE_YANDEX_MAPS_KEY || '',
