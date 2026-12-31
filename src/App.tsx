@@ -2677,7 +2677,7 @@ export const App: React.FC = () => {
     if (target === 'contact') openOfficialChat();
     else handleNavigate(target);
   };
-  const mapFree = currentScreen === 'main' && !contact.page && !contact.banner && !chatToast && !meetupChatToast &&
+  const mapFree = currentScreen === 'main' && !plus.page && !contact.page && !contact.banner && !chatToast && !meetupChatToast &&
     !hostJoinToast && !directChatWith && !linkedMeetupChat && !isDirectChatsOpen && !isMeetupChatsOpen &&
     !selectedUser && !isActivityOpen && !isAccountOpen && !isPollOpen && !isHomeTipOpen && !isDonateOpen &&
     !isHostDonateOpen && !noticeSheet && !matchPopupUser && !sharedEvent && !invitePending && (!inviteDeepLink || !!preview) &&
@@ -2691,7 +2691,7 @@ export const App: React.FC = () => {
     <FiveSearchContext.Provider value={fiveBeacon.ctx}>
     <GoTogetherContext.Provider value={goTogetherById}>
     <AdminContext.Provider value={isAdmin}>
-    {storyPreview && isMeLoaded && currentUser.hasAgreedToRules && currentUser.legalVersion === LEGAL_VERSION && !['banned', 'deleted'].includes(currentScreen) && <React.Suspense fallback={<div className="fixed inset-0 z-[9999] bg-zine-paper animate-pulse" />}>
+    {!plus.page && storyPreview && isMeLoaded && currentUser.hasAgreedToRules && currentUser.legalVersion === LEGAL_VERSION && !['banned', 'deleted'].includes(currentScreen) && <React.Suspense fallback={<div className="fixed inset-0 z-[9999] bg-zine-paper animate-pulse" />}>
       <NewYearStory preview={storyPreview} onClose={closeStory} />
     </React.Suspense>}
     <YMaps
@@ -2946,7 +2946,7 @@ export const App: React.FC = () => {
                 onSaveLiveStatus={handleSaveLiveStatusGlobal}
                 updatePost={mapFree ? preview ?? ((update.post?.announcement.target !== 'contact' || contact.enabled) ? update.post : undefined) : undefined}
                 onOpenUpdate={openUpdate}
-                showLiveStatusAnnouncement={!preview && !contact.page && !contact.banner && isMeLoaded && currentUser.profileCompleted && currentUser.ageConfirmed &&
+                showLiveStatusAnnouncement={!plus.page && !preview && !contact.page && !contact.banner && isMeLoaded && currentUser.profileCompleted && currentUser.ageConfirmed &&
                   currentUser.legalVersion === LEGAL_VERSION && !invitePending && !inviteDeepLink &&
                   !sharedEvent && !matchPopupUser && !isActivityOpen && !isPollOpen && !isHomeTipOpen &&
                   !isDonateOpen && !isHostDonateOpen && !noticeSheet}
@@ -3918,11 +3918,11 @@ export const App: React.FC = () => {
           )}
 
           {/* Не поверх других окон: дождётся, пока их закроют */}
-          {!contact.page && isHostDonateOpen && isTab && currentUser.ageConfirmed && currentUser.legalVersion === LEGAL_VERSION && !isHomeTipOpen && !isDonateOpen && !sharedEvent && !matchPopupUser && !selectedUser && (
+          {!plus.page && !contact.page && isHostDonateOpen && isTab && currentUser.ageConfirmed && currentUser.legalVersion === LEGAL_VERSION && !isHomeTipOpen && !isDonateOpen && !sharedEvent && !matchPopupUser && !selectedUser && (
             <HostDonateSheet onClose={() => setIsHostDonateOpen(false)} />
           )}
 
-          {!contact.page && isHomeTipOpen && isTab && currentUser.ageConfirmed && !sharedEvent && !matchPopupUser && !selectedUser && <AddToHomeSheet onClose={closeHomeTip} />}
+          {!plus.page && !contact.page && isHomeTipOpen && isTab && currentUser.ageConfirmed && !sharedEvent && !matchPopupUser && !selectedUser && <AddToHomeSheet onClose={closeHomeTip} />}
 
           {/* Зарегистрировались до документов (или редакция обновилась) — принять Соглашение и Политику */}
           {isMeLoaded && currentUser.hasAgreedToRules && currentUser.legalVersion !== LEGAL_VERSION && currentScreen !== 'onboarding' && currentScreen !== 'deleted' && currentScreen !== 'banned' && (
@@ -4036,7 +4036,7 @@ export const App: React.FC = () => {
             <ProfileInviteBanner onSeen={markProfileInviteSeen} onClose={() => { setInviteDismissed(true); setProfileInviteOpen(false); }} onContinue={() => { setInviteDismissed(true); setProfileInviteOpen(false); setFocusQuestionnaire(true); setCurrentScreen('profile_edit'); }} />
           )}
 
-          {!contact.page && anyaPlasterOpen && myAnyaPlaster && !myAnyaPlaster.hiddenByOwner && !plasterWelcomeSeenAt && !plasterWelcomeDismissed && isTab && !inviteDeepLink && !selectedUser && !plasterManageOpen && !anyaInterviewOpen && !matchPopupUser && !directChatWith && (
+          {!plus.page && !contact.page && anyaPlasterOpen && myAnyaPlaster && !myAnyaPlaster.hiddenByOwner && !plasterWelcomeSeenAt && !plasterWelcomeDismissed && isTab && !inviteDeepLink && !selectedUser && !plasterManageOpen && !anyaInterviewOpen && !matchPopupUser && !directChatWith && (
             <PlasterWelcomeSheet
               avatarUrl={currentUser.avatarUrl}
               plaster={myAnyaPlaster}

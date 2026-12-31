@@ -6,18 +6,19 @@ import type { UserProfile } from '../types';
 import { isOwnPhoto } from '../utils/thumb';
 import { usePlus } from './context';
 import { trackPlus } from './tracking';
+import { PlusPlaster } from '../components/plaster/PlusFittingRoom';
 import { PLUS_ART, visiblePlaster } from './Look';
 import './Stories.css';
 
 type Props = {
   user: UserProfile;
   onClose: () => void;
-  onNavigate: (target: 'fit' | 'anya' | 'company' | 'visibility') => void;
+  onNavigate: (target: 'fit' | 'anya' | 'company' | 'visibility' | 'boost') => void;
 };
 
 const slides = [
-  { section: 'Примерочная', title: 'Лён, билет или сургуч?',
-    text: 'Я уже примерила на твоё фото билет шестого трамвая. Посмотри, что тебе идёт. Пока выбираешь, изменения видны только тебе.',
+  { section: 'Примерочная', title: '7 дней ГУЛЯЙ+ в подарок',
+    text: 'Платные возможности уже доступны бесплатно. Без подписки и списаний. Для начала примерь новый пластырь на фото.',
     action: 'В примерочную', target: 'fit', event: 'story_style', art: '01-style' },
   { section: 'Подборка Ани', title: 'С кем сыграть партию?',
     text: 'В ленте легко пропустить пару слов про любимую игру. Я поищу, кто разделяет твои интересы, и подскажу, с чего начать разговор.',
@@ -25,12 +26,12 @@ const slides = [
   { section: 'Сходки', title: 'За столом есть место?',
     text: 'Отметь, когда тебе удобно сыграть в настолки. Если рядом будет игра со свободным местом, покажу её в «Сходках».',
     action: 'Собрать компанию', target: 'company', event: 'story_company', art: '03-time' },
-  { section: 'Инкогнито', title: 'Сначала осмотреться',
-    text: 'Убери анкету из поиска, ленты и с карты. Все, кто получал от тебя привет, смогут её открыть. В чатах и на сходках тебя видно.',
+  { section: 'Инкогнито', title: 'Знакомься в своём темпе',
+    text: 'Скрой анкету в ленте, поиске и на карте. В чатах и на сходках тебя видно. Кто получал твой привет, сможет открыть анкету.',
     action: 'Как работает инкогнито', target: 'visibility', event: 'story_4', art: '04-incognito' },
-  { section: 'Подъём анкеты', title: 'Освободился вечер?',
-    text: 'Выбери момент, когда есть время пообщаться. Раз в неделю можно поднять анкету на два часа в ленте участников теста.',
-    action: 'К настройкам видимости', target: 'visibility', event: 'story_boost', art: '05-boost' },
+  { section: 'Выше в ленте', title: 'Пусть тебя заметят раньше',
+    text: 'Есть время пообщаться? Раз в неделю можно на два часа оказаться выше в ленте у тех участников теста, кому ты подходишь.',
+    action: 'Как стать заметнее', target: 'boost', event: 'story_boost', art: '05-boost' },
 ] as const;
 
 export function PlusStories(props: Props) {
@@ -47,15 +48,23 @@ function Stories({ user, onClose, onNavigate }: Props) {
   const last = useRef<number | null>(null);
   const start = useRef<{x: number; y: number} | null>(null);
   const swiped = useRef(false);
-  const [backward, setBackward] = useState(false);
-  const slide = slides[index];
   const photo = isOwnPhoto(user.avatarUrl) && !photoFailed;
+  const { level, expiresAt, owner } = usePlus();
+  const clubGift = level === 'club' && !owner;
+  const until = expiresAt && new Date(expiresAt).toLocaleString('ru-RU', {
+    day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Minsk'
+  });
+  const welcome = {
+    title: clubGift ? '7 дней «У Печки» в подарок' : slides[0].title,
+    text: clubGift ? 'На неделю тебе доступны весь ГУЛЯЙ+ и сургуч Хранителя. Без подписки и списаний. Начни с примерки!' :
+      photo ? slides[0].text : 'Платные возможности уже доступны бесплатно. Без подписки и списаний. Добавь фото, чтобы примерить новый пластырь.'
+  };
+  const slide = slides[index];
   const phrase = visiblePlaster(user)?.plasterPhrase || user.firstName;
   const go = (step: number) => {
     const next = index + step;
     if (next < 0 || next >= slides.length) return;
     telegramService.haptic('selection');
-    setBackward(step < 0);
     setIndex(next);
   };
   const act = () => {
@@ -87,7 +96,7 @@ function Stories({ user, onClose, onNavigate }: Props) {
       if (e.key === 'ArrowRight') go(1);
     }}
     onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-    <div className="plus-story" data-direction={backward ? 'back' : 'next'}
+    <div className="plus-story" style={{ '--story-offset': (-100 * index) + '%' } as React.CSSProperties}
       onTouchStart={e => {
         swiped.current = false;
         const t = e.touches[0];
@@ -109,35 +118,44 @@ function Stories({ user, onClose, onNavigate }: Props) {
         swiped.current = false;
       }}
       onPointerDown={() => { swiped.current = false; }}>
-      {!artFailed && slides.map((s, i) => Math.abs(i - index) <= 1 && <div key={s.art} className="plus-story-art" aria-hidden="true" data-active={index === i}>
-        <img alt="" draggable={false} src={'/plus/story-' + s.art + '.webp'} onError={() => setFailed(list => [...list, i])} />
-        {i === 0 && <div className="plus-story-photo">
-          {photo ? <img alt="" src={user.avatarUrl} draggable={false} onError={() => setPhotoFailed(true)} /> :
-            <span>Здесь будет твоё фото</span>}
-          <div><img src={PLUS_ART.tram} alt=""/><b>{phrase}</b></div>
-        </div>}
-      </div>)}
       <div className="plus-story-top">
         <div className="plus-story-bars" aria-hidden="true">
           {slides.map((s, i) => <i key={s.art} className={index >= i ? 'read' : ''}/>)}
         </div>
         <div><strong>ГУЛЯЙ<span>+</span></strong>
-          <small>Закрытый тест</small>
+          <small>{owner ? 'Предпросмотр' : until ? 'До ' + until : 'Закрытый тест'}</small>
           <button type="button" aria-label="Закрыть" onClick={onClose}><X size={21}/></button>
         </div>
       </div>
-      <div className="plus-story-tap">
-        <button type="button" aria-label="Предыдущая сторис" disabled={!index} onClick={() => go(-1)}><ChevronLeft/></button>
-        {artFailed && <button type="button" className="plus-story-retry" onClick={() => setFailed(list => list.filter(i => i !== index))}>Загрузить картинку ещё раз</button>}
-        <button type="button" aria-label="Следующая сторис" disabled={index === slides.length - 1} onClick={() => go(1)}><ChevronRight/></button>
+      <div className="plus-story-stage">
+        <div className="plus-story-track" aria-hidden="true">
+          {slides.map((s, i) => <div key={s.art} className="plus-story-art">
+            {!failed.includes(i) && <img alt="" draggable={false} src={'/plus/story-' + s.art + '.webp'}
+              onError={() => setFailed(list => [...list, i])} />}
+            {i === 0 && <div className="plus-story-photo">
+              {photo ? <img alt="" src={user.avatarUrl} draggable={false} onError={() => setPhotoFailed(true)} /> :
+                <span>Здесь будет твоё фото</span>}
+              <PlusPlaster kind="tram" art={PLUS_ART} phrase={phrase} />
+            </div>}
+          </div>)}
+        </div>
+        <div className="plus-story-tap">
+          <button type="button" aria-label="Предыдущая сторис" disabled={!index} onClick={() => go(-1)}><ChevronLeft/></button>
+          {artFailed && <button type="button" className="plus-story-retry" onClick={() => setFailed(list => list.filter(i => i !== index))}>Загрузить картинку ещё раз</button>}
+          <button type="button" aria-label="Следующая сторис" disabled={index === slides.length - 1} onClick={() => go(1)}><ChevronRight/></button>
+        </div>
       </div>
       <div className="plus-story-bottom">
-        <div aria-live="polite" aria-atomic="true">
-          <div className="plus-story-count"><img src="/anya-plaster/anya-avatar.webp" alt="Аня" />
-            {slide.section}<span>{index + 1} из {slides.length}</span>
+        <div className="plus-story-clip" aria-live="polite" aria-atomic="true">
+          <div className="plus-story-track">
+            {slides.map((s, i) => <div key={s.art} aria-hidden={i !== index} className="plus-story-copy">
+              <div className="plus-story-count"><img src="/anya-plaster/anya-avatar.webp" alt="Аня" />
+                {s.section}<span>{i + 1} из {slides.length}</span>
+              </div>
+              <h2>{i === 0 ? welcome.title : s.title}</h2>
+              <p>{i === 0 ? welcome.text : s.text}</p>
+            </div>)}
           </div>
-          <div className="plus-story-copy" key={index}><h2>{slide.title}</h2><p>{index === 0 && (!photo || artFailed) ?
-            'Посмотри, как оформить анкету. С фотографией можно примерить каждый вариант и выбрать свой.' : slide.text}</p></div>
         </div>
         {!native && <button type="button" onClick={act}>{slide.action}<ArrowRight size={18}/></button>}
       </div>

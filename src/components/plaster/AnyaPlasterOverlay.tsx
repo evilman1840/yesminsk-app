@@ -269,7 +269,7 @@ export const AnyaPlasterOverlay: React.FC<AnyaPlasterOverlayProps> = ({
       <div
         className="relative w-[88%] max-w-[308px] select-none pointer-events-none"
         style={{
-          height: compact ? '48px' : '55px',
+          height: material && material !== 'cotton' ? 'auto' : compact ? '48px' : '55px',
           transform: 'rotate(-1.2deg)'
         }}
       >

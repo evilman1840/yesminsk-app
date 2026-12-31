@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { PlusHome, StoryLink } from './PlusHome';
+import { ModeStamp, PlusHome, StoryLink } from './PlusHome';
 import { ArrowLeft, ChevronRight, X } from 'lucide-react';
 import { useBackButton } from '../hooks/useTelegram';
 import { api } from '../services/api';
@@ -30,7 +30,7 @@ const message = (e: unknown) => e instanceof Error && (e as Error & { status?: n
 const tap = () => telegramService.haptic('light');
 const pages: Record<PlusPage,string> = {
   home: 'ГУЛЯЙ+', fit: 'Примерочная', anya: 'Подборка Ани', search: 'Поиск по анкетам',
-  visibility: 'Кто меня видит', club: 'У Печки ГУЛЯЙ!', manage: 'Участники теста', company: 'Собрать компанию', stories: 'Как это работает'
+  visibility: 'Инкогнито', boost: 'Выше в ленте', club: 'У Печки ГУЛЯЙ!', manage: 'Участники теста', company: 'Собрать компанию', stories: 'Как это работает'
 };
 function ListItem({ title, text, emoji, onClick }: {title:string; text:string; emoji:string; onClick:()=>void}) {
   return <button className="gp-line" type="button" onClick={() => { tap(); onClick(); }}>
@@ -178,28 +178,34 @@ export default function PlusHub({ user, viewingProfile, onWant, onMeetups, onQue
       {(page === 'anya' || page === 'search') && <AnyaSearch key={page} initialFilters={page === 'search'}
         onProfile={u => void profile(u.telegramId)} onWant={onWant} />}
       {(page === 'visibility' || (after && plus.hidden)) && <section className="gp-box">
-        <div className="gp-mode"><span className="gp-thumb"><img src="/plus/story-04-incognito.webp" alt="" /></span>
-          <h2>Инкогнито<small role="status">{plus.hidden ? 'Включено' : 'Выключено'}</small></h2></div>
+        <div className="gp-mode"><ModeStamp mode="visibility" />
+          <h2>{after ? 'Инкогнито' : 'Кто меня видит?'}<small role="status">{plus.hidden ? 'Инкогнито включено' : 'Инкогнито выключено'}</small></h2></div>
         <ul className="gp-points">
-          <li>В этом режиме тебя нет на карте, в ленте и поиске.</li>
+          <li>В инкогнито тебя нет на карте, в ленте и поиске.</li>
           <li>Анкету могут открыть те, кому ты отправляешь привет. Прошлые приветы тоже считаются.</li>
           <li>В чатах и на сходках тебя видно. Старые копии анкет и фото могут сохраниться.</li>
         </ul>
         <p className="gp-hint">Инкогнито останется и после теста, пока ты здесь его не выключишь.</p>
-        {plus.boostUntil && <p>Включение инкогнито остановит подъём.</p>}
+        {plus.boostUntil && <p>Сейчас твоя анкета выше в ленте. Инкогнито прервёт этот показ.</p>}
         <button className="gp-btn" disabled={busy} onClick={() => run(() => plus.setHidden(!plus.hidden))}>{plus.hidden ? 'Выключить инкогнито' : 'Включить инкогнито'}</button>
       </section>}
-      {page === 'visibility' && <section className="gp-box">
-        <div className="gp-mode"><span className="gp-thumb"><img src="/plus/story-05-boost.webp" alt="" /></span>
-          <h2>Поднять анкету<small>Раз в неделю</small></h2></div>
-        <p>До двух часов твоя анкета будет выше в ленте у тех участников теста, которым подходишь. Если просмотров не будет, попытка вернётся.</p>
-        {plus.boostTried && <p><b>Просмотров при подъёме · {plus.boostViews}</b></p>}
-        {plus.boostUntil && <p>Подъём действует до {when(plus.boostUntil)}.</p>}
-        {plus.boostNext && <p>Следующая попытка с {when(plus.boostNext)} при действующем доступе.</p>}
-        {plus.hidden || plus.paused ? <p className="gp-hint">{plus.paused ? 'Анкета скрыта. Проверить видимость можно в «Я».' : 'Чтобы поднять анкету, выключи инкогнито.'}</p>
-          : !plus.boostNext && <button className="gp-btn" disabled={busy} onClick={() => confirm ? run(plus.boost) : ask(true)}>
-            {confirm ? 'Да, начать подъём сейчас' : 'Поднять анкету'}</button>}
-        {confirm && <button className="gp-btn inverse" onClick={() => ask(false)}>В другой раз</button>}
+      {page === 'boost' && !after && <section className="gp-box">
+        <div className="gp-mode"><ModeStamp mode="boost" />
+          <h2>{plus.boostUntil ? 'Анкета уже выше в ленте' : 'Пусть тебя заметят раньше'}
+            <small role="status">{plus.boostUntil ? 'До ' + when(plus.boostUntil) : 'Раз в неделю · до двух часов'}</small></h2></div>
+        <p>Покажем твою анкету ближе к началу ленты у тех участников теста, которым ты подходишь. Если просмотров не будет, попытка вернётся.</p>
+        {plus.boostTried && <p><b>Просмотров за это время · {plus.boostViews}</b></p>}
+        {plus.boostNext && <p>Снова можно с {when(plus.boostNext)}, если у тебя будет ГУЛЯЙ+.</p>}
+        {plus.paused ? <p className="gp-hint">Анкета на паузе. Её можно включить в «Я».</p>
+          : plus.hidden ? <>
+            <p className="gp-hint">Сейчас твоя анкета скрыта. Чтобы вернуться в ленту, сначала выключи инкогнито.</p>
+            <button type="button" className="gp-btn inverse" onClick={() => { tap(); open('visibility'); }}>К настройкам инкогнито</button>
+          </> : !plus.boostNext && <>
+            {confirm && <p className="gp-hint">Есть время пообщаться сейчас? Если анкету посмотрят, повторить можно будет через неделю.</p>}
+            <button className="gp-btn" disabled={busy} onClick={() => { if (confirm) void run(plus.boost); else { tap(); ask(true); } }}>
+              {confirm ? 'Да, показать сейчас' : 'Показать мою анкету выше'}</button>
+            {confirm && <button className="gp-btn inverse" disabled={busy} onClick={() => ask(false)}>В другой раз</button>}
+          </>}
       </section>}
       {page === 'club' && <section className="gp-box gp-club">
         <div className="gp-note">

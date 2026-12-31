@@ -1,4 +1,4 @@
-import { ArrowUpRight, ChevronRight, Play, UserPlus } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, EyeOff, Play, UserPlus } from 'lucide-react';
 import { telegramService } from '../services/telegram';
 import { usePlus, type PlusPage } from './context';
 
@@ -6,8 +6,19 @@ const features = [
   ['search','Поиск по анкетам','05-boost'],
   ['company','Собрать компанию','03-time'],
   ['fit','Примерочная','01-style'],
-  ['visibility','Инкогнито и подъём','04-incognito'],
 ] as const;
+
+export function ModeStamp({ mode }: { mode: 'visibility' | 'boost' }) {
+  return <span aria-hidden="true" className={'gp-stamp-icon gp-stamp-' + mode}>
+    {mode === 'visibility' ? <EyeOff size={28} strokeWidth={1.9} /> :
+      <svg width="37" height="32" viewBox="0 0 37 32" fill="none" stroke="currentColor"
+        strokeLinecap="round" strokeLinejoin="round" strokeWidth="2">
+        <rect x="2.5" y="4" width="19" height="21" rx="4" fill="var(--raised)" />
+        <circle cx="12" cy="11.5" r="3" />
+        <path d="M6.5 20c1-5 10-5 11 0M5 29h14M29.5 22V5m-5 5 5-5 5 5" />
+      </svg>}
+  </span>;
+}
 
 export function StoryLink() {
   const plus = usePlus();
@@ -21,6 +32,8 @@ export function PlusHome({name, until}: {name:string; until:string}) {
   const go = (page: PlusPage) => { telegramService.haptic('light'); plus.open(page); };
   const first = name.trim().split(/\s/)[0];
   const club = plus.level === 'club';
+  const boostHint = plus.paused ? 'Анкета на паузе' : plus.hidden ? 'Сейчас инкогнито' :
+    plus.boostUntil ? 'Уже работает' : plus.boostNext ? 'Когда снова?' : 'Показать анкету раньше';
   return <div className="gp-home">
     <div className="gp-access">
       <span>{club ? 'У Печки' : 'Тест Плюса'}</span>
@@ -38,9 +51,15 @@ export function PlusHome({name, until}: {name:string; until:string}) {
         <span className="gp-thumb"><img alt="" src={'/plus/story-' + art + '.webp'} loading="lazy" decoding="async" /></span>
         <span>{title}</span>
         <ArrowUpRight size={17} aria-hidden />
-        {page === 'visibility' && (plus.hidden || plus.boostUntil) &&
-          <small>{plus.hidden ? 'Скрыто' : 'Подъём'}</small>}
       </button>)}
+      <button className="gp-tile gp-mode-tile" type="button" onClick={() => go('visibility')}>
+        <ModeStamp mode="visibility" /><ArrowUpRight size={17} aria-hidden />
+        <span>Инкогнито<small>{plus.hidden ? 'Включено' : 'Скрыть анкету'}</small></span>
+      </button>
+      <button className="gp-tile gp-mode-tile" type="button" onClick={() => go('boost')}>
+        <ModeStamp mode="boost" /><ArrowUpRight size={17} aria-hidden />
+        <span>Выше в ленте<small>{boostHint}</small></span>
+      </button>
     </div>
     <button className="gp-hearth" type="button" onClick={() => go('club')}>
       <img alt="" src="/plus/seal.webp" width="56" height="56" />

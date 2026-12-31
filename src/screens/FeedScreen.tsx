@@ -40,7 +40,7 @@ import { SharedPeopleAnswers } from '../components/people/SharedPeopleAnswers';
 import { GameReel, GameLaunch, gameReelAllowed, gameReelOrder } from '../components/people/GameReel';
 import { AnyaPlasterOverlay, PhoenixWingButton } from '../components/plaster/AnyaPlasterOverlay';
 import { usePlus } from '../plus/context';
-import { LookBadge, LookPatch, useDisplayedLook } from '../plus/Look';
+import { LookBadge, LookPatch, useDisplayedLook, visiblePlaster } from '../plus/Look';
 import { AnyaSynergySheet, buildFeedSynergyMap, buildQuickSynergyPreview, type PairSynergyPreview } from '../components/plaster/AnyaPlasterSheet';
 import { PlasterInFeedCard } from '../components/plaster/AnyaOwnerSheets';
 import type { PlasterTabKey } from '../types';
@@ -791,12 +791,29 @@ const ReelPhoto = ({ onFailed, ...props }: React.ImgHTMLAttributes<HTMLImageElem
   );
 };
 
+const ignorePreviewAction = () => {};
+
+// Та же карточка, что в «Людях». У примерки нет собеседника и его истории просмотров.
+export function FeedCardPreview({ user, liked }: { user: UserProfile; liked: boolean }) {
+  const profile = { ...user, anyaPlaster: visiblePlaster(user), likedMe: liked,
+    isMatch: false, iLiked: false, mutualSerious: false };
+  return (
+    <div {...{ inert: '' }} aria-hidden="true"
+      className="feed-card-preview w-full h-full pointer-events-none [&_*]:!pointer-events-none">
+      <PersonReel preview user={profile} tab={liked ? 'likes' : 'all'} isFirst anyaPlasterOpen
+        onOpen={ignorePreviewAction} onReact={ignorePreviewAction} onSkip={ignorePreviewAction}
+        onOpenPlaster={ignorePreviewAction} onOpenWingInfo={ignorePreviewAction} />
+    </div>
+  );
+}
+
 /**
  * Человек: сверху чистое фото, под ним анкета на сплошном фоне и кнопки 🙈 и 👋 под большим пальцем
  */
 export const PersonReel: React.FC<{
   user: UserProfile;
   tab: FeedTab;
+  preview?: boolean;
   inbox?: InboxVisit | null;
   isFirst: boolean;
   eagerPhoto?: boolean;
@@ -821,7 +838,7 @@ export const PersonReel: React.FC<{
   onOpenWingInfo?: () => void;
   showFirstPlasterCoach?: boolean;
   onDismissPlasterCoach?: () => void;
-}> = ({ user, tab, inbox, isFirst, onPhotoFailed, eagerPhoto = isFirst, nextAvatarUrl, myGoals, anyaPlasterOpen = false, viewerProfile, viewerAvatarUrl, synergyPreview, onOpen, onReact, onSkip, onDeclineWave, onUnmatch, onGoTogether, onHello, onDuel, chatThread, onOpenWishKind, onOpenPlaster, onOpenWingInfo, showFirstPlasterCoach, onDismissPlasterCoach }) => {
+}> = ({ user, tab, preview = false, inbox, isFirst, onPhotoFailed, eagerPhoto = isFirst, nextAvatarUrl, myGoals, anyaPlasterOpen = false, viewerProfile, viewerAvatarUrl, synergyPreview, onOpen, onReact, onSkip, onDeclineWave, onUnmatch, onGoTogether, onHello, onDuel, chatThread, onOpenWishKind, onOpenPlaster, onOpenWingInfo, showFirstPlasterCoach, onDismissPlasterCoach }) => {
   const [busy, setBusy] = useState<ReactionType | 'unmatch' | 'decline' | null>(null);
   const [isConfirmingHide, setIsConfirmingHide] = useState(false);
   const [isConfirmingUnmatch, setIsConfirmingUnmatch] = useState(false);
@@ -834,15 +851,15 @@ export const PersonReel: React.FC<{
   const canMarkSeen = !onPhotoFailed || loadedAvatar === user.avatarUrl;
   const seenRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!inbox) return;
+    if (preview || !inbox) return;
     // Учитываем весь SwipeReel, а не только фотографию в его верхней части.
     const card = seenRef.current?.closest('section');
     if (card) return inbox.register(card, user.telegramId);
-  }, [inbox, user.telegramId]);
+  }, [preview, inbox, user.telegramId]);
   const nextPreloadedRef = useRef<string>('');
   useEffect(() => {
     const el = seenRef.current;
-    if (!el) return;
+    if (preview || !el) return;
     let timer: number | undefined;
     const io = new IntersectionObserver(
       ([entry]) => {
@@ -865,7 +882,7 @@ export const PersonReel: React.FC<{
       io.disconnect();
       window.clearTimeout(timer);
     };
-  }, [user.telegramId, nextAvatarUrl, canMarkSeen]);
+  }, [preview, user.telegramId, nextAvatarUrl, canMarkSeen]);
   // Главное фото и ещё до 5
   const gallery = [user.avatarUrl, ...(user.photos || []).map(photoSrc)];
   const [photoIndex, setPhotoIndex] = useState(0);
@@ -904,7 +921,8 @@ export const PersonReel: React.FC<{
     isVentingNow(user) && { text: `🫂 Хочется поныть · до ${formatTime(user.ventUntil)}`, cls: 'bg-[#C77D86] text-white' },
     user.isGuide && { text: '🧭 Покажу город', cls: 'bg-zine-sky text-white' }
   ].filter(Boolean) as { text: string; cls: string }[];
-  const waves = useWaveState(user); // дневной лимит 👋: 'out' — закончились, число — осталось ≤3
+  const quota = useWaveState(user); // дневной лимит 👋: 'out' — закончились, число — осталось ≤3
+  const waves = preview ? null : quota;
   const canLike = !user.isMatch && !user.iLiked && waves !== 'out';
 
   // «Скрыть» убирает человека навсегда — сначала спрашиваем
@@ -974,7 +992,7 @@ export const PersonReel: React.FC<{
 
   return (
     <SwipeReel
-      animateCard
+      animateCard={!preview}
       className="flex flex-col"
       rightLabel={canLike && !busy ? '👋 Привет' : undefined}
       leftLabel={user.isMatch || busy ? undefined : onDeclineWave ? FEED_TEXTS.declineWave : tab === 'all' ? FEED_TEXTS.skipStamp : undefined}
@@ -996,7 +1014,7 @@ export const PersonReel: React.FC<{
             setPhotoOpen(true);
           }
         }}
-        className={`relative mx-3 flex-1 ${anyaPlasterOpen ? 'min-h-[42%]' : 'min-h-[26%]'} rounded-zine overflow-hidden bg-zine-card ${
+        className={`${preview ? 'feed-card-preview-photo ' : ''}relative mx-3 flex-1 ${anyaPlasterOpen ? 'min-h-[42%]' : 'min-h-[26%]'} rounded-zine overflow-hidden bg-zine-card ${
           user.mutualSerious ? 'ring-2 ring-[#C77D86]' : ''
         }`}
       >
@@ -1009,7 +1027,7 @@ export const PersonReel: React.FC<{
           onClick={onOpen}
           onLoad={() => {
             if (photoIndex === 0 && onPhotoFailed) setLoadedAvatar(user.avatarUrl);
-            preloadNext();
+            if (!preview) preloadNext();
           }}
           className="absolute inset-0 h-full w-full object-cover cursor-pointer"
           loading={eagerPhoto ? 'eager' : 'lazy'}
@@ -1330,7 +1348,7 @@ export const PersonReel: React.FC<{
                 </span>
               </span>
               <span className="flex-1 min-w-0 font-serif font-bold text-[13.6px] leading-[1.2] text-zine-ink line-clamp-2">
-                {ui((synergyPreview ?? buildQuickSynergyPreview(user, myGoals, viewerProfile)).line)}
+                {ui(preview ? 'Ты + я · Что у нас общего?' : (synergyPreview ?? buildQuickSynergyPreview(user, myGoals, viewerProfile)).line)}
               </span>
               <span className="text-zine-terracotta font-extrabold text-[17px] leading-none shrink-0">›</span>
             </button>
@@ -1532,7 +1550,7 @@ export const PersonReel: React.FC<{
               Скрыть
             </button>
             <button
-              data-analytics="person_wave" onClick={() => react('like')}
+              data-analytics={preview ? undefined : 'person_wave'} onClick={() => react('like')}
               disabled={user.iLiked}
               className={`flex-[1.6] h-12 rounded-full text-white text-body font-bold flex items-center justify-center gap-2 cursor-pointer ${press} ${user.iLiked ? 'bg-zine-sage' : 'bg-zine-terracotta'}`}
             >

@@ -53,6 +53,97 @@ const SectionTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => 
   <h4 className="mb-2 text-cap font-bold uppercase tracking-wide text-zine-inkMuted">{children}</h4>
 );
 
+/** The fitting room renders the same first photo, labels and name without gallery gestures. */
+export function ProfileCover({ user, gallery, galleryRef, photoIndex = 0, onGalleryTap, setPhotoOpen,
+  setPhotoIndex, onOpenWingInfo, plasterUiActive = true }: {
+  user: UserProfile;
+  gallery: string[];
+  galleryRef?: React.RefObject<HTMLDivElement>;
+  photoIndex?: number;
+  onGalleryTap?: React.MouseEventHandler<HTMLDivElement>;
+  setPhotoOpen?: (open: boolean) => void;
+  setPhotoIndex?: (index: number) => void;
+  onOpenWingInfo?: () => void;
+  plasterUiActive?: boolean;
+}) {
+  const look = useDisplayedLook(user);
+  const liveStatus = useLiveStatus(user.liveStatus);
+  return (
+    <div className="profile-cover relative -mt-1 rounded-zine overflow-hidden bg-zine-card">
+      <div
+        ref={galleryRef}
+        onClick={onGalleryTap}
+        onTouchStart={(e) => {
+          if (setPhotoOpen && e.touches.length >= 2) {
+            e.stopPropagation();
+            telegramService.haptic('light');
+            setPhotoOpen(true);
+          }
+        }}
+        className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar cursor-zoom-in"
+        onScroll={(e) => setPhotoIndex?.(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}
+      >
+        {(galleryRef ? gallery : gallery.slice(0, 1)).map((src) => (
+          <img
+            key={src}
+            src={src}
+            alt={user.firstName}
+            className="w-full shrink-0 snap-center aspect-[4/5] max-h-[52vh] object-cover object-[center_35%]"
+          />
+        ))}
+      </div>
+      {gallery.length > 1 && (
+        <div className="absolute top-2 inset-x-3 flex gap-1 pointer-events-none" aria-hidden>
+          {gallery.map((src, i) => (
+            <span key={src} className={`h-1 flex-1 rounded-full ${i === photoIndex ? 'bg-white' : 'bg-white/45'}`} />
+          ))}
+        </div>
+      )}
+      <div className="absolute top-4 left-3 right-3 flex items-start justify-between gap-2 pointer-events-none">
+        <div>
+          {isCityWave(user) ? (
+            <span className={`inline-block px-3 py-1 rounded-full text-sm2 font-bold ${cityWaveBadge.cls}`}>{ui(cityWaveBadge.text)}</span>
+          ) : isAvailableNow(user) ? (
+            <span className="inline-block px-3 py-1 rounded-full bg-zine-sage text-white text-sm2 font-bold">
+              ⚡ Могу сейчас
+            </span>
+          ) : user.isMatch ? (
+            <span className="inline-block px-3 py-1 rounded-full bg-zine-sage text-white text-sm2 font-bold">
+              🤝 На связи
+            </span>
+          ) : user.likedMe ? (
+            <span className="inline-block px-3 py-1 rounded-full bg-zine-ink text-zine-paper text-sm2 font-bold">
+              👋 Хочет пообщаться
+            </span>
+          ) : null}
+        </div>
+        {photoIndex === 0 && look && <LookBadge look={look} />}
+      </div>
+      <div className="absolute inset-x-0 bottom-0 px-4 pt-16 pb-4 bg-gradient-to-t from-black/80 via-black/40 to-transparent text-white pointer-events-none">
+        {photoIndex === 0 && look && <LookPatch look={look} user={user} />}
+        {liveStatus && (
+          <div className="mb-2.5">
+            <LiveStatusText status={liveStatus} onPhoto />
+          </div>
+        )}
+        <h3 className="font-serif font-bold text-display leading-tight flex items-center gap-1.5">
+          <span>
+            {user.firstName}
+            {user.age ? <span className="font-sans font-medium text-white/85">, {user.age}</span> : null}
+          </span>
+          {user.anyaPlaster?.hasOpennessWing && onOpenWingInfo && (
+            <span className="pointer-events-auto">
+              <PhoenixWingButton onClick={() => onOpenWingInfo()} size={24} />
+            </span>
+          )}
+        </h3>
+        <PersonCities user={user} full />
+        {!plasterUiActive && <MeetupExperience user={user} className="mt-2" />}
+      </div>
+    </div>
+  );
+}
+
 /**
  * Подробная анкета человека во всплывающей шторке (с карты и из ленты).
  * При активном режиме пластыря показывает:
@@ -76,7 +167,6 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({
 }) => {
   useAnalyticsView('gulyai_person_opened', user.telegramId);
   useAnalyticsView(fromInbox ? 'gulyai_inbox_profile_opened' : null, user.telegramId, { screen: 'people' });
-  const liveStatus = useLiveStatus(user.liveStatus);
   const [photoOpen, setPhotoOpen] = useState(false);
   const [isReportOpen, setIsReportOpen] = useState(false);
   const [isTipsOpen, setIsTipsOpen] = useState(false);
@@ -89,7 +179,6 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({
   const commonGoals = goals.filter((g) => common.has(g.id));
 
   const gallery = [user.avatarUrl, ...(user.photos || []).map(photoSrc)];
-  const look = useDisplayedLook(user);
   const [photoIndex, setPhotoIndex] = useState(0);
   const galleryRef = useRef<HTMLDivElement>(null);
 
@@ -282,79 +371,9 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({
         />
       )}
 
-      {/* Фото с именем поверх */}
-      <div className="relative -mt-1 rounded-zine overflow-hidden bg-zine-card">
-        <div
-          ref={galleryRef}
-          onClick={onGalleryTap}
-          onTouchStart={(e) => {
-            if (e.touches.length >= 2) {
-              e.stopPropagation();
-              telegramService.haptic('light');
-              setPhotoOpen(true);
-            }
-          }}
-          className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar cursor-zoom-in"
-          onScroll={(e) => setPhotoIndex(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}
-        >
-          {gallery.map((src) => (
-            <img
-              key={src}
-              src={src}
-              alt={user.firstName}
-              className="w-full shrink-0 snap-center aspect-[4/5] max-h-[52vh] object-cover object-[center_35%]"
-            />
-          ))}
-        </div>
-        {gallery.length > 1 && (
-          <div className="absolute top-2 inset-x-3 flex gap-1 pointer-events-none" aria-hidden>
-            {gallery.map((src, i) => (
-              <span key={src} className={`h-1 flex-1 rounded-full ${i === photoIndex ? 'bg-white' : 'bg-white/45'}`} />
-            ))}
-          </div>
-        )}
-        <div className="absolute top-4 left-3 right-3 flex items-start justify-between gap-2 pointer-events-none">
-          <div>
-            {isCityWave(user) ? (
-              <span className={`inline-block px-3 py-1 rounded-full text-sm2 font-bold ${cityWaveBadge.cls}`}>{ui(cityWaveBadge.text)}</span>
-            ) : isAvailableNow(user) ? (
-              <span className="inline-block px-3 py-1 rounded-full bg-zine-sage text-white text-sm2 font-bold">
-                ⚡ Могу сейчас
-              </span>
-            ) : user.isMatch ? (
-              <span className="inline-block px-3 py-1 rounded-full bg-zine-sage text-white text-sm2 font-bold">
-                🤝 На связи
-              </span>
-            ) : user.likedMe ? (
-              <span className="inline-block px-3 py-1 rounded-full bg-zine-ink text-zine-paper text-sm2 font-bold">
-                👋 Хочет пообщаться
-              </span>
-            ) : null}
-          </div>
-          {photoIndex === 0 && look && <LookBadge look={look} />}
-        </div>
-        <div className="absolute inset-x-0 bottom-0 px-4 pt-16 pb-4 bg-gradient-to-t from-black/80 via-black/40 to-transparent text-white pointer-events-none">
-          {photoIndex === 0 && look && <LookPatch look={look} user={user} />}
-          {liveStatus && (
-            <div className="mb-2.5">
-              <LiveStatusText status={liveStatus} onPhoto />
-            </div>
-          )}
-          <h3 className="font-serif font-bold text-display leading-tight flex items-center gap-1.5">
-            <span>
-              {user.firstName}
-              {user.age ? <span className="font-sans font-medium text-white/85">, {user.age}</span> : null}
-            </span>
-            {user.anyaPlaster?.hasOpennessWing && onOpenWingInfo && (
-              <span className="pointer-events-auto">
-                <PhoenixWingButton onClick={() => onOpenWingInfo()} size={24} />
-              </span>
-            )}
-          </h3>
-          <PersonCities user={user} full />
-          {!plasterUiActive && <MeetupExperience user={user} className="mt-2" />}
-        </div>
-      </div>
+      <ProfileCover user={user} gallery={gallery} galleryRef={galleryRef} photoIndex={photoIndex}
+        onGalleryTap={onGalleryTap} setPhotoOpen={setPhotoOpen} setPhotoIndex={setPhotoIndex}
+        onOpenWingInfo={onOpenWingInfo} plasterUiActive={plasterUiActive} />
 
       {/* Статусы «прямо сейчас» */}
       {isAvailableNow(user) && (

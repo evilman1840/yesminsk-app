@@ -3,7 +3,7 @@ import { api } from '../services/api';
 import type { UserProfile } from '../types';
 import { trackPlus } from './tracking';
 
-export type PlusPage = 'home' | 'fit' | 'anya' | 'search' | 'visibility' | 'club' | 'manage' | 'company' | 'stories';
+export type PlusPage = 'home' | 'fit' | 'anya' | 'search' | 'visibility' | 'boost' | 'club' | 'manage' | 'company' | 'stories';
 type Look = NonNullable<UserProfile['plusLook']>;
 export type PlusState = {
   enabled: boolean; level: 'plus' | 'club' | null; owner: boolean; expiresAt: string | null;
@@ -41,15 +41,21 @@ export function usePlusController(userId: number) {
       if (!next.enabled) setPage(p => p && (next.hidden || next.requested || next.interest) ? 'home' : null);
       if (next.enabled && !started.current) {
         started.current = true;
+        // A launch link can replay stories only after the server confirms access.
+        const params = new URLSearchParams(window.location.search);
+        const start = window.Telegram?.WebApp?.initDataUnsafe?.start_param ||
+          params.get('tgWebAppStartParam') || params.get('startapp');
+        let showStories = start === 'plus_stories';
         if (!next.owner && next.expiresAt) {
           const key = 'plus-welcome-' + userId + '-' + next.expiresAt;
           try {
             if (!localStorage.getItem(key)) {
               localStorage.setItem(key, '1');
-              setPage('stories');
+              showStories = true;
             }
           } catch { /* Stories remain available on demand. */ }
         }
+        if (showStories) setPage('stories');
       }
     } catch (e) {
       if (version === seq.current && (!write || [401,403].includes((e as {status?:number}).status || 0))) {
