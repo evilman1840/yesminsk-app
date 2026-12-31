@@ -6,7 +6,7 @@ import './AnyaSearch.css';
 import { api } from '../services/api';
 import { telegramService } from '../services/telegram';
 import { isOwnPhoto, NO_PHOTO, thumb } from '../utils/thumb';
-import { trackPlus } from './tracking';
+import { usePlus, usePlusTracking } from './context';
 import {
   activities, times, groups, defaults, recentSearch, saveSearch, wishFor,
   type SearchUser, type SearchCard, type SearchFilters, type SearchResponse
@@ -72,6 +72,7 @@ function Intro({ card, open, onStep, index, length }: {
   card: SearchCard; open: () => void; onStep: (offset: number) => void; index: number; length: number;
 }) {
   const { user, activity, fromWish, previous, hook, why, caveat, opener } = card;
+  const trackPlus = usePlusTracking();
   const [phrase, setPhrase] = useState(false);
   const start = useRef<{ x:number; y:number }>();
   // На первое место ставим конкретное предложение, если человек сам об этом написал.
@@ -123,9 +124,11 @@ function Intro({ card, open, onStep, index, length }: {
 }
 
 export function AnyaSearch({ onProfile, onWant, initialFilters = false }: Props) {
+  const { preview } = usePlus();
+  const trackPlus = usePlusTracking();
   const [editing, setEditing] = useState(initialFilters);
   const [filters, setFilters] = useState<SearchFilters>(() => initialFilters ? { ...defaults, activity: 'any' } : defaults);
-  const [last, setLast] = useState(recentSearch);
+  const [last, setLast] = useState(() => preview ? undefined : recentSearch());
   const [result, setResult] = useState<SearchResponse>();
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -136,7 +139,7 @@ export function AnyaSearch({ onProfile, onWant, initialFilters = false }: Props)
   useEffect(() => {
     if (first.current && initialFilters) trackPlus('search_opened');
     first.current = false;
-  }, [initialFilters]);
+  }, [initialFilters, trackPlus]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -154,7 +157,7 @@ export function AnyaSearch({ onProfile, onWant, initialFilters = false }: Props)
       }
     }, editing ? 360 : 0);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [filters, editing, retry]);
+  }, [filters, editing, retry, trackPlus]);
 
   function change(patch: Partial<SearchFilters>, edit = editing) {
     tap();
@@ -166,7 +169,7 @@ export function AnyaSearch({ onProfile, onWant, initialFilters = false }: Props)
     setEditing(edit);
     if (!edit) {
       trackPlus('search_applied');
-      saveSearch(next);
+      if (!preview) saveSearch(next);
       setLast(next);
       top.current?.scrollIntoView({ block: 'nearest' });
     }

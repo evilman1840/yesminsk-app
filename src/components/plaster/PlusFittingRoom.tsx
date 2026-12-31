@@ -25,6 +25,7 @@ type Props = {
   onTrack?: (action: 'fit_linen' | 'fit_tram' | 'fit_seal' | 'fit_compare' | 'fit_badge') => void;
   onBack?: () => void;
   demo?: boolean;
+  previewOnly?: boolean;
 };
 
 function Swatch({ kind, art }: { kind: Material; art?: Props['art'] }) {
@@ -55,7 +56,7 @@ export function PlusPlaster({ kind, art, phrase }: {
 }
 
 export function PlusFittingRoom({ name, photo, renderPreview, initial, art, canWearSeal,
-  requested, previewSeal, onApply, onRequestSeal, onTrack, onBack, demo }: Props) {
+  requested, previewSeal, onApply, onRequestSeal, onTrack, onBack, demo, previewOnly }: Props) {
   const [view, setView] = useState<View>('feed');
   const [draft, setDraft] = useState<FittingChoice>({
     material: previewSeal ? 'kraft' : initial.material === 'cotton' ? 'tram' : initial.material,
@@ -169,7 +170,7 @@ export function PlusFittingRoom({ name, photo, renderPreview, initial, art, canW
     </div>}
     {!native && <button type="button" className="fit-primary" disabled={disabled && !compare} onClick={submit}>{label}</button>}
     <div className="fit-message" role="status">{compare ? 'Так тебя видят сейчас' : error || message ? message :
-      demo ? 'Примерка только здесь. Анкета в ГУЛЯЙ! не изменится.' : club ? '' :
+      demo || previewOnly ? 'Примерка и заявки останутся здесь. Твоя анкета не изменится.' : club ? '' :
         'Оформление увидят только участники теста.'}</div>
   </section>;
 }

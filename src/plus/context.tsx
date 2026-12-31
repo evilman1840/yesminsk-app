@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { api } from '../services/api';
 import type { UserProfile } from '../types';
 import { trackPlus } from './tracking';
+import { newGiftPreview, updateGiftPreview, type GiftAction } from './giftPreview';
 
 export type PlusPage = 'home' | 'fit' | 'anya' | 'search' | 'visibility' | 'boost' | 'club' | 'manage' | 'company' | 'stories';
 type Look = NonNullable<UserProfile['plusLook']>;
@@ -18,6 +19,7 @@ const empty: PlusState = {
 export function usePlusController(userId: number) {
   const [data, setData] = useState({ id: 0, state: empty });
   const [page, setPage] = useState<PlusPage | null>(null);
+  const [gift, setGift] = useState<PlusState | null>(null);
   const seq = useRef(0);
   const started = useRef(false);
   const mutating = useRef(false);
@@ -38,6 +40,7 @@ export function usePlusController(userId: number) {
       if (version !== seq.current) return;
       const next = { ...empty, ...result };
       setData({ id: userId, state: next });
+      if (!next.enabled || !next.owner) setGift(null);
       if (!next.enabled) setPage(p => p && (next.hidden || next.requested || next.interest) ? 'home' : null);
       if (next.enabled && !started.current) {
         started.current = true;
@@ -46,6 +49,10 @@ export function usePlusController(userId: number) {
         const start = window.Telegram?.WebApp?.initDataUnsafe?.start_param ||
           params.get('tgWebAppStartParam') || params.get('startapp');
         let showStories = start === 'plus_stories';
+        if (next.owner && start === 'plus_gift') {
+          setGift(newGiftPreview(Date.now()));
+          showStories = true;
+        }
         if (!next.owner && next.expiresAt) {
           const key = 'plus-welcome-' + userId + '-' + next.expiresAt;
           try {
@@ -60,6 +67,7 @@ export function usePlusController(userId: number) {
     } catch (e) {
       if (version === seq.current && (!write || [401,403].includes((e as {status?:number}).status || 0))) {
         setData({ id: 0, state: empty });
+        setGift(null);
         setPage(null);
       }
       if (write) throw e;
@@ -71,6 +79,7 @@ export function usePlusController(userId: number) {
   useEffect(() => {
     started.current = false;
     mutating.current = false;
+    setGift(null);
     setPage(null);
     const refresh = () => { if (!document.hidden) void load(); };
     refresh();
@@ -87,12 +96,53 @@ export function usePlusController(userId: number) {
     }, Math.max(0, Date.parse(state.expiresAt) - Date.now() + 100));
     return () => { clearInterval(timer); if (end) clearTimeout(end); };
   }, [load, state.enabled, state.expiresAt]);
+  const canPreview = state.enabled && state.owner;
+  const activeGift = canPreview ? gift : null;
+  const exitGift = () => {
+    if (!activeGift) return;
+    setGift(null);
+    setPage('home');
+  };
+  useEffect(() => {
+    if (!activeGift?.expiresAt) return;
+    const end = Date.parse(activeGift.expiresAt);
+    const next = activeGift.boostUntil ? Math.min(end, Date.parse(activeGift.boostUntil)) : end;
+    const refresh = () => {
+      const now = Date.now();
+      if (now >= end) {
+        setGift(null);
+        setPage(p => p ? 'home' : null);
+      } else {
+        setGift(g => g && updateGiftPreview(g, { op: 'refresh' }, now));
+      }
+    };
+    const timer = window.setTimeout(refresh, Math.max(0, next - Date.now() + 100));
+    document.addEventListener('visibilitychange', refresh);
+    return () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', refresh); };
+  }, [activeGift?.expiresAt, activeGift?.boostUntil]);
+  const simulate = async (action: GiftAction) => {
+    const now = Date.now();
+    setGift(g => g && updateGiftPreview(g, action, now));
+  };
+  const preview = activeGift && {
+    ...activeGift,
+    applyLook: (look: Look) => simulate({ op: 'look', look }),
+    requestClub: () => simulate({ op: 'notify', tier: 'club', value: true }),
+    notify: (tier: 'plus' | 'club', value: boolean) => simulate({ op: 'notify', tier, value }),
+    setHidden: (value: boolean) => simulate({ op: 'hide', value }),
+    boost: () => simulate({ op: 'boost' })
+  };
   const open = (next: PlusPage = 'home') => {
     if (!accessible) return;
-    if (!page && state.enabled) trackPlus('hub_open');
+    if (!page && state.enabled && !preview) trackPlus('hub_open');
     setPage(state.enabled ? next : 'home');
   };
   return { ...state, accessible, page: accessible ? page : null, open, close: () => setPage(null),
+    preview, exitGift, startGift: () => {
+      if (!canPreview || gift || mutating.current) return;
+      setGift(newGiftPreview(Date.now()));
+      setPage('stories');
+    },
     applyLook: (look: Look) => load({ op: 'look', ...look }, true),
     requestClub: () => load({ op: 'notify', tier: 'club', value: true }, true),
     notify: (tier: 'plus' | 'club', value: boolean) => load({ op: 'notify', tier, value }, true),
@@ -107,6 +157,11 @@ export const usePlus = () => {
   const ctx = useContext(PlusContext);
   const noop = () => undefined;
   const skip = async () => undefined;
-  return ctx || { ...empty, accessible: false, page: null, open: noop, close: noop, applyLook: skip, requestClub: skip,
+  return ctx || { ...empty, accessible: false, page: null, open: noop, close: noop, preview: null, startGift: noop, exitGift: noop, applyLook: skip, requestClub: skip,
     notify: skip, setHidden: skip, boost: skip, refresh: skip };
 };
+
+const skipTracking = (_action: string) => {};
+export function usePlusTracking() {
+  return usePlus().preview ? skipTracking : trackPlus;
+}

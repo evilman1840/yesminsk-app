@@ -32,7 +32,7 @@ import { PhotoPicker, PickedPhoto, photoFromUrl, photoSrc } from '../components/
 import { PHOTO_TEXTS } from '../texts/photos';
 import { BUDDY_TEXTS } from '../texts/buddies';
 import { WishPilotCard } from '../plus/WishPilot';
-import { trackPlus } from '../plus/tracking';
+import { usePlusTracking } from '../plus/context';
 import { WishSheet, DELICATE_KINDS } from '../components/common/WishSheet';
 import { pickReelWishes, reelSlotAfter } from '../utils/invitationSlots';
 import { InvitationReel } from '../components/common/WishReel';
@@ -439,6 +439,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
       return 'cards';
     }
   });
+  const trackPlus = usePlusTracking();
   const [activeCardIndex, setActiveCardIndex] = useState(0);
   const [onlyMine, setOnlyMine] = useState(false); // «⭐ Мои»: собираю или иду
   const [onlyLiked, setOnlyLiked] = useState(false);

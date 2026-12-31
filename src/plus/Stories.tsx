@@ -4,8 +4,7 @@ import { useBackButton, useMainButton } from '../hooks/useTelegram';
 import { telegramService } from '../services/telegram';
 import type { UserProfile } from '../types';
 import { isOwnPhoto } from '../utils/thumb';
-import { usePlus } from './context';
-import { trackPlus } from './tracking';
+import { usePlus, usePlusTracking } from './context';
 import { PlusPlaster } from '../components/plaster/PlusFittingRoom';
 import { PLUS_ART, visiblePlaster } from './Look';
 import './Stories.css';
@@ -17,8 +16,8 @@ type Props = {
 };
 
 const slides = [
-  { section: 'Примерочная', title: '7 дней ГУЛЯЙ+ в подарок',
-    text: 'Платные возможности уже доступны бесплатно. Без подписки и списаний. Для начала примерь новый пластырь на фото.',
+  { section: '🤗 Миша Спасатель', title: 'Тебе подарок!',
+    text: 'Я дарю тебе ГУЛЯЙ+ на 7 дней. Попробуй все платные возможности бесплатно, без подписки и списаний. Начни с примерки!',
     action: 'В примерочную', target: 'fit', event: 'story_style', art: '01-style' },
   { section: 'Подборка Ани', title: 'С кем сыграть партию?',
     text: 'В ленте легко пропустить пару слов про любимую игру. Я поищу, кто разделяет твои интересы, и подскажу, с чего начать разговор.',
@@ -30,7 +29,7 @@ const slides = [
     text: 'Скрой анкету в ленте, поиске и на карте. В чатах и на сходках тебя видно. Кто получал твой привет, сможет открыть анкету.',
     action: 'Как работает инкогнито', target: 'visibility', event: 'story_4', art: '04-incognito' },
   { section: 'Выше в ленте', title: 'Пусть тебя заметят раньше',
-    text: 'Есть время пообщаться? Раз в неделю можно на два часа оказаться выше в ленте у тех участников теста, кому ты подходишь.',
+    text: 'Есть время пообщаться? Раз в неделю я могу показать тебя выше в ленте на срок до двух часов. Только тем участникам теста, кому ты подходишь.',
     action: 'Как стать заметнее', target: 'boost', event: 'story_boost', art: '05-boost' },
 ] as const;
 
@@ -49,16 +48,17 @@ function Stories({ user, onClose, onNavigate }: Props) {
   const start = useRef<{x: number; y: number} | null>(null);
   const swiped = useRef(false);
   const photo = isOwnPhoto(user.avatarUrl) && !photoFailed;
-  const { level, expiresAt, owner } = usePlus();
+  const { level, expiresAt, owner, preview } = usePlus();
+  const trackPlus = usePlusTracking();
   const clubGift = level === 'club' && !owner;
   const until = expiresAt && new Date(expiresAt).toLocaleString('ru-RU', {
     day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Minsk'
   });
-  const welcome = {
-    title: clubGift ? '7 дней «У Печки» в подарок' : slides[0].title,
-    text: clubGift ? 'На неделю тебе доступны весь ГУЛЯЙ+ и сургуч Хранителя. Без подписки и списаний. Начни с примерки!' :
-      photo ? slides[0].text : 'Платные возможности уже доступны бесплатно. Без подписки и списаний. Добавь фото, чтобы примерить новый пластырь.'
-  };
+  // The 50% rollout is only a rehearsal for the owner. Real grants are still manual.
+  const welcome = preview
+    ? 'Сегодня я подарил ГУЛЯЙ+ на 7 дней только 50% участников. Ты в их числе! Попробуй всё бесплатно, без подписки и списаний.'
+    : clubGift ? 'Я дарю тебе 7 дней в клубе «У Печки». Попробуй весь ГУЛЯЙ+ и примерь сургуч Хранителя. Без подписки и списаний.'
+    : photo ? slides[0].text : 'Я дарю тебе ГУЛЯЙ+ на 7 дней. Без подписки и списаний. Добавь фото, чтобы примерить новый пластырь.';
   const slide = slides[index];
   const phrase = visiblePlaster(user)?.plasterPhrase || user.firstName;
   const go = (step: number) => {
@@ -79,7 +79,7 @@ function Stories({ user, onClose, onNavigate }: Props) {
     if (last.current === null) trackPlus('story_open');
     last.current = index;
     trackPlus(slide.event);
-  }, [index, slide]);
+  }, [index, slide, trackPlus]);
   useEffect(() => {
     const node = dialog.current!;
     const old = document.body.style.overflow;
@@ -149,11 +149,11 @@ function Stories({ user, onClose, onNavigate }: Props) {
         <div className="plus-story-clip" aria-live="polite" aria-atomic="true">
           <div className="plus-story-track">
             {slides.map((s, i) => <div key={s.art} aria-hidden={i !== index} className="plus-story-copy">
-              <div className="plus-story-count"><img src="/anya-plaster/anya-avatar.webp" alt="Аня" />
+              <div className="plus-story-count">{i > 0 && <img src="/anya-plaster/anya-avatar.webp" alt="Аня" />}
                 {s.section}<span>{i + 1} из {slides.length}</span>
               </div>
-              <h2>{i === 0 ? welcome.title : s.title}</h2>
-              <p>{i === 0 ? welcome.text : s.text}</p>
+              <h2>{s.title}</h2>
+              <p>{i === 0 ? welcome : s.text}</p>
             </div>)}
           </div>
         </div>

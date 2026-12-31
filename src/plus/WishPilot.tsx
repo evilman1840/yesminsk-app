@@ -6,8 +6,7 @@ import { telegramService } from '../services/telegram';
 import { BottomSheet } from '../components/ui/BottomSheet';
 import { WishSheet } from '../components/common/WishSheet';
 import type { AppEvent, PlaceItem } from '../types';
-import { usePlus } from './context';
-import { trackPlus } from './tracking';
+import { usePlus, usePlusTracking } from './context';
 import { BoardgamePlan, recordVisitStages, rememberBoardgame } from './wishVisits';
 import { WishIntent, wishIntents } from './wishIntent';
 
@@ -33,6 +32,7 @@ export function WishPilotCard(props: Props) {
 }
 
 function Pilot({ events, places, onOpenMeetup, onDraft, want, onClose, onChanged, revision }: Props) {
+  const trackPlus = usePlusTracking();
   const status = want !== undefined;
   const reduce = useReducedMotion();
   const intents = wishIntents(want || '');
@@ -54,11 +54,11 @@ function Pilot({ events, places, onOpenMeetup, onDraft, want, onClose, onChanged
     let active = true;
     setFailed(false);
     api.boardgamePilot({ action: 'load', statusOnly: status }).then(next => {
-      recordVisitStages(next);
+      recordVisitStages(next, trackPlus);
       if (active) setData(next);
     }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
-  }, [retry, status, games, revision]);
+  }, [retry, status, games, revision, trackPlus]);
 
   const event = data?.eventIds?.map(id => events.find(e => e.id === id))
     .find(e => e && !e.isJoined && !e.isHidden && Date.parse(e.dateTime) > Date.now()
@@ -93,7 +93,7 @@ function Pilot({ events, places, onOpenMeetup, onDraft, want, onClose, onChanged
     const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) viewed(); }, { threshold: 0.6 });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [stage, key, status, open]);
+  }, [stage, key, status, open, trackPlus]);
 
   const choose = (item: WishIntent) => {
     telegramService.haptic('selection');
@@ -127,7 +127,7 @@ function Pilot({ events, places, onOpenMeetup, onDraft, want, onClose, onChanged
     setBusy(true);
     try {
       const result = await api.boardgamePilot({ action: 'answer', eventId: checkIn.id, attended });
-      recordVisitStages(result);
+      recordVisitStages(result, trackPlus);
       if (!current.current) return;
       telegramService.haptic('success');
       setData(prev => ({ ...prev, checkIn: undefined }));

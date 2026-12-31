@@ -5,22 +5,22 @@ import { photoSrc } from '../components/common/PhotoPicker';
 import { PlusFittingRoom } from '../components/plaster/PlusFittingRoom';
 import type { UserProfile } from '../types';
 import { isOwnPhoto } from '../utils/thumb';
-import { usePlus } from './context';
-import { trackPlus } from './tracking';
+import { usePlus, usePlusTracking } from './context';
 import { PLUS_ART, visiblePlaster } from './Look';
 import { useCardShine } from './Stories';
 
 export { PlusStories } from './Stories';
 
 export function Fitting({ user, onBack, previewSeal }: { user: UserProfile; onBack: () => void; previewSeal?: boolean }) {
-  const { enabled, level, look, requested, requestClub, applyLook } = usePlus();
+  const { enabled, level, look, requested, requestClub, applyLook, preview } = usePlus();
+  const trackPlus = usePlusTracking();
   const root = useRef<HTMLDivElement>(null);
   const opened = useRef(false);
   useCardShine(root, enabled);
   useEffect(() => {
     if (enabled && !opened.current) trackPlus('fit_open');
     opened.current = enabled;
-  }, [enabled]);
+  }, [enabled, trackPlus]);
   if (!enabled) return null;
 
   // Match the public tabs, even if the owner's response contains an empty draft.
@@ -50,6 +50,7 @@ export function Fitting({ user, onBack, previewSeal }: { user: UserProfile; onBa
       }}
       art={PLUS_ART}
       initial={look}
+      previewOnly={!!preview}
       previewSeal={previewSeal}
       requested={requested}
       canWearSeal={level === 'club'}

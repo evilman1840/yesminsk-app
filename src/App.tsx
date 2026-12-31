@@ -2163,7 +2163,7 @@ export const App: React.FC = () => {
       }
       setEvents(prev => prev.map(e => (e.id === event.id ? updated : e)));
       telegramService.haptic('success');
-      void syncBoardgameVisit(event.id);
+      void syncBoardgameVisit(event.id, !!plus.preview);
       return updated;
     } catch (e: any) {
       telegramService.alert(e?.message || 'Не получилось изменить участие');
@@ -4224,7 +4224,7 @@ export const App: React.FC = () => {
         user={{ ...currentUser, id: String(currentUser.telegramId), firstName: currentUser.name,
           age: Number(currentUser.age), anyaPlaster: myAnyaPlaster && !myAnyaPlaster.hiddenByOwner ? myAnyaPlaster : undefined }}
         viewingProfile={!!selectedUser || !!matchPopupUser || !!directChatWith || !!waveGate}
-        onProfile={profile => { setSelectedUser(profile); fromPlus.current = profile.telegramId; }}
+        onProfile={profile => { setSelectedUser(profile); fromPlus.current = plus.preview ? null : profile.telegramId; }}
         onWant={(kind, sport) => { plus.close(); openWishSheet({ kind, sport }); }}
         onQuestionnaire={() => { plus.close(); setFocusQuestionnaire(true); setCurrentScreen('profile_edit'); }}
         onMeetups={() => { plus.close(); setIsNewspaperMode(false); handleNavigate('events'); }}

@@ -6,8 +6,7 @@ import { useBackButton } from '../hooks/useTelegram';
 import { api } from '../services/api';
 import { telegramService } from '../services/telegram';
 import type { UserProfile } from '../types';
-import { usePlus, type PlusPage } from './context';
-import { trackPlus } from './tracking';
+import { PlusContext, usePlus, usePlusTracking, type PlusPage } from './context';
 import { AnyaSearch } from './AnyaSearch';
 import { Fitting } from './Fitting';
 import { PlusStories } from './Stories';
@@ -93,8 +92,18 @@ function Members() {
   </>;
 }
 
-export default function PlusHub({ user, viewingProfile, onWant, onMeetups, onQuestionnaire, onProfile }: Props) {
+export default function PlusHub(props: Props) {
   const plus = usePlus();
+  if (!plus.preview) return <Hub {...props} />;
+  // Remount the navigation stack on role changes. Keep the real account outside this subtree.
+  return <PlusContext.Provider value={{ ...plus, ...plus.preview }}>
+    <Hub {...props} />
+  </PlusContext.Provider>;
+}
+
+function Hub({ user, viewingProfile, onWant, onMeetups, onQuestionnaire, onProfile }: Props) {
+  const plus = usePlus();
+  const trackPlus = usePlusTracking();
   const { page, open, close } = plus;
   const [error, fail] = useState('');
   const [busy, setBusy] = useState(false);
@@ -116,7 +125,7 @@ export default function PlusHub({ user, viewingProfile, onWant, onMeetups, onQue
     if (page === 'home') wasHome.current = true;
     root.current?.scrollTo(0,page === 'home' ? oldScroll.current : 0); fail(''); ask(false); retry(undefined);
     if (page === 'club') trackPlus('club_chat');
-  },[page]);
+  },[page, trackPlus]);
   async function run(fn: () => Promise<void>) {
     if (busy) return;
     tap(); fail(''); setBusy(true);
@@ -130,7 +139,7 @@ export default function PlusHub({ user, viewingProfile, onWant, onMeetups, onQue
     if (root.current && root.current.dataset.page === page) onProfile(fresh);
   });
   if (!page) return null;
-  if (page === 'stories') return <PlusStories user={user} onClose={() => wasHome.current ? open() : close()}
+  if (page === 'stories') return <PlusStories user={user} onClose={() => wasHome.current || plus.preview ? open() : close()}
     onNavigate={target => open(target)} />;
   const price = plus.interest ? 'Отозвать согласие' : 'Сообщить мне один раз';
   const after = !plus.enabled;
@@ -147,6 +156,11 @@ export default function PlusHub({ user, viewingProfile, onWant, onMeetups, onQue
       animate={{ opacity: 1, y: 0 }}
       transition={{ y: { type:'spring', stiffness:350, damping:30 }, opacity:{ duration:0.15 } }}>
       {page === 'home' && !after && <PlusHome name={user.firstName} until={plus.expiresAt ? when(plus.expiresAt) : ''} />}
+      {plus.preview && page !== 'home' && page !== 'fit' && <p className="gp-preview-note">
+        {page === 'visibility' || page === 'boost' ? 'Пробный режим. Реальная видимость анкеты не меняется.' :
+          page === 'club' ? 'Пробный режим. Заявка останется только здесь.' :
+          'Пробный режим. Приветы и запись на сходки настоящие.'}
+      </p>}
       {page === 'home' && after && <section className="gp-box">
         <h2>Тест завершён</h2><p>Все знакомства и переписки остались. Списаний нет.</p>
         {plus.requested && <button className="gp-btn inverse" disabled={busy} onClick={() => run(() => plus.notify('club',false))}>Отозвать заявку в клуб</button>}
@@ -193,7 +207,7 @@ export default function PlusHub({ user, viewingProfile, onWant, onMeetups, onQue
         <div className="gp-mode"><ModeStamp mode="boost" />
           <h2>{plus.boostUntil ? 'Анкета уже выше в ленте' : 'Пусть тебя заметят раньше'}
             <small role="status">{plus.boostUntil ? 'До ' + when(plus.boostUntil) : 'Раз в неделю · до двух часов'}</small></h2></div>
-        <p>Покажем твою анкету ближе к началу ленты у тех участников теста, которым ты подходишь. Если просмотров не будет, попытка вернётся.</p>
+        <p>Я покажу твою анкету ближе к началу ленты у тех участников теста, которым ты подходишь. Если просмотров не будет, попытка вернётся.</p>
         {plus.boostTried && <p><b>Просмотров за это время · {plus.boostViews}</b></p>}
         {plus.boostNext && <p>Снова можно с {when(plus.boostNext)}, если у тебя будет ГУЛЯЙ+.</p>}
         {plus.paused ? <p className="gp-hint">Анкета на паузе. Её можно включить в «Я».</p>

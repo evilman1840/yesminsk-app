@@ -1,4 +1,4 @@
-import { ArrowUpRight, ChevronRight, EyeOff, Play, UserPlus } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, EyeOff, Gift, Play, Undo2, UserPlus } from 'lucide-react';
 import { telegramService } from '../services/telegram';
 import { usePlus, type PlusPage } from './context';
 
@@ -35,6 +35,19 @@ export function PlusHome({name, until}: {name:string; until:string}) {
   const boostHint = plus.paused ? 'Анкета на паузе' : plus.hidden ? 'Сейчас инкогнито' :
     plus.boostUntil ? 'Уже работает' : plus.boostNext ? 'Когда снова?' : 'Показать анкету раньше';
   return <div className="gp-home">
+    {(plus.owner || plus.preview) && <div className="gp-role">
+      <button type="button" onClick={() => {
+        telegramService.haptic('light');
+        if (plus.preview) plus.exitGift();
+        else plus.startGift();
+      }}>
+        {plus.preview ? <Undo2 size={20} /> : <Gift size={20} />}
+        {plus.preview ? 'Вернуться в режим владельца' : 'Пройти неделю как участник'}
+        <ChevronRight size={18} />
+      </button>
+      <p>{plus.preview ? 'Настройки ГУЛЯЙ+ пробные. Приветы и записи на сходки настоящие.' :
+        'Начни с первой сторис без «У Печки». Подарок для 50% пока только в примере.'}</p>
+    </div>}
     <div className="gp-access">
       <span>{club ? 'У Печки' : 'Тест Плюса'}</span>
       <small>{until ? 'Бесплатно до ' + until : 'Весь тест без ограничения срока'}</small>
