@@ -427,7 +427,9 @@ export const MapScreen: React.FC<MapScreenProps> = ({
                       {peopleCount.toLocaleString('ru-RU')} с нами
                     </button>
                     <div className="mt-0.5 h-[18px] flex items-center min-w-0">
-                      {isPollPending ? (
+                      {!poll && Date.now() < Date.parse('2027-01-02T00:00:00+03:00') ? (
+                        <span className="text-cap font-bold leading-[18px] text-zine-terracotta">С 🎄НГ!</span>
+                      ) : isPollPending ? (
                         // Опрос: плашка-кнопка, чтобы заметили; спрашиваем по-человечески
                         <button
                           onClick={() => {
