@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import './index.css';
 import { telegramService } from './services/telegram';
+import { api } from './services/api';
 
 // Светлая/тёмная тема — до первого кадра, чтобы экран не мигал
 telegramService.applyTheme();
@@ -72,6 +73,34 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).get('preview') =
 } else if (import.meta.env.DEV && new URLSearchParams(location.search).get('preview') === 'five-prize') {
   // ?preview=five-prize — приз-вопрос победителя в «Крестиках-Ноликах»
   import('./dev/FivePrizePreview').then(({ FivePrizePreview }) => root.render(<FivePrizePreview />));
+} else if (new URLSearchParams(telegramService.getInitData()).get('start_param') === 'ny2027') {
+  // Avoid starting the map, chat polling and feeds while the visitor reads a letter.
+  // Authentication, eligibility and letter selection are checked on the server.
+  telegramService.init();
+  const openApp = () => root.render(<App />);
+  const openLetter = async () => {
+    root.render(<div className="fixed inset-0 bg-zine-paper flex items-center justify-center">
+      <div className="w-64 h-40 rounded-2xl bg-zine-card animate-pulse" aria-label="Открываю письмо" />
+    </div>);
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 12000);
+    try {
+      const [{newYearLetter}, {default: Letter}] = await Promise.all([
+        api.getHolidayLetter(controller.signal), import('./newYear/NewYearStory')
+      ]);
+      if (!newYearLetter) return openApp();
+      root.render(<Letter preview={newYearLetter} onClose={() => telegramService.close()} />);
+    } catch {
+      root.render(<div className="fixed inset-0 bg-zine-paper text-zine-ink flex flex-col gap-5 items-center justify-center p-5">
+        <p>Письмо пока не открылось. Попробуем ещё раз?</p>
+        <button className="min-h-12 rounded-full bg-zine-ink text-zine-paper px-6 active:scale-[0.98] transition-transform" onClick={openLetter}>Открыть письмо</button>
+        <button className="min-h-12 active:scale-[0.98] transition-transform" onClick={openApp}>Перейти в ГУЛЯЙ!</button>
+      </div>);
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
+  void openLetter();
 } else {
   root.render(
     <React.StrictMode>

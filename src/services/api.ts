@@ -232,6 +232,12 @@ class ApiService {
     });
   }
 
+  getHolidayLetter(signal: AbortSignal) {
+    return this.request<{newYearLetter?: import('../newYear/NewYearStory').StoryPreview | null}>(
+      '/users/me?letter=ny2027', {signal}, true
+    );
+  }
+
   async getMe(inviterId?: number): Promise<any> {
     const qs = inviterId && inviterId > 0 ? `?inviter=${inviterId}` : '';
     return this.request<any>(`/users/me${qs}`);
