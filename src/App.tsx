@@ -305,7 +305,13 @@ export const App: React.FC = () => {
       return true;
     }
   });
-  const [selectedUser, setSelectedUser] = useState<UserProfile | null>(null);
+  const [selectedUser, selectUser] = useState<UserProfile | null>(null);
+  const [profileFromInbox, setProfileFromInbox] = useState(false);
+  const setSelectedUser = useCallback((next: React.SetStateAction<UserProfile | null>, fromInbox = false) => {
+    // Обновление уже открытой анкеты сохраняет источник. Новое открытие задаёт его заново.
+    if (typeof next !== 'function') setProfileFromInbox(fromInbox);
+    selectUser(next);
+  }, []);
   const [selectedGoal, setSelectedGoal] = useState<GoalFilter>('all');
   const [apiError, setApiError] = useState<string | null>(null);
   const [isMapUsersLoaded, setIsMapUsersLoaded] = useState(false);
@@ -3005,7 +3011,7 @@ export const App: React.FC = () => {
                   : undefined}
                 selectedGoal={selectedGoal}
                 onSelectGoal={handleSelectGoal}
-                onSelectUser={(u) => setSelectedUser(u)}
+                onSelectUser={setSelectedUser}
                 anyaPlasterOpen={anyaPlasterOpen}
                 myHasPlaster={Boolean(myAnyaPlaster && !myAnyaPlaster.hiddenByOwner)}
                 onOpenPlaster={(u, tab) => {
@@ -3412,6 +3418,7 @@ export const App: React.FC = () => {
           {selectedUser && (isTab || currentScreen === 'games') && (
             <UserBottomSheet
               user={selectedUser}
+              fromInbox={profileFromInbox}
               onOfficialMessage={contact.summary?.root && !contact.summary.preview ? async () => {
                 try {
                   const to = await api.contact<ContactPerson>({action:'lookup', telegram:selectedUser.telegramId});

@@ -31,6 +31,7 @@ import { DUEL_TEXTS } from '../../texts/hello';
 interface UserBottomSheetProps {
   onOfficialMessage?: () => void;
   user: UserProfile;
+  fromInbox?: boolean;
   myGoals?: ActivityGoal[];
   onClose: () => void;
   onReact: (user: UserProfile, type: ReactionType) => Promise<unknown> | void;
@@ -60,6 +61,7 @@ const SectionTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => 
  */
 export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({
   user,
+  fromInbox,
   myGoals,
   onClose,
   onReact,
@@ -72,6 +74,7 @@ export const UserBottomSheet: React.FC<UserBottomSheetProps> = ({
   onOpenWingInfo
 }) => {
   useAnalyticsView('gulyai_person_opened', user.telegramId);
+  useAnalyticsView(fromInbox ? 'gulyai_inbox_profile_opened' : null, user.telegramId, { screen: 'people' });
   const liveStatus = useLiveStatus(user.liveStatus);
   const [photoOpen, setPhotoOpen] = useState(false);
   const [isReportOpen, setIsReportOpen] = useState(false);

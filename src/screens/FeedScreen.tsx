@@ -27,6 +27,8 @@ import { BUDDY_TEXTS } from '../texts/buddies';
 import { HELLO_TEXTS, DUEL_TEXTS } from '../texts/hello';
 import { UndoToast } from '../components/ui/UndoToast';
 import { markPersonSeen } from '../utils/seenPeople';
+import { InboxVisit } from '../analytics/inbox';
+import { track, whenAnalyticsEnabled } from '../analytics/runtime';
 import { pickReelWishes, reelSlotAfter } from '../utils/invitationSlots';
 import { InvitationReel } from '../components/common/WishReel';
 import type { IdeaViewer } from '../texts/meetupIdeas';
@@ -57,7 +59,7 @@ export interface FeedScreenProps {
   photoOnlyReady?: boolean;
   likedMe?: UserProfile[];
   matches?: UserProfile[];
-  onSelectUser: (user: UserProfile) => void;
+  onSelectUser: (user: UserProfile, fromInbox: boolean) => void;
   onReact: (user: UserProfile, type: ReactionType) => Promise<unknown> | void;
   onUnmatch?: (user: UserProfile) => Promise<void>;        // «Отменить» в «На связи»
   onGoTogether?: (user: UserProfile) => void;              // «👯 Пойдём на сходку вместе» в «На связи»
@@ -242,6 +244,16 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   const [justSkipped, setJustSkipped] = useState<{ user: UserProfile; index: number } | null>(null);
   // После «Вернуть» — сразу показываем вернувшегося человека
   const listRef = useRef<HTMLDivElement>(null);
+  const inboxRoot = useRef<HTMLDivElement>(null);
+  // Включая автоматический выбор вкладки и повторный переход из меню или бота.
+  const inbox = React.useMemo(() => tab === 'likes' ? new InboxVisit(track) : null, [tab, openTab?.at]);
+  useEffect(() => {
+    const root = inboxRoot.current;
+    if (!inbox || !root) return;
+    let stop: (() => void) | undefined;
+    const unsubscribe = whenAnalyticsEnabled(() => { stop ??= inbox.start(root); });
+    return () => { unsubscribe(); stop?.(); };
+  }, [inbox]);
   const [scrollToUser, setScrollToUser] = useState<number | null>(null);
 
   // Фильтры действуют на «Рядом»; тех, кому уже отправлен «привет» или кто уже «На связи», повторно в «Рядом» не показываем.
@@ -530,7 +542,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
         )}
       </div>
 
-      <div className="relative flex-1 min-h-0">
+      <div ref={inboxRoot} className="relative flex-1 min-h-0">
       {isEmpty && !loadingNearby && (
         <div className="absolute inset-0 flex flex-col items-center justify-center px-6">
           {retryPhotos || (tab === 'all' && activeFilters > 0 && users.length > 0 ? (
@@ -596,6 +608,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
             <PersonReel
               user={user}
               tab={tab}
+              inbox={inbox}
               isFirst={index === 0 && !hasIntro}
               eagerPhoto={index < 2}
               onPhotoFailed={requirePhoto ? () => setFailedPhotos(prev => new Map(prev).set(user.telegramId, user.avatarUrl)) : undefined}
@@ -607,7 +620,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
               synergyPreview={feedSynergyMap.get(user.telegramId)}
               onOpen={() => {
                 telegramService.haptic('selection');
-                onSelectUser(user);
+                onSelectUser(user, tab === 'likes');
               }}
               onReact={onReact}
               onUnmatch={onUnmatch ? () => onUnmatch(user) : undefined}
@@ -774,6 +787,7 @@ const ReelPhoto = ({ onFailed, ...props }: React.ImgHTMLAttributes<HTMLImageElem
 export const PersonReel: React.FC<{
   user: UserProfile;
   tab: FeedTab;
+  inbox?: InboxVisit | null;
   isFirst: boolean;
   eagerPhoto?: boolean;
   onPhotoFailed?: () => void;
@@ -797,7 +811,7 @@ export const PersonReel: React.FC<{
   onOpenWingInfo?: () => void;
   showFirstPlasterCoach?: boolean;
   onDismissPlasterCoach?: () => void;
-}> = ({ user, tab, isFirst, onPhotoFailed, eagerPhoto = isFirst, nextAvatarUrl, myGoals, anyaPlasterOpen = false, viewerProfile, viewerAvatarUrl, synergyPreview, onOpen, onReact, onSkip, onDeclineWave, onUnmatch, onGoTogether, onHello, onDuel, chatThread, onOpenWishKind, onOpenPlaster, onOpenWingInfo, showFirstPlasterCoach, onDismissPlasterCoach }) => {
+}> = ({ user, tab, inbox, isFirst, onPhotoFailed, eagerPhoto = isFirst, nextAvatarUrl, myGoals, anyaPlasterOpen = false, viewerProfile, viewerAvatarUrl, synergyPreview, onOpen, onReact, onSkip, onDeclineWave, onUnmatch, onGoTogether, onHello, onDuel, chatThread, onOpenWishKind, onOpenPlaster, onOpenWingInfo, showFirstPlasterCoach, onDismissPlasterCoach }) => {
   const [busy, setBusy] = useState<ReactionType | 'unmatch' | 'decline' | null>(null);
   const [isConfirmingHide, setIsConfirmingHide] = useState(false);
   const [isConfirmingUnmatch, setIsConfirmingUnmatch] = useState(false);
@@ -809,6 +823,12 @@ export const PersonReel: React.FC<{
   const [loadedAvatar, setLoadedAvatar] = useState<string>();
   const canMarkSeen = !onPhotoFailed || loadedAvatar === user.avatarUrl;
   const seenRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!inbox) return;
+    // Учитываем весь SwipeReel, а не только фотографию в его верхней части.
+    const card = seenRef.current?.closest('section');
+    if (card) return inbox.register(card, user.telegramId);
+  }, [inbox, user.telegramId]);
   const nextPreloadedRef = useRef<string>('');
   useEffect(() => {
     const el = seenRef.current;

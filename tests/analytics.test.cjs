@@ -7,10 +7,102 @@ const {execFileSync}=require('node:child_process');
 const out=mkdtempSync(join(tmpdir(),'gulyai-analytics-test-'));
 process.on('exit',()=>rmSync(out,{recursive:true,force:true}));
 
-execFileSync(process.execPath,['node_modules/typescript/bin/tsc','src/analytics/core.ts','--outDir',out,'--module','commonjs','--target','es2022','--skipLibCheck']);
+execFileSync(process.execPath,['node_modules/typescript/bin/tsc','src/analytics/core.ts','src/analytics/inbox.ts','--outDir',out,'--module','commonjs','--target','es2022','--skipLibCheck']);
 const {ActivityTracker}=require(join(out,'core.js'));
+const {InboxVisit}=require(join(out,'inbox.js'));
 let n=0; const uuid=()=>`00000000-0000-4000-8000-${String(++n).padStart(12,'0')}`;
 function fixture(){let time=100000;const batches=[];const t=new ActivityTracker(async es=>batches.push(es),()=>time,uuid);return {t,batches,advance:ms=>time+=ms,events:()=>batches.flat()};}
+
+function inboxFixture(t) {
+  const events = [];
+  const target = { closest: () => null, contains: el => el === target, getBoundingClientRect: () => ({ top: 0, left: 0, width: 375, height: 630 }) };
+  let intersect, mutate, visibility, overlay = false;
+  const api = {
+    IntersectionObserver: class { constructor(cb) { intersect = cb; } observe() {} unobserve() {} disconnect() {} },
+    MutationObserver: class { constructor(cb) { mutate = cb; } observe() {} disconnect() {} },
+    document: {
+      visibilityState: 'visible', elementFromPoint: () => overlay ? {} : target,
+      addEventListener: (_, cb) => { visibility = cb; }, removeEventListener: () => {}
+    },
+    window: {
+      requestAnimationFrame: cb => setTimeout(cb, 16), cancelAnimationFrame: id => clearTimeout(id),
+      setTimeout: (cb, ms) => setTimeout(cb, ms), clearTimeout: id => clearTimeout(id)
+    }
+  };
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const before = Object.fromEntries(Object.keys(api).map(k => [k, global[k]]));
+  Object.assign(global, api);
+  t.after(() => Object.assign(global, before));
+  return {
+    events, target, tick: ms => t.mock.timers.tick(ms),
+    visit: () => new InboxVisit((event, props) => { events.push([event, props]); return true; }),
+    threshold: ratio => intersect([{ target, isIntersecting: ratio > 0, intersectionRatio: ratio }]),
+    cover: value => { overlay = value; mutate(); },
+    hide: value => { api.document.visibilityState = value ? 'hidden' : 'visible'; visibility(); }
+  };
+}
+
+test('inbox counts a visible visit even when empty, once per entry including re-entry', t => {
+  const f = inboxFixture(t);
+  const visit = f.visit();
+  const stop = visit.start(f.target);
+  f.cover(true);
+  f.tick(100);
+  assert.equal(f.events.length, 0);
+  f.cover(false);
+  stop();
+  const cleanup = visit.start(f.target); // React StrictMode
+  f.tick(100);
+  cleanup();
+  const leave = f.visit().start(f.target);
+  f.tick(100);
+  leave();
+  assert.deepEqual(f.events.map(([name]) => name), ['gulyai_inbox_viewed', 'gulyai_inbox_viewed']);
+});
+
+test('inbox requires 500 continuous ms at 60%, resets on cover or background and never sends the local key', t => {
+  const f = inboxFixture(t);
+  const visit = f.visit();
+  const unregister = visit.register(f.target, 87654);
+  const leave = visit.start(f.target);
+  f.threshold(0.59);
+  f.tick(600);
+  for (const hide of [f.hide, f.cover, blocked => f.threshold(blocked ? 0.59 : 0.6)]) {
+    f.threshold(0.6);
+    f.tick(499);
+    hide(true);
+    f.tick(600);
+    hide(false);
+    assert.equal(f.events.length, 1);
+  }
+  f.tick(500);
+  unregister();
+  visit.register(f.target, 87654);
+  f.threshold(1);
+  f.tick(600);
+  assert.deepEqual(f.events, [
+    ['gulyai_inbox_viewed', { screen: 'people' }],
+    ['gulyai_inbox_card_seen', { screen: 'people' }]
+  ]);
+  leave();
+});
+
+test('removed cards and callbacks queued before leaving the inbox cannot count as views', t => {
+  const f = inboxFixture(t);
+  const visit = f.visit();
+  const leave = visit.start(f.target);
+  const unregister = visit.register(f.target, 1);
+  f.threshold(1);
+  f.tick(300);
+  unregister();
+  f.tick(300);
+  visit.register(f.target, 2);
+  f.threshold(1);
+  leave();
+  f.threshold(1);
+  f.tick(600);
+  assert.deepEqual(f.events, [['gulyai_inbox_viewed', { screen: 'people' }]]);
+});
 test('disabled analytics sends nothing',async()=>{const f=fixture();f.t.click('profile_save');f.advance(10000);await f.t.flush();assert.equal(f.events().length,0);});
 test('attributes active time to old tab and excludes idle/background',async()=>{const f=fixture();f.t.configure(true);f.advance(10000);f.t.setScreen('people');f.advance(90000);f.t.setVisible(false);f.advance(300000);await f.t.flush();assert.deepEqual(f.events().filter(e=>e.event==='gulyai_screen_active').map(e=>[e.properties.screen,e.properties.active_ms]),[['map',10000],['people',60000]]);});
 test('deduplicates exposure within a visit, then records next visit',async()=>{const f=fixture();f.t.configure(true);f.t.impression('profile_save');f.t.impression('profile_save');f.t.click('profile_save');f.t.setScreen('profile');f.t.impression('profile_save');await f.t.flush();assert.equal(f.events().filter(e=>e.event==='gulyai_element_seen').length,2);assert.equal(f.events().filter(e=>e.event==='gulyai_element_clicked').length,1);});
