@@ -49,10 +49,12 @@ test('the private switch is hidden until the server grants language access',()=>
     assert.equal(languageAvailable(),true);
     assert.equal(getLanguage(),language);
   }
-  assert.equal(ui('Карта'),'Мапа');
-  assert.equal(ui('Открыть карту'),'Адкрыць мапу');
-  assert.equal(ui('На карте'),'На мапе');
+  assert.equal(ui('Карта'),'Карта');
+  assert.equal(ui('Открыть карту'),'Адкрыць карту');
+  assert.equal(ui('На карте'),'На карце');
   assert.equal(ui('Донат'),'Данат');
+  assert.equal(ui('Твой пластырь от Ани'),'Твой пластыр ад Ганны');
+  assert.equal(ui('Пройди 2-мин интервью с Аней'),'Прайдзі двуххвіліннае сумоўе з Ганнай');
   assert.equal(ui('онлайн на карту'),'анлайн на карту');
   applyLanguageSettings({isAdmin:false,languageAvailable:false,language:'be'});
   assert.equal(languageAvailable(),false);
@@ -81,7 +83,7 @@ test('reviewer copy is shown only in Belarusian and keeps the selected terminolo
   assert.equal(ui('Вы на связи!'),'Вы на сувязі!');
   assert.equal(ui('＋ Предложить своё'),'＋ Прапанаваць сваё');
   assert.equal(ui('Донат проекту'),'Падтрымаць ГУЛЯЙ! данатам');
-  assert.equal(ui('Статус снят с карты'),'Статус прыбраны з мапы');
+  assert.equal(ui('Статус снят с карты'),'Статус прыбраны з карты');
   setLanguage('ru');
   assert.equal(ui('Вы на связи!'),'Вы на связи!');
 });
@@ -89,7 +91,7 @@ test('reviewer copy is shown only in Belarusian and keeps the selected terminolo
 test('address one reader directly and keep the plural for pairs and groups',()=>{
   setLanguage('be');
   assert.equal(ui('Геолокация не поддерживается вашим браузером'),'Твой браўзер не падтрымлівае геалакацыю');
-  assert.equal(ui('Статус видно на карте и в анкете. Заполни одну строку или обе.'),'Статус відаць на мапе і ў анкеце. Запоўні адзін радок ці абодва.');
+  assert.equal(ui('Статус видно на карте и в анкете. Заполни одну строку или обе.'),'Статус відаць на карце і ў анкеце. Запоўні адзін радок ці абодва.');
   assert.equal(ui('Пишите, когда оба нажали «Пообщаться»'),'Калі вы абое націснулі «Камунікаваць», можаш напісаць');
   assert.equal(ui('Вас 3 из 5. Ещё 2, и бот предложит время и место'),'Вас 3 з 5. Яшчэ 2, і бот прапануе час і месца');
   setLanguage('ru');
