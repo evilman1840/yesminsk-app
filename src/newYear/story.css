@@ -710,3 +710,29 @@ main[data-n='4'] #prev {
     padding-bottom: 0;
   }
 }
+.byline {
+  display: inline-flex;
+  flex-direction: column;
+  vertical-align: middle;
+  line-height: 1.35;
+}
+.byline span {
+  font-size: 12px;
+  font-weight: 500;
+}
+.sender {
+  margin-top: 5px;
+  font-size: clamp(13px, 3.6vw, 15px);
+  font-weight: 600;
+  color: #fffdf9;
+  text-shadow: 0 1px 5px #2b2623;
+}
+.opening .sender {
+  opacity: 0;
+  transition: opacity .4s;
+}
+@container(max-height:600px) {
+  #cover {padding-top: 86px}
+  #cover h1 {margin: 4px 0}
+  .sender {margin-top: 2px}
+}

@@ -1313,6 +1313,7 @@ export const App: React.FC = () => {
         }
         if (!me) throw new Error('me unavailable');
         if (me.isAdmin && me.newYearPreview) setStoryPreview(me.newYearPreview);
+        else if (me.newYearLetter) setStoryPreview(me.newYearLetter);
         setHasContact(me.contactEnabled===true);
         setIsAdmin(Boolean(me.isAdmin));
         isAdminRef.current = Boolean(me.isAdmin);
@@ -2653,7 +2654,7 @@ export const App: React.FC = () => {
     <FiveSearchContext.Provider value={fiveBeacon.ctx}>
     <GoTogetherContext.Provider value={goTogetherById}>
     <AdminContext.Provider value={isAdmin}>
-    {storyPreview && <React.Suspense fallback={<div className="fixed inset-0 z-[9999] bg-zine-paper animate-pulse" />}>
+    {storyPreview && isMeLoaded && currentUser.hasAgreedToRules && currentUser.legalVersion === LEGAL_VERSION && !['banned', 'deleted'].includes(currentScreen) && <React.Suspense fallback={<div className="fixed inset-0 z-[9999] bg-zine-paper animate-pulse" />}>
       <NewYearStory preview={storyPreview} onClose={closeStory} />
     </React.Suspense>}
     <YMaps
