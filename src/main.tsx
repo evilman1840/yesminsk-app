@@ -2,6 +2,9 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import './index.css';
+// Оба маленьких файла стилей вкладок включаем в основной CSS одним запросом.
+import './components/common/invitationReel.css';
+import './components/people/MeetupPostcard.css';
 import { telegramService } from './services/telegram';
 import { api } from './services/api';
 

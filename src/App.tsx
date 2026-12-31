@@ -333,6 +333,15 @@ export const App: React.FC = () => {
   // Анкета с сервера получена. Пока нет — анкету не показываем и не сохраняем,
   // иначе значения по умолчанию (25 лет, пустое описание) затрут настоящие
   const [isMeLoaded, setIsMeLoaded] = useState(false);
+  // Пока человек проходит регистрацию, код вкладок ему ещё не нужен.
+  useEffect(() => {
+    if (!isMeLoaded || !currentUser.profileCompleted || !currentUser.hasAgreedToRules) return;
+    const timer = window.setTimeout(() => {
+      void import('./screens/FeedScreen');
+      void import('./screens/EventsScreen');
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [isMeLoaded, currentUser.profileCompleted, currentUser.hasAgreedToRules]);
   const [meFailed, setMeFailed] = useState(false);
   const [hasContact,setHasContact]=useState(false);
   const [bannedDeleteOpen, setBannedDeleteOpen] = useState(false);
@@ -1300,14 +1309,12 @@ export const App: React.FC = () => {
       const wave1PlacesPromise = needPlacesNow ? fetchPlaces() : Promise.resolve([] as PlaceItem[]);
       void fetchNearbyForSurface(firstSurface);
 
-      // Волна 2 (через 350 мс): когда первый экран уже получил канал, тихо прогреваем «Людей», чаты, места, новости и чанки вкладок
+      // Волна 2: тихо подгружаем данные «Людей», чатов, мест и новостей.
       window.setTimeout(() => {
         void fetchNearbyForSurface(secondSurface, { silent: true });
         void fetchInbox(true);
         void fetchNews();
         if (!needPlacesNow) void fetchPlaces();
-        void import('./screens/FeedScreen');
-        void import('./screens/EventsScreen');
       }, 350);
       try {
         // Сервер перезапускается или просыпается — пробуем ещё (около 20 секунд)
@@ -3697,12 +3704,14 @@ export const App: React.FC = () => {
             onOpenAdminEvents={isAdmin ? () => setIsAdminEventsOpen(true) : undefined}
           />
 
-          <AdminAllEventsSheet
-            open={isAdmin && isAdminEventsOpen}
-            suspended={Boolean(sharedEvent)}
-            onClose={() => setIsAdminEventsOpen(false)}
-            onOpenEvent={(ev) => setSharedEvent(ev)}
-          />
+          {isAdmin && (
+            <AdminAllEventsSheet
+              open={isAdminEventsOpen}
+              suspended={Boolean(sharedEvent)}
+              onClose={() => setIsAdminEventsOpen(false)}
+              onOpenEvent={(ev) => setSharedEvent(ev)}
+            />
+          )}
 
           {isGlobalCityPickerOpen && (
             <CityPickerSheet

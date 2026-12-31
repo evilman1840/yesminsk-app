@@ -32,6 +32,8 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
+        // Объединяем мелкие общие модули, когда это позволяет граф зависимостей.
+        experimentalMinChunkSize: 2000,
         manualChunks(id) {
           if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/') || id.includes('node_modules/scheduler/')) {
             return 'vendor-react';

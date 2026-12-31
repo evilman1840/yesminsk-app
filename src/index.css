@@ -1,3 +1,5 @@
+@import "../public/fonts/local.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
