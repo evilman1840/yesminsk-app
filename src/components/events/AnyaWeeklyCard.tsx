@@ -2,7 +2,7 @@ import { getLanguage, useLanguage } from '../../i18n/language';
 import { dateLocale, ui } from '../../i18n/translate';
 import { beDays, beShort } from '../../i18n/eventLabels';
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
+import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Sparkles, X } from 'lucide-react';
 import {
   AnyaWeeklyComfort,
   AnyaWeeklyMood,
@@ -114,6 +114,61 @@ function buildTwoWeekCalendar(): CalendarCell[] {
   return cells;
 }
 
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function filterFutureDateKeys(keys?: string[], todayKey = currentMinskNow().todayKey): string[] {
+  if (!keys?.length) return [];
+  return [...new Set(keys.filter((k) => DATE_KEY_RE.test(k) && k >= todayKey))].sort();
+}
+
+function deriveFormSelection(plan: AnyaWeeklyPlan | null, shouldShowCard: boolean, todayKey: string) {
+  if (!plan || plan.when === 'unsure') {
+    return {
+      when: null as AnyaWeeklyWhen | null,
+      calendarOpen: false,
+      dates: [] as string[],
+      slots: [] as AnyaWeeklyTimeSlot[],
+      mood: null as AnyaWeeklyMood | null
+    };
+  }
+  const validDates = filterFutureDateKeys(plan.customDates, todayKey);
+  if (plan.when === 'dates') {
+    if (validDates.length === 0) {
+      return {
+        when: null as AnyaWeeklyWhen | null,
+        calendarOpen: false,
+        dates: [] as string[],
+        slots: [] as AnyaWeeklyTimeSlot[],
+        mood: null as AnyaWeeklyMood | null
+      };
+    }
+    return {
+      when: 'dates' as AnyaWeeklyWhen,
+      calendarOpen: true,
+      dates: validDates,
+      slots: plan.timeSlots || [],
+      mood: plan.mood || null
+    };
+  }
+  // Если наступила новая неделя (shouldShowCard), не предвыбираем старое «Сегодня / Завтра / Выходные» с прошлой недели
+  if (shouldShowCard) {
+    return {
+      when: null as AnyaWeeklyWhen | null,
+      calendarOpen: false,
+      dates: [] as string[],
+      slots: [] as AnyaWeeklyTimeSlot[],
+      mood: null as AnyaWeeklyMood | null
+    };
+  }
+  return {
+    when: plan.when,
+    calendarOpen: false,
+    dates: [] as string[],
+    slots: plan.timeSlots || [],
+    mood: plan.mood || null
+  };
+}
+
 function formatDateKeysShort(keys?: string[]): string {
   if (!keys?.length) return '';
   const sorted = [...keys].sort();
@@ -140,7 +195,8 @@ function formatMatchPrice(ev: AnyaWeeklyPlanMatch): string {
 function planSummaryText(plan: AnyaWeeklyPlan, includeComfort = false): string {
   let whenShort = '';
   if (plan.when === 'dates') {
-    whenShort = formatDateKeysShort(plan.customDates) || 'выбранные дни';
+    const futureDates = filterFutureDateKeys(plan.customDates);
+    whenShort = formatDateKeysShort(futureDates) || 'выбранные дни';
   } else {
     whenShort = QUICK_WHEN_OPTIONS.find((w) => w.value === plan.when)?.short || '';
   }
@@ -191,36 +247,38 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
   onDismissUnsure,
   onScrollToMeetups
 }) => {
+  const { hour: minskHour, todayKey } = currentMinskNow();
+  const initialSelection = deriveFormSelection(plan, shouldShowCard, todayKey);
+
   const [expanded, setExpanded] = useState(initialEdit || shouldShowCard);
   const [step, setStep] = useState<Step>(initialEdit || shouldShowCard ? 'when' : 'done');
-  const [pickedWhen, setPickedWhen] = useState<AnyaWeeklyWhen | null>(
-    plan?.when && plan.when !== 'unsure' ? plan.when : null
-  );
-  const [calendarOpen, setCalendarOpen] = useState(plan?.when === 'dates');
-  const [pickedDates, setPickedDates] = useState<string[]>(plan?.customDates || []);
-  const [pickedSlots, setPickedSlots] = useState<AnyaWeeklyTimeSlot[]>(plan?.timeSlots || []);
-  const [pickedMood, setPickedMood] = useState<AnyaWeeklyMood | null>(plan?.mood || null);
+  const [pickedWhen, setPickedWhen] = useState<AnyaWeeklyWhen | null>(initialSelection.when);
+  const [calendarOpen, setCalendarOpen] = useState(initialSelection.calendarOpen);
+  const [pickedDates, setPickedDates] = useState<string[]>(initialSelection.dates);
+  const [pickedSlots, setPickedSlots] = useState<AnyaWeeklyTimeSlot[]>(initialSelection.slots);
+  const [pickedMood, setPickedMood] = useState<AnyaWeeklyMood | null>(initialSelection.mood);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [lastPayload, setLastPayload] = useState<AnyaWeeklySavePayload | null>(null);
   const [highlightedNewIds, setHighlightedNewIds] = useState<string[]>([]);
 
   const language = useLanguage();
-  const calendarCells = useMemo(() => buildTwoWeekCalendar(), [language]);
-  const minskHour = currentMinskNow().hour;
+  const calendarCells = useMemo(() => buildTwoWeekCalendar(), [language, todayKey]);
+  const validPickedDates = useMemo(() => filterFutureDateKeys(pickedDates, todayKey), [pickedDates, todayKey]);
 
   // Синхронизируем начальное состояние, когда ответ сервера пришёл уже после монтирования
   const [initialized, setInitialized] = useState(!loading);
   useEffect(() => {
     if (!loading && !initialized) {
+      const nextSel = deriveFormSelection(plan, shouldShowCard, currentMinskNow().todayKey);
       setInitialized(true);
       setExpanded(initialEdit || shouldShowCard);
       setStep(initialEdit || shouldShowCard ? 'when' : 'done');
-      setPickedWhen(plan?.when && plan.when !== 'unsure' ? plan.when : null);
-      setCalendarOpen(plan?.when === 'dates');
-      setPickedDates(plan?.customDates || []);
-      setPickedSlots(plan?.timeSlots || []);
-      setPickedMood(plan?.mood || null);
+      setPickedWhen(nextSel.when);
+      setCalendarOpen(nextSel.calendarOpen);
+      setPickedDates(nextSel.dates);
+      setPickedSlots(nextSel.slots);
+      setPickedMood(nextSel.mood);
     }
   }, [loading, initialized, initialEdit, shouldShowCard, plan]);
 
@@ -303,6 +361,7 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
     telegramService.haptic('selection');
     setError('');
     setPickedWhen(when);
+    setPickedDates([]);
     setCalendarOpen(false);
     if (when === 'today') {
       // Убираем уже прошедшие сегодня слоты
@@ -322,7 +381,7 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
     setCalendarOpen(nextOpen);
     if (nextOpen) {
       setPickedWhen('dates');
-    } else if (pickedWhen === 'dates' && pickedDates.length === 0) {
+    } else if (pickedWhen === 'dates' && validPickedDates.length === 0) {
       setPickedWhen(null);
     }
   };
@@ -330,13 +389,25 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
   const handleToggleDate = (dateKey: string) => {
     telegramService.haptic('selection');
     setError('');
+    const freshToday = currentMinskNow().todayKey;
+    if (dateKey < freshToday) return;
     setPickedWhen('dates');
     setPickedDates((prev) => {
-      if (prev.includes(dateKey)) {
-        return prev.filter((k) => k !== dateKey);
+      const cleanPrev = filterFutureDateKeys(prev, freshToday);
+      if (cleanPrev.includes(dateKey)) {
+        return cleanPrev.filter((k) => k !== dateKey);
       }
-      return [...prev, dateKey].sort();
+      return [...cleanPrev, dateKey].sort();
     });
+  };
+
+  const handleClearDates = () => {
+    telegramService.haptic('selection');
+    setError('');
+    setPickedDates([]);
+    if (!calendarOpen && pickedWhen === 'dates') {
+      setPickedWhen(null);
+    }
   };
 
   const handleToggleSlot = (slot: AnyaWeeklyTimeSlot) => {
@@ -353,7 +424,7 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
     pickedWhen === 'today' ||
     pickedWhen === 'tomorrow' ||
     pickedWhen === 'weekend' ||
-    (pickedWhen === 'dates' && pickedDates.length > 0);
+    (pickedWhen === 'dates' && validPickedDates.length > 0);
 
   const handleStep1Next = () => {
     if (!hasValidDaySelection) return;
@@ -372,11 +443,16 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
   const handleComfortClick = (comfort?: AnyaWeeklyComfort) => {
     telegramService.haptic('light');
     if (!pickedWhen || pickedWhen === 'unsure') return;
+    const cleanDates = filterFutureDateKeys(pickedDates, currentMinskNow().todayKey);
+    if (pickedWhen === 'dates' && cleanDates.length === 0) {
+      setStep('when');
+      return;
+    }
     const validSlots =
       pickedWhen === 'today' ? pickedSlots.filter((s) => !isSlotPastForToday(s)) : pickedSlots;
     void submit({
       when: pickedWhen,
-      ...(pickedWhen === 'dates' ? { customDates: pickedDates } : {}),
+      ...(pickedWhen === 'dates' ? { customDates: cleanDates } : {}),
       ...(validSlots.length > 0 ? { timeSlots: validSlots } : {}),
       ...(pickedMood ? { mood: pickedMood } : {}),
       ...(comfort ? { comfort } : {})
@@ -386,18 +462,23 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
   const startEdit = () => {
     telegramService.haptic('selection');
     setError('');
-    setPickedWhen(plan?.when && plan.when !== 'unsure' ? plan.when : null);
-    setCalendarOpen(plan?.when === 'dates');
-    setPickedDates(plan?.customDates || []);
-    setPickedSlots(plan?.timeSlots || []);
-    setPickedMood(plan?.mood || null);
+    const nextSel = deriveFormSelection(plan, false, currentMinskNow().todayKey);
+    setPickedWhen(nextSel.when);
+    setCalendarOpen(nextSel.calendarOpen);
+    setPickedDates(nextSel.dates);
+    setPickedSlots(nextSel.slots);
+    setPickedMood(nextSel.mood);
     setStep('when');
     setExpanded(true);
   };
 
   // Свёрнутая строчка в режиме «По дням» (и в шторке «Хочу»), когда карточка закрыта
   if (variant === 'banner' && !expanded) {
-    const hasActivePlan = Boolean(plan && plan.when !== 'unsure');
+    const hasActivePlan = Boolean(
+      plan &&
+        plan.when !== 'unsure' &&
+        (plan.when !== 'dates' || filterFutureDateKeys(plan.customDates, todayKey).length > 0)
+    );
     const hasNew = hasActivePlan && unseenCount > 0;
     return (
       <button
@@ -552,32 +633,47 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
               })}
             </div>
 
-            {/* Широкая кнопка выбора конкретных дней */}
-            <button
-              type="button"
-              disabled={saving}
-              aria-expanded={calendarOpen}
-              onClick={handleToggleCalendar}
-              className={`w-full min-h-[46px] px-3.5 py-2 rounded-zine-sm border text-sm2 font-bold flex items-center justify-between gap-2 active:scale-[0.98] transition-transform cursor-pointer ${
+            {/* Широкая кнопка выбора конкретных дней + быстрый сброс */}
+            <div
+              className={`w-full rounded-zine-sm border flex items-stretch overflow-hidden ${
                 pickedWhen === 'dates'
                   ? 'border-zine-terracotta bg-zine-terracotta/12 text-zine-ink'
                   : 'border-zine-border bg-zine-paper text-zine-ink'
               }`}
             >
-              <span className="flex items-center gap-2 min-w-0">
-                <CalendarDays size={17} className="shrink-0 text-zine-terracotta" aria-hidden="true" />
-                <span className="truncate">
-                  {pickedDates.length > 0
-                    ? `Дни: ${formatDateKeysShort(pickedDates)}`
-                    : 'Выбрать конкретные дни'}
+              <button
+                type="button"
+                disabled={saving}
+                aria-expanded={calendarOpen}
+                onClick={handleToggleCalendar}
+                className="flex-1 min-w-0 min-h-[46px] px-3.5 py-2 text-sm2 font-bold flex items-center justify-between gap-2 active:scale-[0.99] transition-transform cursor-pointer"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <CalendarDays size={17} className="shrink-0 text-zine-terracotta" aria-hidden="true" />
+                  <span className="truncate">
+                    {validPickedDates.length > 0
+                      ? ui(`Дни: ${formatDateKeysShort(validPickedDates)}`)
+                      : ui('Выбрать конкретные дни')}
+                  </span>
                 </span>
-              </span>
-              <ChevronDown
-                size={17}
-                className={`shrink-0 text-zine-inkMuted transition-transform ${calendarOpen ? 'rotate-180' : ''}`}
-                aria-hidden="true"
-              />
-            </button>
+                <ChevronDown
+                  size={17}
+                  className={`shrink-0 text-zine-inkMuted transition-transform ${calendarOpen ? 'rotate-180' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
+              {validPickedDates.length > 0 && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  aria-label={ui('Сбросить выбранные дни')}
+                  onClick={handleClearDates}
+                  className="shrink-0 w-11 min-h-[46px] border-l border-zine-terracotta/25 flex items-center justify-center text-zine-inkMuted active:scale-95 transition-transform cursor-pointer"
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              )}
+            </div>
 
             {/* Раскрывающийся мини-календарь на 2 недели */}
             {calendarOpen && (
@@ -594,7 +690,7 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
                 </div>
                 <div className="grid grid-cols-7 gap-1">
                   {calendarCells.map((cell) => {
-                    const selected = pickedDates.includes(cell.key);
+                    const selected = validPickedDates.includes(cell.key);
                     const showMonth = cell.dayNum === 1 || cell.isToday;
                     return (
                       <button
@@ -628,6 +724,21 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
                     );
                   })}
                 </div>
+                {validPickedDates.length > 0 && (
+                  <div className="pt-1 border-t border-zine-border/60 flex items-center justify-between gap-2">
+                    <span className="pl-1 text-cap font-semibold text-zine-inkMuted">
+                      {ui(`Выбрано дней: ${validPickedDates.length}`)}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={handleClearDates}
+                      className="min-h-[44px] px-3 rounded-zine-sm text-cap font-bold text-zine-terracotta active:scale-95 transition-transform cursor-pointer"
+                    >
+                      {ui('Сбросить')}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 

@@ -95,6 +95,23 @@ export const AnyaWeeklyPreview: React.FC = () => {
     setSimTick((t) => t + 1);
   };
 
+  const simulateStalePastDates = () => {
+    setPlan({
+      when: 'dates',
+      customDates: ['2026-12-26', '2026-12-27'],
+      timeSlots: ['day', 'evening'],
+      mood: 'coffee',
+      comfort: 'small',
+      wishId: 'demo-stale',
+      updatedAt: '2026-12-25T10:00:00.000Z',
+      nextAskAt: '2027-01-01T10:00:00.000Z'
+    });
+    setShouldShowCard(true);
+    setMatches([]);
+    setUnseenCount(0);
+    setSimTick((t) => t + 1);
+  };
+
   return (
     <div className="min-h-screen bg-zine-paper text-zine-ink max-w-[400px] mx-auto flex flex-col">
       <div className="p-3 border-b border-zine-border flex items-center justify-between gap-2 bg-zine-paper">
@@ -121,7 +138,14 @@ export const AnyaWeeklyPreview: React.FC = () => {
         </div>
       </div>
 
-      <div className="px-3 pt-2 flex items-center justify-end">
+      <div className="px-3 pt-2 flex flex-wrap items-center justify-end gap-1.5">
+        <button
+          type="button"
+          onClick={simulateStalePastDates}
+          className="min-h-[36px] px-3 rounded-full bg-zine-card border border-zine-border text-zine-ink text-cap font-bold cursor-pointer"
+        >
+          Прошлые даты (тест)
+        </button>
         <button
           type="button"
           onClick={simulateNewMatch}
