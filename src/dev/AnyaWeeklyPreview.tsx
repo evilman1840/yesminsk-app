@@ -69,9 +69,10 @@ export const AnyaWeeklyPreview: React.FC = () => {
     const now = new Date().toISOString();
     if (!plan || plan.when === 'unsure') {
       setPlan({
-        when: 'weekend',
-        timeSlots: ['evening'],
-        mood: 'games',
+        when: 'dates',
+        customDates: ['2027-01-03', '2027-01-04', '2027-01-05', '2027-01-06'],
+        timeSlots: [],
+        mood: 'coffee',
         comfort: 'small',
         wishId: 'demo-wish',
         updatedAt: now,
@@ -81,17 +82,27 @@ export const AnyaWeeklyPreview: React.FC = () => {
     setShouldShowCard(false);
     const fresh: AnyaWeeklyPlanMatch = {
       id: 'demo-new',
-      title: 'Вечер настолок «Колонизаторы» для своих',
+      title: 'Беларускі размоўны клуб',
       dateTime: new Date(Date.now() + 30 * 3600 * 1000).toISOString(),
-      locationName: 'Клуб на Немиге',
+      locationName: 'Ракаўская 25',
       price: 0,
       participantsCount: 4,
       maxParticipants: 6,
-      reason: 'Твоё время · небольшая компания (до 6 чел.)',
+      reason: 'Под твоё время · посидеть за кофе',
       isNew: true
     };
-    setMatches([fresh, ...MOCK_MATCHES]);
-    setUnseenCount(1);
+    const duplicateCopy: AnyaWeeklyPlanMatch = {
+      id: 'demo-new-dup',
+      title: 'Беларускі размоўны клуб',
+      dateTime: new Date(Date.now() + 30 * 3600 * 1000).toISOString(),
+      locationName: 'Ракаўская 25',
+      price: 0,
+      participantsCount: 0,
+      reason: 'Под твоё время · посидеть за кофе',
+      isNew: true
+    };
+    setMatches([fresh, duplicateCopy, ...MOCK_MATCHES]);
+    setUnseenCount(2);
     setSimTick((t) => t + 1);
   };
 

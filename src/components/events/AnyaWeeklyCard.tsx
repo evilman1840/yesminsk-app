@@ -169,14 +169,82 @@ function deriveFormSelection(plan: AnyaWeeklyPlan | null, shouldShowCard: boolea
   };
 }
 
-function formatDateKeysShort(keys?: string[]): string {
+export function formatDateKeysShort(keys?: string[]): string {
   if (!keys?.length) return '';
-  const sorted = [...keys].sort();
-  const parts = sorted.slice(0, 3).map((k) => {
-    const [, m, d] = k.split('-').map(Number);
-    return `${d} ${(getLanguage() === 'be' ? beShort : SHORT_MONTHS)[(m || 1) - 1]}`;
-  });
-  return sorted.length > 3 ? `${parts.join(', ')} +${sorted.length - 3}` : parts.join(', ');
+  const months = getLanguage() === 'be' ? beShort : SHORT_MONTHS;
+  const sorted = [...new Set(keys)].sort();
+  const uniqueMonths = new Set(sorted.map((k) => k.slice(0, 7))).size;
+  const maxFull = uniqueMonths > 1 ? 4 : 5;
+  const shown = sorted.length > maxFull ? sorted.slice(0, 4) : sorted;
+  const rest = sorted.length - shown.length;
+
+  const groups: Array<{ ym: string; monthLabel: string; days: number[] }> = [];
+  for (const k of shown) {
+    const [y, m, d] = k.split('-').map(Number);
+    if (!y || !m || !d) continue;
+    const ym = `${y}-${m}`;
+    const monthLabel = months[(m || 1) - 1] || '';
+    const last = groups[groups.length - 1];
+    if (last && last.ym === ym) {
+      last.days.push(d);
+    } else {
+      groups.push({ ym, monthLabel, days: [d] });
+    }
+  }
+
+  const text = groups.map((g) => `${g.days.join(', ')} ${g.monthLabel}`.trim()).join(', ');
+  return rest > 0 ? `${text} +${rest}` : text;
+}
+
+function normMatchText(raw?: string | null): string {
+  return String(raw || '')
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+function shareTitlePrefix(a: string, b: string): boolean {
+  const wa = a.split(' ').filter((w) => w.length >= 3);
+  const wb = b.split(' ').filter((w) => w.length >= 3);
+  return wa.length >= 2 && wb.length >= 2 && wa[0] === wb[0] && wa[1] === wb[1];
+}
+
+function sameLocationText(a?: string, b?: string): boolean {
+  const la = normMatchText(a).replace(/\bул\b/g, '').replace(/\s+/g, ' ').trim();
+  const lb = normMatchText(b).replace(/\bул\b/g, '').replace(/\s+/g, ' ').trim();
+  if (!la || !lb || la === 'минск' || lb === 'минск') return false;
+  if (la === lb) return true;
+  const headA = la.split(' ').slice(0, 3).join(' ');
+  const headB = lb.split(' ').slice(0, 3).join(' ');
+  return headA.length >= 8 && headA === headB;
+}
+
+function dedupeAnyaMatches(list: AnyaWeeklyPlanMatch[]): AnyaWeeklyPlanMatch[] {
+  const out: AnyaWeeklyPlanMatch[] = [];
+  for (const item of list) {
+    const id = String(item.id || '');
+    const normTitle = normMatchText(item.title);
+    const ts = new Date(item.dateTime).getTime();
+    const isDup = out.some((kept) => {
+      if (id && String(kept.id || '') === id) return true;
+      const keptTitle = normMatchText(kept.title);
+      if (normTitle.length >= 4 && normTitle === keptTitle) return true;
+      const keptTs = new Date(kept.dateTime).getTime();
+      if (
+        Number.isFinite(ts) &&
+        Number.isFinite(keptTs) &&
+        Math.abs(ts - keptTs) <= 120 * 60 * 1000 &&
+        sameLocationText(item.locationName, kept.locationName) &&
+        shareTitlePrefix(normTitle, keptTitle)
+      ) {
+        return true;
+      }
+      return false;
+    });
+    if (!isDup) out.push(item);
+  }
+  return out;
 }
 
 function formatTimeSlotsShort(slots?: AnyaWeeklyTimeSlot[]): string {
@@ -265,6 +333,11 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
   const language = useLanguage();
   const calendarCells = useMemo(() => buildTwoWeekCalendar(), [language, todayKey]);
   const validPickedDates = useMemo(() => filterFutureDateKeys(pickedDates, todayKey), [pickedDates, todayKey]);
+  const uniqueMatches = useMemo(() => dedupeAnyaMatches(matchingEvents), [matchingEvents]);
+  const effectiveUnseenCount = useMemo(() => {
+    const counted = uniqueMatches.filter((m) => m.isNew).length;
+    return unseenCount > 0 ? Math.min(unseenCount, Math.max(1, counted)) : 0;
+  }, [uniqueMatches, unseenCount]);
 
   // Синхронизируем начальное состояние, когда ответ сервера пришёл уже после монтирования
   const [initialized, setInitialized] = useState(!loading);
@@ -286,7 +359,7 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
   // визуально держим точку и подсветку «Новое» до клика по сходке или сворачивания, а на сервер сразу отмечаем просмотр
   useEffect(() => {
     if (!expanded || step !== 'done') return;
-    const newIds = matchingEvents.filter((e) => e.isNew).map((e) => e.id);
+    const newIds = uniqueMatches.filter((e) => e.isNew).map((e) => e.id);
     if (!newIds.length) return;
     setHighlightedNewIds((prev) => [...new Set([...prev, ...newIds])]);
     if (!onMarkSeen) return;
@@ -294,7 +367,7 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
       onMarkSeen(newIds);
     }, 900);
     return () => window.clearTimeout(timer);
-  }, [expanded, step, matchingEvents, onMarkSeen]);
+  }, [expanded, step, uniqueMatches, onMarkSeen]);
 
   if (loading) {
     if (variant === 'reel') return null;
@@ -479,7 +552,7 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
         plan.when !== 'unsure' &&
         (plan.when !== 'dates' || filterFutureDateKeys(plan.customDates, todayKey).length > 0)
     );
-    const hasNew = hasActivePlan && unseenCount > 0;
+    const hasNew = hasActivePlan && effectiveUnseenCount > 0;
     return (
       <button
         type="button"
@@ -505,7 +578,7 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
               className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-zine-terracotta text-white text-[10px] font-extrabold flex items-center justify-center ring-2 ring-zine-paper tabular-nums"
               aria-hidden="true"
             >
-              +{unseenCount}
+              +{effectiveUnseenCount}
             </span>
           )}
         </div>
@@ -522,9 +595,9 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
             Новое
             <ChevronRight size={15} aria-hidden="true" />
           </span>
-        ) : hasActivePlan && matchingEvents.length > 0 ? (
+        ) : hasActivePlan && uniqueMatches.length > 0 ? (
           <span className="shrink-0 rounded-full bg-zine-terracotta/12 px-2.5 py-1 text-cap font-bold text-zine-terracotta flex items-center gap-0.5">
-            {matchingEvents.length} сходки
+            {uniqueMatches.length} сходки
             <ChevronRight size={15} aria-hidden="true" />
           </span>
         ) : (
@@ -600,7 +673,7 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
               {step === 'mood' && 'А чего сейчас хочется?'}
               {step === 'comfort' && 'Как тебе будет комфортнее?'}
               {step === 'done' &&
-                (matchingEvents.length > 0
+                (uniqueMatches.length > 0
                   ? 'Вот что уже подходит под твоё время!'
                   : 'Запомнила! Буду иметь в виду на эту неделю')}
             </h2>
@@ -913,10 +986,10 @@ export const AnyaWeeklyCard: React.FC<AnyaWeeklyCardProps> = ({
               </div>
             )}
 
-            {matchingEvents.length > 0 ? (
+            {uniqueMatches.length > 0 ? (
               <div className="space-y-2.5">
                 <div className="space-y-2">
-                  {matchingEvents.map((ev) => {
+                  {uniqueMatches.map((ev) => {
                     const showNew = Boolean(ev.isNew || highlightedNewIds.includes(ev.id));
                     return (
                       <button
